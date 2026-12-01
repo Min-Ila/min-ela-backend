@@ -1,0 +1,188 @@
+import { HttpStatus, Injectable } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { DataSource, In, Repository } from "typeorm";
+
+import { BusinessException } from "../../common/exceptions/business.exception.js";
+
+import { Area } from "../entities/area.entity.js";
+import { Governorate } from "../entities/governorate.entity.js";
+import { DeliveryZone } from "../entities/delivery-zone.entity.js";
+
+import { AreaView } from "../dto/area-view.dto.js";
+import { AdminAreaView } from "../dto/admin-area-view.dto.js";
+import { AssignAreasToDeliveryZoneDto } from "../dto/assign-areas-to-delivery-zone.dto.js";
+
+import { CoverageService } from "./coverage.service.js";
+import { GeographicValidator } from "../validators/geographic.validator.js";
+
+@Injectable()
+export class AreasService {
+  constructor(
+    @InjectRepository(Area)
+    private readonly areaRepository: Repository<Area>,
+
+    @InjectRepository(Governorate)
+    private readonly governorateRepository: Repository<Governorate>,
+
+    private readonly dataSource: DataSource,
+    private readonly coverageService: CoverageService,
+    private readonly geographicValidator: GeographicValidator,
+  ) {}
+
+  // Get all areas belonging to a governorate.
+  async findByGovernorate(governorateId: number): Promise<AreaView[]> {
+    const exists = await this.governorateRepository.existsBy({
+      id: governorateId,
+    });
+
+    if (!exists) {
+      throw new BusinessException(
+        "GOVERNORATE_NOT_FOUND",
+        "Governorate not found",
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    const areas = await this.areaRepository.find({
+      where: { governorateId },
+      relations: {
+        governorate: true,
+        deliveryZone: true,
+      },
+      order: { id: "ASC" },
+    });
+
+    return areas.map((area) =>
+      AreaView.from(area, this.coverageService.isCovered(area)),
+    );
+  }
+
+  // Get all areas for administration.
+  async findAllForAdmin(): Promise<AdminAreaView[]> {
+    const areas = await this.areaRepository.find({
+      relations: {
+        governorate: true,
+        deliveryZone: true,
+      },
+      order: {
+        governorateId: "ASC",
+        id: "ASC",
+      },
+    });
+
+    return areas.map((area) =>
+      AdminAreaView.from(area, this.coverageService.isCovered(area)),
+    );
+  }
+
+  // Assign or unassign multiple areas to a delivery zone.
+  async assignDeliveryZone(
+    dto: AssignAreasToDeliveryZoneDto,
+  ): Promise<AdminAreaView[]> {
+    return this.dataSource.transaction(async (manager) => {
+      const areaRepository = manager.getRepository(Area);
+      const zoneRepository = manager.getRepository(DeliveryZone);
+
+      // Verify the target zone.
+      if (dto.deliveryZoneId !== null) {
+        const exists = await zoneRepository.existsBy({
+          id: dto.deliveryZoneId,
+        });
+
+        if (!exists) {
+          throw new BusinessException(
+            "DELIVERY_ZONE_NOT_FOUND",
+            "Delivery zone not found",
+            HttpStatus.NOT_FOUND,
+          );
+        }
+      }
+
+      // Lock the selected areas during assignment.
+      const areas = await areaRepository.find({
+        where: { id: In(dto.areaIds) },
+        order: { id: "ASC" },
+        lock: { mode: "pessimistic_write" },
+      });
+
+      // All requested areas must exist.
+      if (areas.length !== dto.areaIds.length) {
+        const foundIds = new Set(areas.map((area) => area.id));
+
+        const missingIds = dto.areaIds.filter((id) => !foundIds.has(id));
+
+        throw new BusinessException(
+          "AREAS_NOT_FOUND",
+          "One or more areas were not found",
+          HttpStatus.NOT_FOUND,
+          [{ areaIds: missingIds }],
+        );
+      }
+
+      // Avoid unnecessary updates.
+      const changedIds = areas
+        .filter((area) => area.deliveryZoneId !== dto.deliveryZoneId)
+        .map((area) => area.id);
+
+      if (changedIds.length > 0) {
+        await areaRepository.update(
+          { id: In(changedIds) },
+          { deliveryZoneId: dto.deliveryZoneId },
+        );
+      }
+
+      const updatedAreas = await areaRepository.find({
+        where: { id: In(dto.areaIds) },
+        relations: {
+          governorate: true,
+          deliveryZone: true,
+        },
+        order: { id: "ASC" },
+      });
+
+      return updatedAreas.map((area) =>
+        AdminAreaView.from(area, this.coverageService.isCovered(area)),
+      );
+    });
+  }
+
+  // Validate coordinates against the selected area.
+  async validateLocation(areaId: string, latitude: number, longitude: number) {
+    if (
+      typeof areaId !== "string" ||
+      !/^[1-9]\d{0,18}$/.test(areaId) ||
+      BigInt(areaId) > 9223372036854775807n
+    ) {
+      throw new BusinessException(
+        "INVALID_AREA_ID",
+        "Invalid area ID",
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const area = await this.areaRepository.findOne({
+      where: { id: areaId },
+      relations: {
+        governorate: true,
+        deliveryZone: true,
+      },
+    });
+
+    if (!area) {
+      throw new BusinessException(
+        "AREA_NOT_FOUND",
+        "Area not found",
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    this.geographicValidator.assertPointInArea(area.id, latitude, longitude);
+
+    return {
+      areaId: area.id,
+      governorateId: area.governorateId,
+      deliveryZoneId: area.deliveryZoneId,
+      isCovered: this.coverageService.isCovered(area),
+    };
+  }
+}

@@ -4,6 +4,7 @@ import { AppService } from './app.service.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ConfigModule } from '@nestjs/config';
+import { GeographyModule } from './geography/geography.module.js';
 
 @Module({
   imports: [
@@ -14,6 +15,8 @@ import { ConfigModule } from '@nestjs/config';
     }),
 
     DatabaseModule,
+
+    GeographyModule,
   ],
   controllers: [AppController],
   providers: [AppService],
