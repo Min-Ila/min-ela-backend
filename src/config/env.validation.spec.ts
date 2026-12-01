@@ -11,6 +11,13 @@ describe('Environment Validation', () => {
     DB_USERNAME: 'postgres',
     DB_PASSWORD: 'test_password',
     DB_DATABASE: 'min_ela_test',
+
+    AUTH0_DOMAIN: 'test-tenant.us.auth0.com',
+    AUTH0_AUDIENCE: 'https://api.example.com',
+    AUTH0_MANAGEMENT_CLIENT_ID: 'test-client-id',
+    AUTH0_MANAGEMENT_CLIENT_SECRET: 'test-client-secret',
+    AUTH0_MANAGEMENT_AUDIENCE: 'https://test-tenant.us.auth0.com/api/v2/',
+    AUTH0_ALLOWED_CLIENT_IDS: 'test-spa-client-id',
   };
 
   it('should validate correct environment variables', () => {
@@ -18,6 +25,7 @@ describe('Environment Validation', () => {
 
     expect(result.PORT).toBe(3000);
     expect(result.DB_PORT).toBe(5432);
+    
   });
 
   it('should reject missing database password', () => {

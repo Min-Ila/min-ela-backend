@@ -14,6 +14,28 @@ const envSchema = z.object({
   DB_USERNAME: z.string().trim().min(1),
   DB_PASSWORD: z.string().min(1),
   DB_DATABASE: z.string().trim().min(1),
+
+  // ==========================================
+  // Auth0 Configuration
+  // ==========================================
+
+  AUTH0_DOMAIN: z
+    .string()
+    .min(1)
+    .regex(
+      /^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/,
+      'AUTH0_DOMAIN must be a valid hostname',
+    ),
+
+  AUTH0_AUDIENCE: z.string().url(),
+
+  AUTH0_MANAGEMENT_CLIENT_ID: z.string().min(1),
+
+  AUTH0_MANAGEMENT_CLIENT_SECRET: z.string().min(1),
+
+  AUTH0_MANAGEMENT_AUDIENCE: z.string().url(),
+
+  AUTH0_ALLOWED_CLIENT_IDS: z.string().trim().min(1),
 });
 
 export type Environment = z.infer<typeof envSchema>;
