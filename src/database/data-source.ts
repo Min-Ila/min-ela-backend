@@ -1,11 +1,11 @@
-import 'reflect-metadata';
-import 'dotenv/config';
+import "reflect-metadata";
+import "dotenv/config";
 
-import { DataSource } from 'typeorm';
+import { DataSource } from "typeorm";
 
-import { validateEnv } from '../config/env.validation.js';
-import { databaseConfig } from './database.config.js';
+import { validateDatabaseEnv } from "../config/env.validation.js";
+import { databaseConfig } from "./database.config.js";
 
-const env = validateEnv(process.env);
+const env = validateDatabaseEnv(process.env);
 
 export default new DataSource(databaseConfig(env));
