@@ -18,10 +18,6 @@ import { DeliveryZone } from "./delivery-zone.entity.js";
 @Unique("UQ_areas_governorate_id_name", ["governorateId", "name"])
 @Index("IDX_areas_delivery_zone_id", ["deliveryZoneId"])
 @Check("CHK_areas_name", "btrim(name) <> ''")
-@Check(
-  "CHK_areas_google_place_id",
-  "google_place_id IS NULL OR btrim(google_place_id) <> ''",
-)
 export class Area {
   @PrimaryGeneratedColumn("identity", {
     type: "bigint",
@@ -68,14 +64,6 @@ export class Area {
     nullable: false,
   })
   name!: string;
-
-  @Column({
-    name: "google_place_id",
-    type: "text",
-    unique: true,
-    nullable: true,
-  })
-  googlePlaceId!: string | null;
 
   @CreateDateColumn({
     name: "created_at",
