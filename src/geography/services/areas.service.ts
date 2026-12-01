@@ -188,6 +188,27 @@ export class AreasService {
       isCovered: this.coverageService.isCovered(area),
     };
   }
+  async requireCoveredLocation(
+    areaId: string,
+    latitude: number,
+    longitude: number,
+  ) {
+    const location = await this.validateLocation(areaId, latitude, longitude);
+
+    if (!location.isCovered || location.deliveryZoneId === null) {
+      throw new BusinessException(
+        "LOCATION_NOT_COVERED",
+        "Service is not available at this location",
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+
+    return {
+      ...location,
+      deliveryZoneId: location.deliveryZoneId,
+      isCovered: true as const,
+    };
+  }
   async resolveLocation(
     dto: ResolveLocationDto,
   ): Promise<ResolvedLocationView> {

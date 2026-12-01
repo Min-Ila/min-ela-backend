@@ -14,6 +14,7 @@ describe("AreasService", () => {
 
   const areaRepository = {
     find: vi.fn(),
+    findOne: vi.fn(),
     update: vi.fn(),
   };
 
@@ -27,6 +28,7 @@ describe("AreasService", () => {
 
   const geographicValidator = {
     assertPointInArea: vi.fn(),
+    findAreaIdsForPoint: vi.fn(),
   };
 
   const manager = {
@@ -79,6 +81,8 @@ describe("AreasService", () => {
     );
   });
 
+  // Governorate areas
+
   it("returns covered and uncovered areas", async () => {
     governorateRepository.existsBy.mockResolvedValue(true);
 
@@ -102,6 +106,8 @@ describe("AreasService", () => {
 
     expect(areaRepository.find).not.toHaveBeenCalled();
   });
+
+  // Delivery zone assignment
 
   it("updates only areas whose zone assignment changes", async () => {
     zoneRepository.existsBy.mockResolvedValue(true);
@@ -204,5 +210,172 @@ describe("AreasService", () => {
       deliveryZoneId: null,
       isCovered: false,
     });
+  });
+
+  // Location resolution
+
+  it("resolves a covered location", async () => {
+    geographicValidator.findAreaIdsForPoint.mockReturnValue(["1"]);
+
+    areaRepository.find.mockResolvedValue([makeArea("1", 7)]);
+
+    const result = await service.resolveLocation({
+      latitude: 33.5138,
+      longitude: 36.2765,
+    });
+
+    expect(geographicValidator.findAreaIdsForPoint).toHaveBeenCalledWith(
+      33.5138,
+      36.2765,
+    );
+
+    expect(result).toMatchObject({
+      areaId: "1",
+      governorateId: 1,
+      isCovered: true,
+    });
+  });
+
+  it("resolves an uncovered location", async () => {
+    geographicValidator.findAreaIdsForPoint.mockReturnValue(["1"]);
+
+    areaRepository.find.mockResolvedValue([makeArea("1", null)]);
+
+    const result = await service.resolveLocation({
+      latitude: 33.5138,
+      longitude: 36.2765,
+    });
+
+    expect(result).toMatchObject({
+      areaId: "1",
+      governorateId: 1,
+      isCovered: false,
+    });
+  });
+
+  it("rejects a location outside known areas", async () => {
+    geographicValidator.findAreaIdsForPoint.mockReturnValue([]);
+
+    await expect(
+      service.resolveLocation({
+        latitude: 0,
+        longitude: 0,
+      }),
+    ).rejects.toMatchObject({
+      code: "LOCATION_OUTSIDE_KNOWN_AREAS",
+    });
+
+    expect(areaRepository.find).not.toHaveBeenCalled();
+  });
+
+  it("rejects an ambiguous location", async () => {
+    geographicValidator.findAreaIdsForPoint.mockReturnValue(["1", "2"]);
+
+    areaRepository.find.mockResolvedValue([makeArea("1", 7), makeArea("2", 7)]);
+
+    await expect(
+      service.resolveLocation({
+        latitude: 33.5138,
+        longitude: 36.2765,
+      }),
+    ).rejects.toMatchObject({
+      code: "LOCATION_AMBIGUOUS",
+      details: [
+        expect.objectContaining({ areaId: "1" }),
+        expect.objectContaining({ areaId: "2" }),
+      ],
+    });
+  });
+
+  it("rejects inconsistent location data", async () => {
+    geographicValidator.findAreaIdsForPoint.mockReturnValue(["999"]);
+
+    areaRepository.find.mockResolvedValue([]);
+
+    await expect(
+      service.resolveLocation({
+        latitude: 33.5138,
+        longitude: 36.2765,
+      }),
+    ).rejects.toMatchObject({
+      code: "LOCATION_DATA_INCONSISTENT",
+    });
+  });
+
+  // Coverage validation for Pricing and Orders
+
+  it("returns a covered location for order creation", async () => {
+    areaRepository.findOne.mockResolvedValue(makeArea("1", 7));
+
+    const result = await service.requireCoveredLocation("1", 33.5138, 36.2765);
+
+    expect(result).toEqual({
+      areaId: "1",
+      governorateId: 1,
+      deliveryZoneId: 7,
+      isCovered: true,
+    });
+
+    expect(geographicValidator.assertPointInArea).toHaveBeenCalledWith(
+      "1",
+      33.5138,
+      36.2765,
+    );
+  });
+
+  it("rejects an uncovered location for order creation", async () => {
+    areaRepository.findOne.mockResolvedValue(makeArea("1", null));
+
+    await expect(
+      service.requireCoveredLocation("1", 33.5138, 36.2765),
+    ).rejects.toMatchObject({
+      code: "LOCATION_NOT_COVERED",
+    });
+  });
+
+  it("rejects a disabled delivery zone", async () => {
+    const area = makeArea("1", 7);
+
+    area.deliveryZone!.isServiceable = false;
+
+    areaRepository.findOne.mockResolvedValue(area);
+
+    await expect(
+      service.requireCoveredLocation("1", 33.5138, 36.2765),
+    ).rejects.toMatchObject({
+      code: "LOCATION_NOT_COVERED",
+    });
+  });
+
+  it("still allows validation of uncovered saved addresses", async () => {
+    areaRepository.findOne.mockResolvedValue(makeArea("1", null));
+
+    const result = await service.validateLocation("1", 33.5138, 36.2765);
+
+    expect(result.isCovered).toBe(false);
+  });
+
+  it("rejects an unknown area before checking coverage", async () => {
+    areaRepository.findOne.mockResolvedValue(null);
+
+    await expect(
+      service.requireCoveredLocation("999", 33.5138, 36.2765),
+    ).rejects.toMatchObject({
+      code: "AREA_NOT_FOUND",
+    });
+
+    expect(geographicValidator.assertPointInArea).not.toHaveBeenCalled();
+  });
+
+  it("does not allow routing from an invalid location", async () => {
+    areaRepository.findOne.mockResolvedValue(makeArea("1", 7));
+
+    const error = new Error("Location outside selected area");
+
+    geographicValidator.assertPointInArea.mockImplementation(() => {
+      throw error;
+    });
+
+    await expect(service.requireCoveredLocation("1", 0, 0)).rejects.toBe(error);
   });
 });
