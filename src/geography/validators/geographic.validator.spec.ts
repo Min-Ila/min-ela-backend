@@ -61,4 +61,20 @@ describe("GeographicValidator", () => {
       HttpStatus.SERVICE_UNAVAILABLE,
     );
   });
+
+  // Resolve coordinates to area
+  it.each([
+    [33.566883, 36.322161, "1"],
+    [36.186069, 37.149602, "101"],
+    [34.713628, 36.778, "177"],
+    [35.564966, 35.796206, "222"],
+  ])("resolves coordinates to area %s, %s", (latitude, longitude, areaId) => {
+    expect(validator.findAreaIdsForPoint(latitude, longitude)).toEqual([
+      areaId,
+    ]);
+  });
+
+  it("returns no matches outside known areas", () => {
+    expect(validator.findAreaIdsForPoint(0, 0)).toEqual([]);
+  });
 });

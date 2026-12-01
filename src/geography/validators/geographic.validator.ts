@@ -117,4 +117,34 @@ export class GeographicValidator implements OnModuleInit {
       );
     }
   }
+  findAreaIdsForPoint(latitude: number, longitude: number): string[] {
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      throw new BusinessException(
+        "INVALID_COORDINATES",
+        "Invalid coordinates",
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const matchedIds: string[] = [];
+
+    for (const [areaId, boundary] of this.boundaries) {
+      if (
+        booleanPointInPolygon([longitude, latitude], boundary, {
+          ignoreBoundary: false,
+        })
+      ) {
+        matchedIds.push(areaId);
+      }
+    }
+
+    return matchedIds;
+  }
 }

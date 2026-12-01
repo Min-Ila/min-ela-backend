@@ -18,6 +18,7 @@ import { CoverageService } from "./services/coverage.service.js";
 import { RoutingService } from "./services/routing.service.js";
 
 import { GeographicValidator } from "./validators/geographic.validator.js";
+import { LocationsController } from "./controllers/locations.controller.js";
 
 @Module({
   imports: [TypeOrmModule.forFeature([Governorate, DeliveryZone, Area])],
@@ -27,6 +28,7 @@ import { GeographicValidator } from "./validators/geographic.validator.js";
     DeliveryZonesController,
     AreasController,
     AdminAreasController,
+    LocationsController,
   ],
   providers: [
     GovernoratesService,

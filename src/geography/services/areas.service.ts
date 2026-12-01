@@ -15,6 +15,9 @@ import { AssignAreasToDeliveryZoneDto } from "../dto/assign-areas-to-delivery-zo
 import { CoverageService } from "./coverage.service.js";
 import { GeographicValidator } from "../validators/geographic.validator.js";
 
+import { ResolveLocationDto } from "../dto/resolve-location.dto.js";
+import { ResolvedLocationView } from "../dto/resolved-location-view.dto.js";
+
 @Injectable()
 export class AreasService {
   constructor(
@@ -184,5 +187,53 @@ export class AreasService {
       deliveryZoneId: area.deliveryZoneId,
       isCovered: this.coverageService.isCovered(area),
     };
+  }
+  async resolveLocation(
+    dto: ResolveLocationDto,
+  ): Promise<ResolvedLocationView> {
+    const areaIds = this.geographicValidator.findAreaIdsForPoint(
+      dto.latitude,
+      dto.longitude,
+    );
+
+    if (areaIds.length === 0) {
+      throw new BusinessException(
+        "LOCATION_OUTSIDE_KNOWN_AREAS",
+        "Location is outside known areas",
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+
+    const areas = await this.areaRepository.find({
+      where: { id: In(areaIds) },
+      relations: {
+        governorate: true,
+        deliveryZone: true,
+      },
+      order: { id: "ASC" },
+    });
+
+    if (areas.length !== areaIds.length) {
+      throw new BusinessException(
+        "LOCATION_DATA_INCONSISTENT",
+        "Location data is inconsistent",
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    const matches = areas.map((area) =>
+      ResolvedLocationView.from(area, this.coverageService.isCovered(area)),
+    );
+
+    if (matches.length > 1) {
+      throw new BusinessException(
+        "LOCATION_AMBIGUOUS",
+        "Location belongs to multiple areas",
+        HttpStatus.CONFLICT,
+        matches.map((match) => ({ ...match })),
+      );
+    }
+
+    return matches[0]!;
   }
 }
