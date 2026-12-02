@@ -1,0 +1,271 @@
+import { describe, it, expect } from 'vitest';
+
+import {
+  validateDatabaseEnv,
+  validateEnv,
+} from '../../../src/config/env.validation.js';
+
+describe('Environment Validation', () => {
+  const namespace = 'https://claims.example.com/min-ela';
+  const validEnv = {
+    NODE_ENV: 'test',
+    PORT: '3000',
+    DB_HOST: 'localhost',
+    DB_PORT: '5432',
+    DB_USERNAME: 'postgres',
+    DB_PASSWORD: 'test_password',
+    DB_DATABASE: 'min_ela_test',
+
+    AUTH0_DOMAIN: 'test-tenant.us.auth0.com',
+    AUTH0_AUDIENCE: 'https://api.example.com',
+    AUTH0_MANAGEMENT_CLIENT_ID: 'test-client-id',
+    AUTH0_MANAGEMENT_CLIENT_SECRET: 'test-client-secret',
+    AUTH0_MANAGEMENT_AUDIENCE: 'https://test-tenant.us.auth0.com/api/v2/',
+    AUTH0_ALLOWED_CLIENT_IDS: 'test-spa-client-id',
+    AUTH0_CUSTOMER_CLIENT_IDS: 'test-spa-client-id',
+    AUTH0_CUSTOMER_CONNECTIONS: 'fixture-cn',
+    REDIS_URL: 'redis://127.0.0.1:6379/0',
+    MSGPLUS_BASE_URL: 'https://sms.msgplus.tech/api/v1',
+    MSGPLUS_API_KEY: 'test-msgplus-api-key',
+    MSGPLUS_SENDER_NAME: 'Msgplus',
+    MSGPLUS_TEMPLATE_ID: '3',
+    OTP_HMAC_SECRET: 'a'.repeat(64),
+  };
+  const production = {
+    ...validEnv,
+    NODE_ENV: 'production',
+    AUTH0_ACCESS_CLAIM_NAMESPACE: namespace,
+  };
+
+  it('should validate correct environment variables', () => {
+    const result = validateEnv(validEnv);
+
+    expect(result.PORT).toBe(3000);
+    expect(result.DB_PORT).toBe(5432);
+    expect(result.AUTH0_CUSTOMER_CLIENT_IDS).toEqual(['test-spa-client-id']);
+    expect(result.AUTH0_CUSTOMER_CONNECTIONS).toEqual(['fixture-cn']);
+  });
+
+  it('validates database CLI settings without service credentials', () => {
+    const { DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD, DB_DATABASE } =
+      validEnv;
+    const database = {
+      DB_HOST,
+      DB_PORT,
+      DB_USERNAME,
+      DB_PASSWORD,
+      DB_DATABASE,
+    };
+    expect(validateDatabaseEnv(database)).toEqual({
+      ...database,
+      DB_PORT: 5432,
+    });
+    expect(() => validateEnv(database)).toThrow(/AUTH0_DOMAIN/);
+  });
+
+  it('disables staff and recent evidence by default and rejects ambiguous configuration', () => {
+    expect(validateEnv(validEnv)).toMatchObject({
+      AUTH0_STAFF_CLIENT_IDS: [],
+      AUTH0_STAFF_CONNECTIONS: [],
+      AUTH0_RECENT_AUTHENTICATION_ENABLED: false,
+    });
+    expect(() =>
+      validateEnv({
+        ...validEnv,
+        AUTH0_RECENT_AUTHENTICATION_ENABLED: 'true',
+      }),
+    ).toThrow(/AUTH0_RECENT_AUTHENTICATION_ENABLED/);
+    const staff = {
+      ...validEnv,
+      AUTH0_ALLOWED_CLIENT_IDS: 'test-spa-client-id,staff-app',
+      AUTH0_STAFF_CLIENT_IDS: 'staff-app',
+      AUTH0_STAFF_CONNECTIONS: 'staff-connection',
+      AUTH0_ACCESS_CLAIM_NAMESPACE: 'https://claims.example.com',
+    };
+    expect(validateEnv(staff).AUTH0_STAFF_CLIENT_IDS).toEqual(['staff-app']);
+    expect(() =>
+      validateEnv({ ...staff, AUTH0_STAFF_CLIENT_IDS: 'test-spa-client-id' }),
+    ).toThrow(/AUTH0_STAFF_CLIENT_IDS/);
+    expect(() =>
+      validateEnv({ ...staff, AUTH0_STAFF_CLIENT_IDS: 'unknown' }),
+    ).toThrow(/AUTH0_STAFF_CLIENT_IDS/);
+    expect(() =>
+      validateEnv({ ...staff, AUTH0_STAFF_CONNECTIONS: 'fixture-cn' }),
+    ).toThrow(/AUTH0_STAFF_CONNECTIONS/);
+  });
+
+  it.each([
+    ['CORS_ALLOWED_ORIGINS', '*'],
+    ['CORS_ALLOWED_ORIGINS', 'https://ui.example/path'],
+    ['CORS_ALLOW_CREDENTIALS', 'yes'],
+    ['TRUSTED_PROXY_ADDRESSES', '1'],
+    ['HTTP_BODY_LIMIT_BYTES', '0'],
+    ['HTTP_RATE_LIMIT_WINDOW_SECONDS', 'Infinity'],
+    ['AUTH0_ALLOWED_CLIENT_IDS', ' , '],
+    ['AUTH0_CUSTOMER_CLIENT_IDS', 'unlisted-customer-app'],
+    ['AUTH0_CUSTOMER_CLIENT_IDS', 'app#fragment'],
+    ['AUTH0_CUSTOMER_CONNECTIONS', ' , '],
+    ['AUTH0_CUSTOMER_CONNECTIONS', 'invalid connection'],
+    ['AUTH0_CUSTOMER_CONNECTIONS', 'bad--connection'],
+    ['AUTH0_CUSTOMER_CONNECTIONS', 'x'.repeat(129)],
+  ])('rejects invalid %s without printing its value', (name, value) => {
+    expect(() => validateEnv({ ...validEnv, [name]: value })).toThrow(
+      new Error(`Missing or invalid environment variables: ${name}`),
+    );
+  });
+
+  it('accepts strict production customer settings with staff and recent authentication unset', () => {
+    expect(validateEnv(production)).toMatchObject({
+      AUTH0_ACCESS_CLAIM_NAMESPACE: namespace,
+      AUTH0_RECENT_AUTHENTICATION_ENABLED: false,
+      SOCIAL_CONTACT_STEP_UP_ENABLED: false,
+      GOOGLE_EMAIL_SYNC_ENABLED: false,
+      AUTH0_STAFF_CLIENT_IDS: [],
+      AUTH0_STAFF_CONNECTIONS: [],
+    });
+  });
+
+  it('requires a namespace for social step-up and gates Google email separately from password evidence', () => {
+    expect(() =>
+      validateEnv({ ...validEnv, SOCIAL_CONTACT_STEP_UP_ENABLED: 'true' }),
+    ).toThrow(/SOCIAL_CONTACT_STEP_UP_ENABLED/);
+    expect(() =>
+      validateEnv({ ...production, GOOGLE_EMAIL_SYNC_ENABLED: 'true' }),
+    ).toThrow(/GOOGLE_EMAIL_SYNC_ENABLED/);
+    expect(() =>
+      validateEnv({
+        ...production,
+        SOCIAL_CONTACT_STEP_UP_ENABLED: 'true',
+        GOOGLE_EMAIL_SYNC_ENABLED: 'true',
+      }),
+    ).toThrow(/GOOGLE_EMAIL_SYNC_ENABLED/);
+    expect(
+      validateEnv({
+        ...production,
+        AUTH0_CUSTOMER_CONNECTIONS: 'fixture-cn,google-oauth2,apple',
+        SOCIAL_CONTACT_STEP_UP_ENABLED: 'true',
+        GOOGLE_EMAIL_SYNC_ENABLED: 'true',
+      }),
+    ).toMatchObject({
+      SOCIAL_CONTACT_STEP_UP_ENABLED: true,
+      GOOGLE_EMAIL_SYNC_ENABLED: true,
+      AUTH0_RECENT_AUTHENTICATION_ENABLED: false,
+    });
+  });
+
+  it.each([
+    'AUTH0_CUSTOMER_CLIENT_IDS',
+    'AUTH0_CUSTOMER_CONNECTIONS',
+    'AUTH0_ACCESS_CLAIM_NAMESPACE',
+  ])(
+    'requires %s in production even when recent authentication is disabled',
+    (field) => {
+      for (const value of [undefined, '', '  ']) {
+        expect(() => validateEnv({ ...production, [field]: value })).toThrow(
+          new RegExp(field),
+        );
+      }
+    },
+  );
+
+  it.each([
+    'http://claims.example.com',
+    'https:claims.example.com',
+    'https://sub.auth0.com',
+    'https://sub.auth0.com.',
+    'https://sub.webtask.run',
+    'https://claims.example.com/',
+    'https://claims.example.com?',
+    'https://claims.example.com#fragment',
+    'https://user:pass@claims.example.com',
+  ])('rejects invalid production namespaces', (value) => {
+    expect(() =>
+      validateEnv({ ...production, AUTH0_ACCESS_CLAIM_NAMESPACE: value }),
+    ).toThrow(/AUTH0_ACCESS_CLAIM_NAMESPACE/);
+  });
+
+  it('requires an explicit, complete client-to-connection allowlist for multiple strict customer clients', () => {
+    const config = {
+      ...production,
+      AUTH0_ALLOWED_CLIENT_IDS: 'test-spa-client-id,second-app',
+      AUTH0_CUSTOMER_CLIENT_IDS: 'test-spa-client-id,second-app',
+      AUTH0_CUSTOMER_CONNECTIONS: 'fixture-cn,google-oauth2,apple',
+    };
+    const pairs = {
+      'test-spa-client-id': ['fixture-cn', 'google-oauth2'],
+      'second-app': ['apple'],
+    };
+    expect(
+      validateEnv({
+        ...config,
+        AUTH0_CUSTOMER_CLIENT_CONNECTIONS: JSON.stringify(pairs),
+      }).AUTH0_CUSTOMER_CLIENT_CONNECTIONS,
+    ).toEqual(pairs);
+    for (const value of [
+      undefined,
+      'not JSON',
+      '{}',
+      '{"test-spa-client-id":["fixture-cn"]}',
+      JSON.stringify({ ...pairs, 'second-app': [] }),
+      JSON.stringify({ ...pairs, 'second-app': ['unknown'] }),
+      JSON.stringify({ ...pairs, 'unknown-app': ['apple'] }),
+    ]) {
+      expect(() =>
+        validateEnv({ ...config, AUTH0_CUSTOMER_CLIENT_CONNECTIONS: value }),
+      ).toThrow(/AUTH0_CUSTOMER_CLIENT_CONNECTIONS/);
+    }
+    expect(() => validateEnv({ ...config, NODE_ENV: 'test' })).toThrow(
+      /AUTH0_CUSTOMER_CLIENT_CONNECTIONS/,
+    );
+    expect(
+      validateEnv({
+        ...config,
+        NODE_ENV: 'test',
+        AUTH0_ACCESS_CLAIM_NAMESPACE: '',
+      }).AUTH0_CUSTOMER_CLIENT_CONNECTIONS,
+    ).toEqual({});
+  });
+
+  it('requires explicit HTTPS CORS origins when production credentials are enabled', () => {
+    expect(validateEnv(production).CORS_ALLOWED_ORIGINS).toBeUndefined();
+    expect(() =>
+      validateEnv({ ...production, SWAGGER_ENABLED: 'true' }),
+    ).toThrow(/SWAGGER_ENABLED/);
+    expect(() =>
+      validateEnv({ ...production, CORS_ALLOWED_ORIGINS: 'http://ui.example' }),
+    ).toThrow(/CORS_ALLOWED_ORIGINS/);
+    expect(() =>
+      validateEnv({ ...production, CORS_ALLOW_CREDENTIALS: 'true' }),
+    ).toThrow(/CORS_ALLOW_CREDENTIALS/);
+    expect(
+      validateEnv({
+        ...production,
+        CORS_ALLOW_CREDENTIALS: 'true',
+        CORS_ALLOWED_ORIGINS: 'https://ui.example',
+        TRUSTED_PROXY_ADDRESSES: '10.0.0.2, ::1',
+      }),
+    ).toMatchObject({
+      CORS_ALLOW_CREDENTIALS: true,
+      CORS_ALLOWED_ORIGINS: ['https://ui.example'],
+      TRUSTED_PROXY_ADDRESSES: ['10.0.0.2', '::1'],
+    });
+  });
+
+  it('should reject missing database password', () => {
+    expect(() =>
+      validateEnv({
+        ...validEnv,
+        DB_PASSWORD: '',
+      }),
+    ).toThrow();
+  });
+
+  it('should reject invalid database port', () => {
+    expect(() =>
+      validateEnv({
+        ...validEnv,
+        DB_PORT: 'invalid',
+      }),
+    ).toThrow();
+  });
+});

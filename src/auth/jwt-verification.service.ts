@@ -1,11 +1,20 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 
 import { ConfigService } from '@nestjs/config';
 
 import { createRemoteJWKSet, jwtVerify, errors, type JWTPayload } from 'jose';
+import { z } from 'zod';
 
 import { BusinessException } from '../common/exceptions/business.exception.js';
+import { auth0ConnectionName } from '../config/env.validation.js';
 import type { JwtIdentity } from './jwt-identity.interface.js';
+
+const authenticationClaim = z.object({
+  method: z.literal('pwd'),
+  authenticatedAt: z.number().int().positive(),
+  connection: auth0ConnectionName,
+});
 
 @Injectable()
 export class JwtVerificationService {
@@ -16,6 +25,8 @@ export class JwtVerificationService {
   private readonly audience: string;
 
   private readonly allowedClientIds: Set<string>;
+  private readonly connectionClaim?: string;
+  private readonly recentAuthClaim?: string;
 
   private readonly jwks: ReturnType<typeof createRemoteJWKSet>;
 
@@ -25,6 +36,15 @@ export class JwtVerificationService {
     this.issuer = `https://${domain}/`;
 
     this.audience = this.configService.getOrThrow<string>('AUTH0_AUDIENCE');
+    const namespace = this.configService.get<string>(
+      'AUTH0_ACCESS_CLAIM_NAMESPACE',
+    );
+    this.connectionClaim = namespace ? `${namespace}/connection` : undefined;
+    this.recentAuthClaim =
+      namespace &&
+      this.configService.get<boolean>('AUTH0_RECENT_AUTHENTICATION_ENABLED')
+        ? `${namespace}/recent-authentication`
+        : undefined;
 
     const clientIds = this.configService.getOrThrow<string>(
       'AUTH0_ALLOWED_CLIENT_IDS',
@@ -122,16 +142,41 @@ export class JwtVerificationService {
     if (
       typeof payload.iat !== 'number' ||
       typeof payload.exp !== 'number' ||
+      !Number.isFinite(payload.iat) ||
+      !Number.isFinite(payload.exp) ||
       payload.exp <= payload.iat
     ) {
       throw this.invalidToken();
     }
 
+    const connection = this.connectionClaim
+      ? auth0ConnectionName.safeParse(payload[this.connectionClaim]).data
+      : undefined;
+    const evidence =
+      this.recentAuthClaim &&
+      authenticationClaim.safeParse(payload[this.recentAuthClaim]);
+    const recent = evidence && evidence.success ? evidence.data : undefined;
+    const tokenBinding = createHash('sha256').update(token).digest('hex');
     return {
       auth0Id: payload.sub,
       clientId: payload.azp,
       issuedAt: payload.iat,
       expiresAt: payload.exp,
+      tokenBinding,
+      ...(connection !== undefined && { connection }),
+      ...(recent &&
+        payload.sub.startsWith('auth0|') &&
+        recent.connection === connection &&
+        recent.authenticatedAt <= payload.iat &&
+        payload.gty !== 'refresh_token' &&
+        payload.gty !== 'refresh-token' &&
+        payload.gty !== 'oauth2-refresh-token' && {
+          recentAuthentication: {
+            authenticatedAt: recent.authenticatedAt,
+            connection: recent.connection,
+            tokenBinding,
+          },
+        }),
     };
   }
 

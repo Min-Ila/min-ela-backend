@@ -1,0 +1,225 @@
+import { createHash } from 'node:crypto';
+
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { QueryFailedError, Raw, type EntityManager } from 'typeorm';
+
+import { BusinessException } from '../common/exceptions/business.exception.js';
+import {
+  IDEMPOTENCY_REQUEST_UNIQUE,
+  IdempotencyKeyEntity,
+  IdempotencyStatus,
+} from './idempotency-key.entity.js';
+
+export const CUSTOMER_PROVISION_SCOPE = 'customer.provision';
+export const PHONE_CHANGE_SCOPE = 'account.phone.change';
+export const EMAIL_SYNC_SCOPE = 'account.email.sync';
+
+// The original pair is shared across every OTP purpose so existing proof IDs
+// keep the same durable uniqueness guarantee after deployment.
+const PROOF_SCOPE = 'internal.otp.registration.consume';
+const PROOF_ACTOR = 'system:registration-proof';
+
+function digest(value: string): string {
+  return createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function proofKey(proofId: string) {
+  return {
+    actorKey: PROOF_ACTOR,
+    scope: PROOF_SCOPE,
+    requestKey: digest(proofId.toLowerCase()),
+  };
+}
+
+interface IdempotentRequest {
+  readonly actorKey: string;
+  readonly scope: string;
+  readonly requestKey: string;
+  readonly requestHash: string;
+}
+
+@Injectable()
+export class IdempotencyService {
+  identify(
+    subject: string,
+    scope: string,
+    key: string | undefined,
+    canonicalValues: readonly string[],
+  ): IdempotentRequest {
+    if (!/^[a-z][a-z0-9.-]{0,99}$/.test(scope) || scope.startsWith('internal.'))
+      throw new Error('Invalid request idempotency scope');
+    if (
+      typeof key !== 'string' ||
+      key.length > 200 ||
+      !/^[A-Za-z0-9._~-]+$/.test(key)
+    ) {
+      throw new BusinessException(
+        'INVALID_IDEMPOTENCY_KEY',
+        'A valid Idempotency-Key header is required',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return {
+      actorKey: `auth0:${digest(subject)}`,
+      scope,
+      requestKey: digest(key),
+      requestHash: digest(JSON.stringify(canonicalValues)),
+    };
+  }
+
+  async begin(manager: EntityManager, request: IdempotentRequest) {
+    this.requireTransaction(manager);
+    const { actorKey, scope, requestKey, requestHash } = request;
+
+    // The conflicting row remains locked even when the WHERE disallows replacement.
+    await manager.query(
+      `INSERT INTO idempotency_keys (actor_key, scope, request_key, request_hash, expires_at)
+       VALUES ($1, $2, $3, $4, clock_timestamp() + interval '24 hours')
+       ON CONFLICT ON CONSTRAINT "${IDEMPOTENCY_REQUEST_UNIQUE}" DO UPDATE SET
+         id = EXCLUDED.id, request_hash = EXCLUDED.request_hash,
+         expires_at = EXCLUDED.expires_at, created_at = EXCLUDED.created_at,
+         status = EXCLUDED.status, user_id = NULL, response_status = NULL,
+         response_body = NULL, completed_at = NULL
+       WHERE idempotency_keys.expires_at <= clock_timestamp()`,
+      [actorKey, scope, requestKey, requestHash],
+    );
+    const record = await manager.findOneByOrFail(IdempotencyKeyEntity, {
+      actorKey,
+      scope,
+      requestKey,
+    });
+    return record;
+  }
+
+  assertMatchingRequest(
+    record: IdempotencyKeyEntity,
+    request: IdempotentRequest,
+  ): void {
+    if (record.requestHash !== request.requestHash) {
+      throw new BusinessException(
+        'IDEMPOTENCY_KEY_CONFLICT',
+        'The idempotency key was used with a different request',
+        HttpStatus.CONFLICT,
+      );
+    }
+  }
+
+  response<T extends object>(record: IdempotencyKeyEntity) {
+    if (record.status !== IdempotencyStatus.COMPLETED) return null;
+    if (!record.userId || !record.responseStatus || !record.responseBody)
+      throw new Error('Incomplete idempotency response');
+    // The server-owned operation scope defines the stored response shape.
+    return { status: record.responseStatus, body: record.responseBody as T };
+  }
+
+  async complete(
+    manager: EntityManager,
+    id: string,
+    userId: string,
+    status: number,
+    body: object,
+  ): Promise<void> {
+    this.requireTransaction(manager);
+    const result = await manager.update(
+      IdempotencyKeyEntity,
+      { id, status: IdempotencyStatus.IN_PROGRESS },
+      {
+        userId,
+        status: IdempotencyStatus.COMPLETED,
+        responseStatus: status,
+        responseBody: body,
+        completedAt: () => 'clock_timestamp()',
+      },
+    );
+    if (result.affected !== 1) throw new Error('Idempotency completion failed');
+  }
+
+  async recordProofConsumption(
+    manager: EntityManager,
+    proofId: string,
+  ): Promise<void> {
+    this.requireTransaction(manager);
+    const key = proofKey(proofId);
+    try {
+      await manager.insert(IdempotencyKeyEntity, {
+        ...key,
+        requestHash: key.requestKey,
+        status: IdempotencyStatus.COMPLETED,
+        expiresAt: () => "'infinity'::timestamptz",
+        completedAt: () => 'clock_timestamp()',
+      });
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string }).code === '23505' &&
+        (error.driverError as { constraint?: string }).constraint ===
+          IDEMPOTENCY_REQUEST_UNIQUE
+      ) {
+        throw new BusinessException(
+          'PHONE_VERIFICATION_ALREADY_USED',
+          'Phone verification has already been used',
+          HttpStatus.CONFLICT,
+        );
+      }
+      throw error;
+    }
+  }
+
+  async findCommitted(
+    manager: EntityManager,
+    request: IdempotentRequest,
+    attemptId: string,
+    proofIds: readonly string[],
+  ) {
+    const record = await this.findCompletedRequest(manager, request);
+    if (
+      !record ||
+      record.id !== attemptId ||
+      record.requestHash !== request.requestHash
+    )
+      return null;
+    for (const proofId of proofIds) {
+      if (!(await manager.existsBy(IdempotencyKeyEntity, proofKey(proofId)))) {
+        return null;
+      }
+    }
+    return record;
+  }
+
+  findCompletedRequest(manager: EntityManager, request: IdempotentRequest) {
+    const { actorKey, scope, requestKey } = request;
+    return manager.findOneBy(IdempotencyKeyEntity, {
+      actorKey,
+      scope,
+      requestKey,
+      status: IdempotencyStatus.COMPLETED,
+      expiresAt: Raw((column) => `${column} > clock_timestamp()`),
+    });
+  }
+
+  async cleanupExpiredRequests(
+    manager: EntityManager,
+    limit = 100,
+  ): Promise<number> {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+      throw new RangeError('Cleanup batch must contain 1 to 1000 records');
+    }
+    const [batch]: { count: number }[] = await manager.query(
+      `WITH expired AS (
+        SELECT id FROM idempotency_keys
+      WHERE actor_key LIKE 'auth0:%' AND scope IN ($1, $2, $3)
+          AND status = 'COMPLETED' AND expires_at <= clock_timestamp()
+        ORDER BY expires_at, id LIMIT $4 FOR UPDATE SKIP LOCKED
+      ), removed AS (
+        DELETE FROM idempotency_keys WHERE id IN (SELECT id FROM expired) RETURNING id
+      ) SELECT count(*)::int AS count FROM removed`,
+      [CUSTOMER_PROVISION_SCOPE, PHONE_CHANGE_SCOPE, EMAIL_SYNC_SCOPE, limit],
+    );
+    return batch.count;
+  }
+
+  private requireTransaction(manager: EntityManager): void {
+    if (!manager.queryRunner?.isTransactionActive)
+      throw new Error('An active idempotency transaction is required');
+  }
+}

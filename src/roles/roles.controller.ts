@@ -71,9 +71,8 @@ export class RolesController {
   async getRolePermissions(
     @Param('roleId', ParseIntPipe) roleId: number,
   ): Promise<RolePermissionsResponseDto> {
-    const role = await this.rolesService.getByIdOrThrow(roleId);
-
-    const permissions = await this.rolesService.getRolePermissions(roleId);
+    const { role, permissions } =
+      await this.rolesService.getRoleWithPermissions(roleId);
 
     return {
       role: {

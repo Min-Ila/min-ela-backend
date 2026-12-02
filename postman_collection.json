@@ -1,0 +1,1772 @@
+{
+  "info": {
+    "name": "Min-Ela Customer IAM v1",
+    "description": "Frontend handoff for 16 API operations. Email sync has two request examples. Set deployment values and credentials in a private local Postman environment. Use the access token obtained via the Auth0 SPA SDK. Send individual requests against staging with dedicated accounts and phone numbers.",
+    "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string",
+      "description": "API origin without a trailing slash or /v1."
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string",
+      "description": "API audience access token. Set locally and keep out of exports."
+    },
+    {
+      "key": "registrationPhone",
+      "value": "",
+      "type": "string",
+      "description": "A test Syrian mobile number you control."
+    },
+    {
+      "key": "registrationCode",
+      "value": "",
+      "type": "string",
+      "description": "Registration SMS code."
+    },
+    {
+      "key": "provisionKey",
+      "value": "",
+      "type": "string",
+      "description": "New key for a new provisioning request. Reuse for its retry."
+    },
+    {
+      "key": "newPhone",
+      "value": "",
+      "type": "string",
+      "description": "Proposed test number you control."
+    },
+    {
+      "key": "phoneOperationId",
+      "value": "",
+      "type": "string",
+      "description": "Returned by registered-phone OTP send."
+    },
+    {
+      "key": "currentPhoneCode",
+      "value": "",
+      "type": "string",
+      "description": "Code delivered to the registered phone."
+    },
+    {
+      "key": "newPhoneCode",
+      "value": "",
+      "type": "string",
+      "description": "Code delivered to the proposed phone."
+    },
+    {
+      "key": "phoneChangeKey",
+      "value": "",
+      "type": "string",
+      "description": "New key for the confirmation. Reuse for its retry."
+    },
+    {
+      "key": "emailOperationId",
+      "value": "",
+      "type": "string",
+      "description": "Returned by the email-sync OTP send."
+    },
+    {
+      "key": "emailSyncCode",
+      "value": "",
+      "type": "string",
+      "description": "Code delivered to the registered phone for email sync."
+    },
+    {
+      "key": "emailSyncKey",
+      "value": "",
+      "type": "string",
+      "description": "New key for the Google email confirmation. Reuse for its retry."
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Liveness",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/health/live",
+            "description": "Check process liveness\n\nResponses 200, 500. See API_ERROR_CODES.md for recovery guidance.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/health/live",
+                "description": "Check process liveness\n\nResponses 200, 500. See API_ERROR_CODES.md for recovery guidance.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"ok\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Readiness",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/health/ready",
+            "description": "Check PostgreSQL and Redis readiness\n\nResponses 200, 500, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/health/ready",
+                "description": "Check PostgreSQL and Redis readiness\n\nResponses 200, 500, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"ok\"\n}"
+            },
+            {
+              "name": "Dependency unavailable",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/health/ready",
+                "description": "Check PostgreSQL and Redis readiness\n\nResponses 200, 500, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_READY\",\n    \"message\": \"Service is not ready\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Customer registration",
+      "item": [
+        {
+          "name": "Registration status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/registration-status",
+            "description": "Read the next customer registration step\n\nRequires an eligible customer application and provider identity. The optional phone checks for existing verification.\n\nThe body may be empty. Include phone to check an existing proof. Use a user API access token from an eligible customer application.\n\nResponses 200, 400, 401, 403, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/registration-status",
+                "description": "Read the next customer registration step\n\nRequires an eligible customer application and provider identity. The optional phone checks for existing verification.\n\nThe body may be empty. Include phone to check an existing proof. Use a user API access token from an eligible customer application.\n\nResponses 200, 400, 401, 403, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"PHONE_VERIFICATION_REQUIRED\"\n}"
+            },
+            {
+              "name": "EMAIL_VERIFICATION_REQUIRED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/registration-status",
+                "description": "Read the next customer registration step\n\nRequires an eligible customer application and provider identity. The optional phone checks for existing verification.\n\nThe body may be empty. Include phone to check an existing proof. Use a user API access token from an eligible customer application.\n\nResponses 200, 400, 401, 403, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"EMAIL_VERIFICATION_REQUIRED\"\n}"
+            },
+            {
+              "name": "READY_TO_PROVISION",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/registration-status",
+                "description": "Read the next customer registration step\n\nRequires an eligible customer application and provider identity. The optional phone checks for existing verification.\n\nThe body may be empty. Include phone to check an existing proof. Use a user API access token from an eligible customer application.\n\nResponses 200, 400, 401, 403, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"READY_TO_PROVISION\"\n}"
+            },
+            {
+              "name": "COMPLETED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/registration-status",
+                "description": "Read the next customer registration step\n\nRequires an eligible customer application and provider identity. The optional phone checks for existing verification.\n\nThe body may be empty. Include phone to check an existing proof. Use a user API access token from an eligible customer application.\n\nResponses 200, 400, 401, 403, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"COMPLETED\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Send registration OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/phone/send-otp",
+            "description": "Send a registration phone code\n\nUse a dedicated staging phone that you control.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{registrationPhone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/phone/send-otp",
+                "description": "Send a registration phone code\n\nUse a dedicated staging phone that you control.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"{{registrationPhone}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"sent\",\n  \"expiresAt\": \"2030-01-01T10:05:00.000Z\",\n  \"resendAfterSeconds\": 60\n}"
+            },
+            {
+              "name": "Already verified",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/phone/send-otp",
+                "description": "Send a registration phone code\n\nUse a dedicated staging phone that you control.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"{{registrationPhone}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"already_verified\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Verify registration OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/phone/verify-otp",
+            "description": "Verify a registration phone code\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{registrationPhone}}\",\n  \"code\": \"{{registrationCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/phone/verify-otp",
+                "description": "Verify a registration phone code\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"{{registrationPhone}}\",\n  \"code\": \"{{registrationCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"verified\"\n}"
+            },
+            {
+              "name": "Wrong or expired OTP",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/phone/verify-otp",
+                "description": "Verify a registration phone code\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"{{registrationPhone}}\",\n  \"code\": \"{{registrationCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVALID_OR_EXPIRED_OTP\",\n    \"message\": \"Invalid or expired verification code\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Provision CUSTOMER",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{provisionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/provision",
+            "description": "Provision the verified customer account\n\nRequires a verified provider email and registration phone proof. A matching committed request returns the original registration names and current contacts.\n\nResponses 201, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Samir\",\n  \"lastName\": \"Haddad\",\n  \"phone\": \"{{registrationPhone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{provisionKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/provision",
+                "description": "Provision the verified customer account\n\nRequires a verified provider email and registration phone proof. A matching committed request returns the original registration names and current contacts.\n\nResponses 201, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"firstName\": \"Samir\",\n  \"lastName\": \"Haddad\",\n  \"phone\": \"{{registrationPhone}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"id\": \"a53cdbf8-4423-438f-89bb-578467573bd0\",\n  \"firstName\": \"Samir\",\n  \"lastName\": \"Haddad\",\n  \"email\": \"customer@example.invalid\",\n  \"phone\": \"+963900000001\",\n  \"role\": {\n    \"id\": 2,\n    \"code\": \"CUSTOMER\",\n    \"name\": \"Customer\"\n  },\n  \"status\": \"ACTIVE\"\n}"
+            },
+            {
+              "name": "Registration conflict",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{provisionKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/provision",
+                "description": "Provision the verified customer account\n\nRequires a verified provider email and registration phone proof. A matching committed request returns the original registration names and current contacts.\n\nResponses 201, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"firstName\": \"Samir\",\n  \"lastName\": \"Haddad\",\n  \"phone\": \"{{registrationPhone}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"REGISTRATION_CONFLICT\",\n    \"message\": \"An account cannot be registered with these details\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Account",
+      "item": [
+        {
+          "name": "Read profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me",
+            "description": "Read the current local account\n\nRequires account.read (OWN).\n\nResponses 200, 401, 403, 500, 503. See API_ERROR_CODES.md for recovery guidance."
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me",
+                "description": "Read the current local account\n\nRequires account.read (OWN).\n\nResponses 200, 401, 403, 500, 503. See API_ERROR_CODES.md for recovery guidance."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"id\": \"a53cdbf8-4423-438f-89bb-578467573bd0\",\n  \"firstName\": \"Samir\",\n  \"lastName\": \"Haddad\",\n  \"email\": \"customer@example.invalid\",\n  \"phone\": \"+963900000001\",\n  \"role\": {\n    \"id\": 2,\n    \"code\": \"CUSTOMER\",\n    \"name\": \"Customer\"\n  },\n  \"status\": \"ACTIVE\"\n}"
+            },
+            {
+              "name": "Access denied",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me",
+                "description": "Read the current local account\n\nRequires account.read (OWN).\n\nResponses 200, 401, 403, 500, 503. See API_ERROR_CODES.md for recovery guidance."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"Access denied\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update profile names",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me",
+            "description": "Update the current account profile names\n\nRequires account.update (OWN). Both profile name properties are optional.\n\nResponses 200, 400, 401, 403, 413, 500, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Samer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me",
+                "description": "Update the current account profile names\n\nRequires account.update (OWN). Both profile name properties are optional.\n\nResponses 200, 400, 401, 403, 413, 500, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"firstName\": \"Samer\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"id\": \"a53cdbf8-4423-438f-89bb-578467573bd0\",\n  \"firstName\": \"Samer\",\n  \"lastName\": \"Haddad\",\n  \"email\": \"customer@example.invalid\",\n  \"phone\": \"+963900000001\",\n  \"role\": {\n    \"id\": 2,\n    \"code\": \"CUSTOMER\",\n    \"name\": \"Customer\"\n  },\n  \"status\": \"ACTIVE\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Current role permissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/permissions",
+            "description": "List the current account role grants\n\nRequires account.permissions.read (OWN).\n\nIllustrative subset of the role grants.\n\nResponses 200, 401, 403, 500, 503. See API_ERROR_CODES.md for recovery guidance."
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/permissions",
+                "description": "List the current account role grants\n\nRequires account.permissions.read (OWN).\n\nIllustrative subset of the role grants.\n\nResponses 200, 401, 403, 500, 503. See API_ERROR_CODES.md for recovery guidance."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "[\n  {\n    \"permissionCode\": \"account.read\",\n    \"scope\": \"OWN\"\n  },\n  {\n    \"permissionCode\": \"account.update\",\n    \"scope\": \"OWN\"\n  },\n  {\n    \"permissionCode\": \"account.contacts.sync\",\n    \"scope\": \"OWN\"\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Sync email with an empty body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/contacts/sync",
+            "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nRequires account.contacts.sync (OWN). Google uses the separate confirmation request in the Google email folder. Apple email mutations are unavailable.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/contacts/sync",
+                "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nRequires account.contacts.sync (OWN). Google uses the separate confirmation request in the Google email folder. Apple email mutations are unavailable.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"unchanged\"\n}"
+            },
+            {
+              "name": "Password-authorized update",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/contacts/sync",
+                "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nRequires account.contacts.sync (OWN). Google uses the separate confirmation request in the Google email folder. Apple email mutations are unavailable.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"updated\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Phone change",
+      "description": "Use the same API access token for all five steps. Use test numbers that you control. Password users need recent password evidence. Google and Apple need social step-up enabled.",
+      "item": [
+        {
+          "name": "Start with OTP on registered phone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/phone/current/send-otp",
+            "description": "Send a code to the registered phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nSave the returned operationId as phoneOperationId. To resend, include it and the same newPhone.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newPhone\": \"{{newPhone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/current/send-otp",
+                "description": "Send a code to the registered phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nSave the returned operationId as phoneOperationId. To resend, include it and the same newPhone.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"newPhone\": \"{{newPhone}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"operationId\": \"a53cdbf8-4423-438f-89bb-578467573bd0\",\n  \"status\": \"sent\",\n  \"expiresAt\": \"2030-01-01T10:05:00.000Z\",\n  \"resendAfterSeconds\": 60\n}"
+            }
+          ]
+        },
+        {
+          "name": "Verify registered phone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/phone/current/verify-otp",
+            "description": "Verify the registered phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\",\n  \"code\": \"{{currentPhoneCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/current/verify-otp",
+                "description": "Verify the registered phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\",\n  \"code\": \"{{currentPhoneCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"verified\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Send OTP to proposed phone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/phone/send-otp",
+            "description": "Send a code to the proposed new phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/send-otp",
+                "description": "Send a code to the proposed new phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"sent\",\n  \"expiresAt\": \"2030-01-01T10:05:00.000Z\",\n  \"resendAfterSeconds\": 60\n}"
+            }
+          ]
+        },
+        {
+          "name": "Verify proposed phone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/phone/verify-otp",
+            "description": "Verify the proposed new phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\",\n  \"code\": \"{{newPhoneCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/verify-otp",
+                "description": "Verify the proposed new phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\",\n  \"code\": \"{{newPhoneCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"verified\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Commit phone change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{phoneChangeKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/phone/change",
+            "description": "Confirm the verified phone change\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation. A previously committed result can replay with current authorization and the same key and operation ID.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{phoneChangeKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/change",
+                "description": "Confirm the verified phone change\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation. A previously committed result can replay with current authorization and the same key and operation ID.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"updated\"\n}"
+            },
+            {
+              "name": "Stale attempt",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{phoneChangeKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/change",
+                "description": "Confirm the verified phone change\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation. A previously committed result can replay with current authorization and the same key and operation ID.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"CONTACT_OPERATION_STALE\",\n    \"message\": \"Start a new contact operation\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Google email sync",
+      "description": "Requires both social flags and a changed verified address from the same Google subject. Use the same access token for both requests.",
+      "item": [
+        {
+          "name": "Send email-sync OTP to registered phone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/contacts/email/send-otp",
+            "description": "Send a code to the registered phone for Google email sync\n\nRequires enabled Google email sync. Supply operationId only to resend the same challenge.\n\nSave the returned operationId as emailOperationId. Use that ID to resend.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/contacts/email/send-otp",
+                "description": "Send a code to the registered phone for Google email sync\n\nRequires enabled Google email sync. Supply operationId only to resend the same challenge.\n\nSave the returned operationId as emailOperationId. Use that ID to resend.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"operationId\": \"a53cdbf8-4423-438f-89bb-578467573bd0\",\n  \"status\": \"sent\",\n  \"expiresAt\": \"2030-01-01T10:05:00.000Z\",\n  \"resendAfterSeconds\": 60\n}"
+            }
+          ]
+        },
+        {
+          "name": "Confirm Google email sync",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{emailSyncKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/contacts/sync",
+            "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"{{emailOperationId}}\",\n  \"code\": \"{{emailSyncCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{emailSyncKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/contacts/sync",
+                "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{emailOperationId}}\",\n  \"code\": \"{{emailSyncCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"updated\"\n}"
+            },
+            {
+              "name": "Capability unavailable",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{emailSyncKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/contacts/sync",
+                "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{emailOperationId}}\",\n  \"code\": \"{{emailSyncCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"SOCIAL_EMAIL_SYNC_UNAVAILABLE\",\n    \"message\": \"Social email changes are unavailable\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

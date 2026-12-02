@@ -1,18 +1,15 @@
 import type { DataSourceOptions } from 'typeorm';
 import { dirname, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Environment } from '../config/env.validation.js';
+import type { DatabaseEnvironment } from '../config/env.validation.js';
 
 const filename = fileURLToPath(import.meta.url);
 const currentDir = dirname(filename);
 const extension = extname(filename);
 
-type DatabaseEnvironment = Pick<
-  Environment,
-  'DB_HOST' | 'DB_PORT' | 'DB_USERNAME' | 'DB_PASSWORD' | 'DB_DATABASE'
->;
-
-export function databaseConfig(env: DatabaseEnvironment): DataSourceOptions {
+export function databaseConfig(
+  env: DatabaseEnvironment,
+): Extract<DataSourceOptions, { type: 'postgres' }> {
   return {
     type: 'postgres',
 
@@ -30,6 +27,11 @@ export function databaseConfig(env: DatabaseEnvironment): DataSourceOptions {
 
     synchronize: false,
     migrationsRun: false,
-    logging: ['error'],
+    // Match the migration's built-in gen_random_uuid() default without DDL on connect.
+    uuidExtension: 'pgcrypto',
+    installExtensions: false,
+    // Query errors can include SQL and submitted parameters in TypeORM logs.
+    logging: false,
+    connectTimeoutMS: 5000,
   };
 }

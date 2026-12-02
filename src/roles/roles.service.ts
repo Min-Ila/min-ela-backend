@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, Repository, type EntityManager } from 'typeorm';
 
 import { BusinessException } from '../common/exceptions/business.exception.js';
 
@@ -42,12 +42,17 @@ export class RolesService {
     return this.roleRepository.findOneBy({ id });
   }
 
-  async findByCode(code: RoleCode): Promise<RoleEntity | null> {
+  async findByCode(
+    code: RoleCode,
+    manager?: EntityManager,
+  ): Promise<RoleEntity | null> {
     if (!Object.values(RoleCode).includes(code)) {
       return null;
     }
 
-    return this.roleRepository.findOneBy({ code });
+    return (
+      manager?.getRepository(RoleEntity) ?? this.roleRepository
+    ).findOneBy({ code });
   }
 
   async getByIdOrThrow(id: number): Promise<RoleEntity> {
@@ -64,8 +69,11 @@ export class RolesService {
     return role;
   }
 
-  async getByCodeOrThrow(code: RoleCode): Promise<RoleEntity> {
-    const role = await this.findByCode(code);
+  async getByCodeOrThrow(
+    code: RoleCode,
+    manager?: EntityManager,
+  ): Promise<RoleEntity> {
+    const role = await this.findByCode(code, manager);
 
     if (!role) {
       throw new BusinessException(
@@ -83,8 +91,11 @@ export class RolesService {
   // ==========================================
 
   async getRolePermissions(roleId: number): Promise<PermissionGrant[]> {
-    await this.getByIdOrThrow(roleId);
+    return (await this.getRoleWithPermissions(roleId)).permissions;
+  }
 
+  async getRoleWithPermissions(roleId: number) {
+    const role = await this.getByIdOrThrow(roleId);
     const grants = await this.rolePermissionRepository.find({
       where: { roleId },
       relations: {
@@ -95,17 +106,21 @@ export class RolesService {
       },
     });
 
-    return grants.map((grant) => ({
-      permissionId: grant.permissionId,
-      code: grant.permission.code,
-      name: grant.permission.name,
-      scope: grant.scope,
-    }));
+    return {
+      role,
+      permissions: grants.map((grant) => ({
+        permissionId: grant.permissionId,
+        code: grant.permission.code,
+        name: grant.permission.name,
+        scope: grant.scope,
+      })),
+    };
   }
 
   async getPermissionScope(
     roleId: number,
     permissionCode: string,
+    manager?: EntityManager,
   ): Promise<PermissionScope | null> {
     if (
       !this.isValidRoleId(roleId) ||
@@ -114,7 +129,10 @@ export class RolesService {
       return null;
     }
 
-    const grant = await this.rolePermissionRepository.findOne({
+    const repository =
+      manager?.getRepository(RolePermissionEntity) ??
+      this.rolePermissionRepository;
+    const grant = await repository.findOne({
       where: {
         roleId,
         permission: {
