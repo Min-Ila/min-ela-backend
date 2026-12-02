@@ -59,6 +59,10 @@ const envSchema = databaseEnvSchema.extend({
   AUTH0_MANAGEMENT_AUDIENCE: z.string().url(),
 
   AUTH0_ALLOWED_CLIENT_IDS: z.string().trim().min(1),
+
+  CLOUDINARY_CLOUD_NAME: z.string().trim().optional(),
+  CLOUDINARY_API_KEY: z.string().trim().optional(),
+  CLOUDINARY_API_SECRET: z.string().trim().optional(),
 });
 
 export type DatabaseEnvironment = z.infer<typeof databaseEnvSchema>;
