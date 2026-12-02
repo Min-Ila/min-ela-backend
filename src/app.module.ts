@@ -13,7 +13,7 @@ import { PermissionsModule } from './permissions/permissions.module.js';
 import { UsersModule } from './users/users.module.js';
 import { Auth0Module } from './auth0/auth0.module.js';
 import { AuthModule } from './auth/auth.module.js';
-
+import { InventoryModule } from './inventory/inventory.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 
@@ -32,6 +32,7 @@ import { FilesModule } from './modules/files/files.module.js';
     UsersModule,
     Auth0Module,
     AuthModule,
+    InventoryModule,
 
     GeographyModule,
     FilesModule,
