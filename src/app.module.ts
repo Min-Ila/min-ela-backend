@@ -8,6 +8,10 @@ import { PermissionsModule } from './permissions/permissions.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { CustomerModule } from './customer/customer.module.js';
+import { GeographyModule } from './geography/geography.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { FilesModule } from './modules/files/files.module.js';
 
 @Module({
   imports: [
@@ -24,6 +28,10 @@ import { CustomerModule } from './customer/customer.module.js';
     AuthModule,
     RedisModule,
     CustomerModule,
+    GeographyModule,
+    InventoryModule,
+    FilesModule,
+    CatalogModule,
   ],
   controllers: [AppController],
 })

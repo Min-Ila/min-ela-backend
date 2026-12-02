@@ -68,6 +68,26 @@ const envSchema = databaseSchema
       .default('development'),
     PORT: port.default(3000),
 
+    OSRM_BASE_URL: z
+      .string()
+      .trim()
+      .pipe(
+        z.url({ protocol: /^https?$/ }).refine((value) => {
+          const url = URL.parse(value);
+          return (
+            url !== null &&
+            !url.username &&
+            !url.password &&
+            !url.search &&
+            !url.hash
+          );
+        }),
+      )
+      .default('http://127.0.0.1:5000'),
+    CLOUDINARY_CLOUD_NAME: z.string().trim().optional(),
+    CLOUDINARY_API_KEY: z.string().trim().optional(),
+    CLOUDINARY_API_SECRET: z.string().trim().optional(),
+
     AUTH0_DOMAIN: z.string().regex(/^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/),
     AUTH0_AUDIENCE: z.url(),
     AUTH0_MANAGEMENT_CLIENT_ID: z.string().min(1),

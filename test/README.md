@@ -4,7 +4,7 @@
 |---|---|---|
 | Unit | `npm test` | None. External services are mocked. |
 | E2E | `npm run test:e2e` | The HTTP foundation suite uses stubs. The IAM suite uses isolated PostgreSQL and loopback Redis on database 15 with Auth0 and SMS test doubles. |
-| Integration | `npm run test:integration` | Loopback Redis on database 15. PostgreSQL cases also require the isolated instance below. SMS is faked. |
+| Integration | `npm run test:integration` | Loopback Redis on database 15. Database schema, upgrades and warehouse cases use dedicated PostgreSQL databases. SMS is faked. |
 | Smoke compilation | `npm run test:smoke:build` | None. Compiles manual diagnostics to `.tmp/smoke/`. |
 
 Also run `npx --no-install tsc --noEmit`, `npm run lint`, and `npm run build`. Use `npm run test:cov` for unit coverage.
@@ -13,7 +13,7 @@ Also run `npx --no-install tsc --noEmit`, `npm run lint`, and `npm run build`. U
 
 Redis defaults to `redis://127.0.0.1:6379/15`. Prefer a disposable Redis instance. Set `OTP_TEST_REDIS_URL` to override the port; the test only accepts loopback Redis on database 15. OTP keys use a random test namespace and cleanup only scans and removes that namespace. The HTTP limiter uses a random tag namespace and its counters expire.
 
-Start a fresh local test PostgreSQL server separate from development. Integration uses the empty `min_ela_test` database and IAM E2E uses the empty `min_ela_iam_test` database. Both must be owned and accessed by `min_ela_test`. The fixture requires an explicit loopback port other than 5432 and checks the database, owner and empty catalog before applying all six migrations. The integration suite also checks foreign keys, concurrent uniqueness and TypeORM schema drift.
+Start a fresh local test PostgreSQL server separate from development. Use empty databases owned and accessed by `min_ela_test`. The fixtures require an explicit loopback port other than 5432 and verify the database, owner and empty catalog before applying migrations. The integration suite checks all 18 migrations, foreign keys, concurrent uniqueness, TypeORM schema drift and the warehouse identity constraints. Two upgrade cases first apply the migration lists from the merge parents, insert fixture data and then apply the pending merged migrations.
 
 The following PowerShell commands start disposable Docker services.
 
@@ -21,7 +21,9 @@ The following PowerShell commands start disposable Docker services.
 docker run --rm -d --name min-ela-test-redis -p 127.0.0.1:16379:6379 redis:7.4-alpine
 docker run --rm -d --name min-ela-test-postgres -p 127.0.0.1:15432:5432 -e POSTGRES_USER=min_ela_test -e POSTGRES_DB=min_ela_test -e POSTGRES_PASSWORD=local-test-only postgres:18-alpine
 # Wait for pg_isready -h 127.0.0.1 to report acceptance inside the PostgreSQL container.
-docker exec min-ela-test-postgres createdb -U min_ela_test min_ela_iam_test
+foreach ($testDatabase in 'min_ela_iam_test', 'min_ela_warehouse_test', 'min_ela_auth_upgrade_test', 'min_ela_develop_upgrade_test') {
+  docker exec min-ela-test-postgres createdb -U min_ela_test $testDatabase
+}
 $env:OTP_TEST_REDIS_URL = 'redis://127.0.0.1:16379/15'
 $env:POSTGRES_TEST_PORT = '15432'
 $env:POSTGRES_TEST_PASSWORD = 'local-test-only'
@@ -30,7 +32,7 @@ npm run test:e2e
 docker stop min-ela-test-redis min-ela-test-postgres
 ```
 
-With `POSTGRES_TEST_PORT` unset, Vitest skips the PostgreSQL cases and the customer IAM E2E suite. CI supplies both fresh databases and Redis. The database suite verifies that the test migration and entity lists match the source tree, runs all migrations and checks for schema drift. The IAM suite drives HTTP requests through real Nest modules, checks the generated `/docs-json` contract, and injects failures at the transaction and cleanup boundaries. It uses new Redis namespaces per run and removes only its own operation and OTP keys. HTTP rate keys expire on their own.
+With `POSTGRES_TEST_PORT` unset, Vitest skips the PostgreSQL cases and the database-backed HTTP suite. CI supplies the fresh databases and Redis. The database suite verifies that the test migration and entity lists match the source tree. The HTTP suite exercises the merged Nest application, checks all 45 operations in the live OpenAPI document and Postman collection, and tests public access, address ownership, staff eligibility and the Admin MFA gates. It also checks IAM transaction and cleanup failures. It uses new Redis namespaces per run and removes only its own operation and OTP keys. HTTP rate keys expire on their own.
 
 Contact tests exercise disabled flags, signed claim parsing, password regression, Google and Apple phone changes, Google email authority and freshness, token and operation binding, conflicting and concurrent confirmations, transaction rollback, ambiguous commit handling and dependency failures. OTP integration uses real Redis and fake SMS. It checks purpose isolation, the 300-second challenge and the 600-second social proof limit and earlier token deadline. The tests exercise the reserved recovery OTP purpose at the service layer. Phone Recovery is a Post-MVP workflow.
 

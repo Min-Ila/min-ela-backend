@@ -1,15 +1,30 @@
 # Min-Ela Frontend Integration
 
-يغطي هذا الدليل عقد Customer IAM المتاح الآن. شغّل الخادم محلياً على `http://localhost:3000` أو استخدم أصل API المخصّص لبيئة الاختبار. جميع مسارات التطبيق تبدأ بـ`/v1`. توجد **16 عملية HTTP**، منها 14 محمية بتوكن وصول وعمليتا صحة عامتان. Swagger أداة توثيق خارج هذا العدد. [الإعداد والتشغيل](README.md#local-setup) · [دليل Auth0 وتدفقات الحساب](AUTH_FLOW.md)
+يغطي العقد المدمج **45 عملية HTTP**، منها 9 عامة و36 محمية تشمل عقود الإدارة المقيّدة. شغّل الخادم محلياً على `http://localhost:3000` أو استخدم أصل API المخصّص لبيئة الاختبار. تبدأ مسارات التطبيق بـ`/v1`. [الإعداد والتشغيل](README.md#local-setup) · [دليل Auth0 وتدفقات الحساب](AUTH_FLOW.md)
 
 ## استخدام العقد
 
 - راجع `/docs` أثناء التطوير أو استخدم [openapi.json](openapi.json) المصدّر من `/docs-json`. مخطط OpenAPI يحدد أجسام الطلب والاستجابة والأنواع. يولّد الاختبار العقد من Nest ويقارنه بالملف.
-- استورد [postman_collection.json](postman_collection.json). تتضمن المجموعة 17 طلباً تغطي العمليات الـ16 لأن مزامنة البريد لها مثال عادي ومثال تأكيد Google. اضبط `baseUrl` دون `/v1`، واحفظ `accessToken` والأرقام والرموز والقيم المؤقتة محلياً في بيئة خاصة. نفّذ الطلبات فرادى باستخدام حسابات وأرقام Staging تحت سيطرتك. [استيراد Postman](https://learning.postman.com/docs/getting-started/importing-and-exporting/importing-data)
+- تتضمن مجموعة Postman 46 طلباً تغطي العمليات الـ45، مع مثالين لمزامنة البريد. اضبط `baseUrl` دون `/v1`، واحفظ `accessToken` للعميل و`staffAccessToken` للإدارة والقيم المؤقتة محلياً في بيئة خاصة. نفّذ الطلبات فرادى باستخدام حسابات اختبار. [مجموعة Postman](postman_collection.json)
 - استخدم `Authorization: Bearer <API_ACCESS_TOKEN>` للعمليات المحمية. استخدم `Content-Type: application/json` عند إرسال جسم JSON. أرسل `Idempotency-Key` عند provisioning وتأكيد تغيير الهاتف وتأكيد بريد Google.
 - يحمل الرد `X-Request-Id` للتشخيص و`Cache-Control: no-store`. يرد `Retry-After` بالثواني مع حد HTTP عند إرساله من الخادم. اضبط أصل SPA ضمن CORS، واقرأ الرأسين المكشوفين للمتصفح. [أكواد الأخطاء](API_ERROR_CODES.md)
 
+## Geography وCatalog وFiles
+
+| المسارات | الإتاحة |
+|---|---|
+| `GET /v1/governorates` و`GET /v1/governorates/{id}/areas` | عامة. استخدم المعرّف الرقمي للمحافظة ومعرّف المنطقة النصي. |
+| `POST /v1/locations/resolve` | عام. أرسل `latitude` و`longitude` كرقمين حتى ست منازل عشرية. يعيد المنطقة والمحافظة و`isCovered` استناداً إلى الحدود المحلية، من دون حفظ عنوان. الحد الافتراضي لكل دقيقة 30 طلباً لكل IP و600 إجمالاً. يعيد `429` مع `Retry-After` عند بلوغ الحد. |
+| `/v1/addresses` و`/v1/addresses/{id}` | حساب عميل نشط من تطبيق واتصال مؤهلين، وصلاحية `addresses.*` بالنطاق `OWN`. تُستخدم UUID للعناوين ويعيد طلب عنوان عميل آخر `404`. |
+| `GET /v1/services` و`GET /v1/services/{serviceId}` و`GET /v1/services/{serviceId}/packages` و`GET /v1/packages/{packageId}` | عامة. تعرض الخدمات والباقات النشطة بمعرّفات رقمية. تحتاج قاعدة جديدة إلى بيانات Catalog ونشر السجلات المعتمدة قبل ظهورها. |
+| `/v1/admin/governorates` و`/v1/admin/areas` و`/v1/admin/delivery-zones` | عقود إدارية مغلقة حتى توافر حساب `ADMIN` نشط من تطبيق Staff واتصال مؤهلين وصلاحية `ALL` وAdmin MFA موثّق. تتطلب الكتابة تكامل التدقيق المركزي أيضاً. |
+| `/v1/admin/services` و`/v1/admin/service-components` و`/v1/admin/packages` و`/v1/admin/files` ومساراتها الفرعية | عقود إدارية معروضة في OpenAPI ومغلقة حالياً بانتظار Staff IAM وAdmin MFA الموثّق من الخادم. تتطلب الكتابة تكامل التدقيق أيضاً. صلاحية تعديل مكوّنات الخدمات مؤجلة في المصفوفة. |
+
+تحدد وثيقة OpenAPI طرق HTTP ومعرّفات المسارات وأجسام الطلب والاستجابة. مثال رفع الصورة يستخدم `multipart/form-data` مع الحقول `file` و`purpose` و`mimeType` و`sizeBytes`، ويدعم `checksum` اختيارياً. [OpenAPI](openapi.json) · [أكواد الأخطاء](API_ERROR_CODES.md)
+
 ## العمليات الفعلية
+
+يعرض الجدول التالي عمليات Customer IAM والصحة.
 
 جميع الأمثلة لقيم اختبار. الردود ذات الحالة 4xx أو 5xx لها شكل الخطأ الموحّد. يشمل عمود الأخطاء الحالات الموثقة لكل عملية في Swagger. يظهر `503` لأسباب متعددة، ويحدد `error.code` الإجراء المناسب.
 

@@ -2,6 +2,12 @@
 
 يستخدم Frontend تطبيق Auth0 من نوع SPA وUniversal Login مع Authorization Code + PKCE. ينفّذ SDK تبادل الرمز ويدير `state` و`nonce` وPKCE. يستخدم Min-Ela توكن وصول الـAPI، ويقرأ ملف المستخدم من Auth0 عبر Management API في المسارات التي تتطلبه. بيانات تطبيق SPA العامة منفصلة عن بيانات Management API التي تبقى على الخادم. [Auth0 SPA SDK](https://auth0.com/docs/libraries/auth0-single-page-app-sdk)
 
+## أهلية مسارات Geography وCatalog وFiles
+
+قراءة المحافظات والمناطق والخدمات والباقات وحل إحداثيات الخريطة متاحة دون توكن. تتطلب مسارات العناوين توكن API من تطبيق واتصال عميل مؤهلين، وحساب `CUSTOMER` نشطاً وصلاحية `OWN`. تُستخرج هوية مالك العنوان من الحساب المحلي المرتبط بالتوكن.
+
+تتطلب إدارة Geography وCatalog وFiles تطبيق Staff واتصالاً مؤهلين وهوية محلية نشطة بدور `ADMIN` وصلاحية `ALL` لكل عملية. تبقى مغلقة حتى يستطيع الخادم التحقق من Admin MFA. تتطلب الكتابة تكامل التدقيق المركزي أيضاً. إثبات OTP الخاص بتغيير بيانات العميل مخصص لعملية الاتصال التي صدر لها. [حالة المسارات](FRONTEND_INTEGRATION.md)
+
 ## إعدادات Auth0 العامة
 
 | القيمة                | إعداد Frontend                                                                                          |

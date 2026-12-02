@@ -63,6 +63,40 @@ describe('Environment Validation', () => {
     expect(() => validateEnv(database)).toThrow(/AUTH0_DOMAIN/);
   });
 
+  it('accepts empty Cloudinary placeholders in shared environment validation', () => {
+    const placeholders = {
+      CLOUDINARY_CLOUD_NAME: '',
+      CLOUDINARY_API_KEY: '',
+      CLOUDINARY_API_SECRET: '',
+    };
+
+    expect(validateEnv({ ...validEnv, ...placeholders })).toMatchObject(
+      placeholders,
+    );
+  });
+
+  it('defaults OSRM to loopback and accepts an HTTP base path', () => {
+    expect(validateEnv(validEnv).OSRM_BASE_URL).toBe('http://127.0.0.1:5000');
+    expect(
+      validateEnv({
+        ...validEnv,
+        OSRM_BASE_URL: ' https://routing.example/osrm ',
+      }).OSRM_BASE_URL,
+    ).toBe('https://routing.example/osrm');
+  });
+
+  it.each([
+    'garbage',
+    'ftp://routing.example',
+    'https://user:pass@routing.example',
+    'https://routing.example?test=1',
+    'https://routing.example#test',
+  ])('rejects invalid OSRM URL %s', (url) => {
+    expect(() => validateEnv({ ...validEnv, OSRM_BASE_URL: url })).toThrow(
+      /OSRM_BASE_URL/,
+    );
+  });
+
   it('disables staff and recent evidence by default and rejects ambiguous configuration', () => {
     expect(validateEnv(validEnv)).toMatchObject({
       AUTH0_STAFF_CLIENT_IDS: [],

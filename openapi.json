@@ -3751,6 +3751,1293 @@
         "summary": "Provision the verified customer account",
         "tags": ["Customer registration"]
       }
+    },
+    "/v1/governorates": {
+      "get": {
+        "operationId": "GovernoratesController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GovernorateView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Governorates"]
+      }
+    },
+    "/v1/admin/governorates": {
+      "get": {
+        "operationId": "AdminGovernoratesController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminGovernorateView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin / Governorates"]
+      }
+    },
+    "/v1/admin/governorates/{id}/status": {
+      "patch": {
+        "operationId": "AdminGovernoratesController_changeStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGovernorateStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGovernorateView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+          },
+          "404": {
+            "description": "GOVERNORATE_NOT_FOUND"
+          },
+          "503": {
+            "description": "Central geography auditing is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin / Governorates"]
+      }
+    },
+    "/v1/admin/delivery-zones": {
+      "get": {
+        "operationId": "DeliveryZonesController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminDeliveryZoneView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin / Delivery Zones"]
+      },
+      "post": {
+        "operationId": "DeliveryZonesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeliveryZoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDeliveryZoneView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+          },
+          "409": {
+            "description": "DELIVERY_ZONE_NAME_ALREADY_EXISTS"
+          },
+          "503": {
+            "description": "Central geography auditing is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin / Delivery Zones"]
+      }
+    },
+    "/v1/admin/delivery-zones/{id}/status": {
+      "patch": {
+        "operationId": "DeliveryZonesController_changeStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeliveryZoneStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDeliveryZoneView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+          },
+          "404": {
+            "description": "DELIVERY_ZONE_NOT_FOUND"
+          },
+          "503": {
+            "description": "Central geography auditing is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin / Delivery Zones"]
+      }
+    },
+    "/v1/governorates/{id}/areas": {
+      "get": {
+        "operationId": "AreasController_findByGovernorate_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AreaView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": "GOVERNORATE_NOT_FOUND"
+          }
+        },
+        "tags": ["Areas"]
+      }
+    },
+    "/v1/admin/areas": {
+      "get": {
+        "operationId": "AdminAreasController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminAreaView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin / Areas"]
+      }
+    },
+    "/v1/admin/areas/delivery-zone": {
+      "patch": {
+        "operationId": "AdminAreasController_assignDeliveryZone_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignAreasToDeliveryZoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminAreaView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+          },
+          "404": {
+            "description": "AREAS_NOT_FOUND or DELIVERY_ZONE_NOT_FOUND"
+          },
+          "503": {
+            "description": "Central geography auditing is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin / Areas"]
+      }
+    },
+    "/v1/locations/resolve": {
+      "post": {
+        "operationId": "LocationsController_resolve_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveLocationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedLocationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "409": {
+            "description": "LOCATION_AMBIGUOUS"
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE"
+          },
+          "422": {
+            "description": "LOCATION_OUTSIDE_KNOWN_AREAS"
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds remaining in the rate-limit window",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Location data or request protection is unavailable"
+          }
+        },
+        "summary": "Resolve a map pin against public area boundaries without saving an address",
+        "tags": ["Locations"]
+      }
+    },
+    "/v1/addresses": {
+      "get": {
+        "operationId": "AddressesController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AddressView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Customer / Addresses"]
+      },
+      "post": {
+        "operationId": "AddressesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAddressDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "AREA_NOT_FOUND"
+          },
+          "422": {
+            "description": "LOCATION_OUTSIDE_AREA"
+          },
+          "503": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Customer / Addresses"]
+      }
+    },
+    "/v1/addresses/{id}": {
+      "get": {
+        "operationId": "AddressesController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "ADDRESS_NOT_FOUND"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Customer / Addresses"]
+      },
+      "patch": {
+        "operationId": "AddressesController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAddressDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "ADDRESS_NOT_FOUND or AREA_NOT_FOUND"
+          },
+          "422": {
+            "description": "LOCATION_OUTSIDE_AREA"
+          },
+          "503": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Customer / Addresses"]
+      },
+      "delete": {
+        "operationId": "AddressesController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "ADDRESS_NOT_FOUND"
+          },
+          "409": {
+            "description": "ADDRESS_IN_USE"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Customer / Addresses"]
+      }
+    },
+    "/v1/admin/files/uploads": {
+      "post": {
+        "operationId": "AdminFilesController_upload_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/UploadCatalogImageDto"
+                  },
+                  {
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "format": "binary"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadIntentDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Verified MFA and file permission required"
+          },
+          "503": {
+            "description": "Required file integration is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin - Files"]
+      }
+    },
+    "/v1/admin/files/{fileId}/finalize": {
+      "post": {
+        "operationId": "AdminFilesController_finalize_v1",
+        "parameters": [
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileViewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Verified MFA and file permission required"
+          },
+          "503": {
+            "description": "Required file integration is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin - Files"]
+      }
+    },
+    "/v1/admin/files/{fileId}": {
+      "get": {
+        "operationId": "AdminFilesController_getFile_v1",
+        "parameters": [
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileViewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Verified MFA and file permission required"
+          },
+          "503": {
+            "description": "Required file integration is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin - Files"]
+      },
+      "delete": {
+        "operationId": "AdminFilesController_delete_v1",
+        "parameters": [
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteCatalogImageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "File logically deleted"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Verified MFA and file permission required"
+          },
+          "503": {
+            "description": "Required file integration is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin - Files"]
+      }
+    },
+    "/v1/services": {
+      "get": {
+        "operationId": "PublicCatalogController_listServices_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServicePublicResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Public Catalog"]
+      }
+    },
+    "/v1/services/{serviceId}": {
+      "get": {
+        "operationId": "PublicCatalogController_getService_v1",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicePublicDetailResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid service ID"
+          },
+          "404": {
+            "description": "Service is unavailable"
+          }
+        },
+        "tags": ["Public Catalog"]
+      }
+    },
+    "/v1/services/{serviceId}/packages": {
+      "get": {
+        "operationId": "PublicCatalogController_listPackages_v1",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PackagePublicResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid service ID"
+          },
+          "404": {
+            "description": "Service is unavailable"
+          }
+        },
+        "tags": ["Public Catalog"]
+      }
+    },
+    "/v1/packages/{packageId}": {
+      "get": {
+        "operationId": "PublicCatalogController_getPackage_v1",
+        "parameters": [
+          {
+            "name": "packageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackagePublicResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid package ID"
+          },
+          "404": {
+            "description": "Package is unavailable"
+          }
+        },
+        "tags": ["Public Catalog"]
+      }
+    },
+    "/v1/admin/services": {
+      "get": {
+        "operationId": "AdminCatalogController_listServices_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Verified MFA and catalog permission required"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin Catalog"]
+      }
+    },
+    "/v1/admin/services/{serviceId}": {
+      "patch": {
+        "operationId": "AdminCatalogController_updateService_v1",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateServiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceAdminResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or service patch"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Verified MFA and catalog permission required"
+          },
+          "404": {
+            "description": "Service or eligible image not found"
+          },
+          "409": {
+            "description": "The image is not ready"
+          },
+          "503": {
+            "description": "Required auditing or activation integration is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin Catalog"]
+      }
+    },
+    "/v1/admin/service-components": {
+      "get": {
+        "operationId": "AdminCatalogController_listComponents_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceComponentResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Verified MFA and catalog permission required"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin Catalog"]
+      }
+    },
+    "/v1/admin/service-components/{componentId}": {
+      "patch": {
+        "description": "The catalog component update grant is deferred in the current permission matrix.",
+        "operationId": "AdminCatalogController_updateComponent_v1",
+        "parameters": [
+          {
+            "name": "componentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateServiceComponentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceComponentResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or component patch"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Verified MFA and catalog permission required"
+          },
+          "404": {
+            "description": "Component not found"
+          },
+          "503": {
+            "description": "Required auditing is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "",
+        "tags": ["Admin Catalog"]
+      }
+    },
+    "/v1/admin/packages": {
+      "get": {
+        "operationId": "AdminCatalogController_listPackages_v1",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 2147483647,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "isActive",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PackageAdminResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filters"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Verified MFA and catalog permission required"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin Catalog"]
+      }
+    },
+    "/v1/admin/packages/{packageId}": {
+      "patch": {
+        "operationId": "AdminCatalogController_updatePackage_v1",
+        "parameters": [
+          {
+            "name": "packageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpdatePackageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageAdminResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or package patch"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Verified MFA and catalog permission required"
+          },
+          "404": {
+            "description": "Package or eligible image not found"
+          },
+          "409": {
+            "description": "Catalog state or commercial integration prevents the change"
+          },
+          "503": {
+            "description": "Required auditing or activation integration is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["Admin Catalog"]
+      }
     }
   },
   "info": {
@@ -3759,7 +5046,16 @@
     "version": "1.0",
     "contact": {}
   },
-  "tags": [],
+  "tags": [
+    {
+      "name": "Admin Catalog",
+      "description": "Requires eligible staff access, an ADMIN grant with ALL scope, and verified Admin MFA. Writes also require central catalog auditing."
+    },
+    {
+      "name": "Admin - Files",
+      "description": "Requires eligible staff access, an ADMIN grant with ALL scope, and verified Admin MFA. Writes also require central file auditing."
+    }
+  ],
   "servers": [],
   "components": {
     "securitySchemes": {
@@ -4136,6 +5432,1056 @@
           }
         },
         "required": ["firstName", "lastName", "phone"]
+      },
+      "GovernorateView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "دمشق"
+          },
+          "code": {
+            "type": "string",
+            "example": "SY-DI"
+          }
+        },
+        "required": ["id", "name", "code"]
+      },
+      "AdminGovernorateView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "دمشق"
+          },
+          "code": {
+            "type": "string",
+            "example": "SY-DI"
+          },
+          "isActive": {
+            "type": "boolean",
+            "example": false
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "code", "isActive", "updatedAt"]
+      },
+      "UpdateGovernorateStatusDto": {
+        "type": "object",
+        "properties": {
+          "isActive": {
+            "type": "boolean",
+            "description": "Enable or disable service coverage for the governorate"
+          }
+        },
+        "required": ["isActive"]
+      },
+      "AdminDeliveryZoneView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "دمشق المركزية"
+          },
+          "isServiceable": {
+            "type": "boolean",
+            "example": false
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "isServiceable", "createdAt", "updatedAt"]
+      },
+      "CreateDeliveryZoneDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "دمشق المركزية",
+            "maxLength": 100
+          }
+        },
+        "required": ["name"]
+      },
+      "UpdateDeliveryZoneStatusDto": {
+        "type": "object",
+        "properties": {
+          "isServiceable": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether service is available within the delivery zone"
+          }
+        },
+        "required": ["isServiceable"]
+      },
+      "AreaView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "name": {
+            "type": "string",
+            "example": "المزة القديمة"
+          },
+          "isCovered": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": ["id", "name", "isCovered"]
+      },
+      "AdminAreaView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "name": {
+            "type": "string",
+            "example": "المزة القديمة"
+          },
+          "isCovered": {
+            "type": "boolean",
+            "example": false
+          },
+          "governorateId": {
+            "type": "number",
+            "example": 1
+          },
+          "governorateName": {
+            "type": "string",
+            "example": "دمشق"
+          },
+          "governorateIsActive": {
+            "type": "boolean",
+            "example": true
+          },
+          "deliveryZoneId": {
+            "type": "number",
+            "nullable": true
+          },
+          "deliveryZoneName": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveryZoneIsServiceable": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isCovered",
+          "governorateId",
+          "governorateName",
+          "governorateIsActive",
+          "deliveryZoneId",
+          "deliveryZoneName",
+          "deliveryZoneIsServiceable",
+          "updatedAt"
+        ]
+      },
+      "AssignAreasToDeliveryZoneDto": {
+        "type": "object",
+        "properties": {
+          "areaIds": {
+            "example": ["1", "2", "3"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deliveryZoneId": {
+            "type": "number",
+            "nullable": true,
+            "example": 1
+          }
+        },
+        "required": ["areaIds", "deliveryZoneId"]
+      },
+      "ResolveLocationDto": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "example": 33.513807
+          },
+          "longitude": {
+            "type": "number",
+            "example": 36.276528
+          }
+        },
+        "required": ["latitude", "longitude"]
+      },
+      "ResolvedLocationView": {
+        "type": "object",
+        "properties": {
+          "areaId": {
+            "type": "string",
+            "example": "2"
+          },
+          "areaName": {
+            "type": "string",
+            "example": "برزة البلد"
+          },
+          "governorateId": {
+            "type": "number",
+            "example": 1
+          },
+          "governorateName": {
+            "type": "string",
+            "example": "دمشق"
+          },
+          "isCovered": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
+          "areaId",
+          "areaName",
+          "governorateId",
+          "governorateName",
+          "isCovered"
+        ]
+      },
+      "AddressView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "example": "المنزل"
+          },
+          "addressLine": {
+            "type": "string",
+            "example": "الشارع الرئيسي بجانب الصيدلية"
+          },
+          "building": {
+            "type": "string",
+            "nullable": true
+          },
+          "floorNo": {
+            "type": "number",
+            "example": 2
+          },
+          "elevatorType": {
+            "type": "string",
+            "enum": ["NONE", "PASSENGER", "FREIGHT"]
+          },
+          "propertyType": {
+            "type": "string",
+            "enum": [
+              "APARTMENT",
+              "HOUSE",
+              "VILLA",
+              "OFFICE",
+              "WAREHOUSE",
+              "SHOP",
+              "OTHER"
+            ]
+          },
+          "latitude": {
+            "type": "number",
+            "example": 33.513807
+          },
+          "longitude": {
+            "type": "number",
+            "example": 36.276528
+          },
+          "accessNotes": {
+            "type": "string",
+            "nullable": true
+          },
+          "areaId": {
+            "type": "string",
+            "example": "1"
+          },
+          "areaName": {
+            "type": "string",
+            "example": "المزة"
+          },
+          "governorateId": {
+            "type": "number",
+            "example": 1
+          },
+          "governorateName": {
+            "type": "string",
+            "example": "دمشق"
+          },
+          "isCovered": {
+            "type": "boolean",
+            "example": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "addressLine",
+          "building",
+          "floorNo",
+          "elevatorType",
+          "propertyType",
+          "latitude",
+          "longitude",
+          "accessNotes",
+          "areaId",
+          "areaName",
+          "governorateId",
+          "governorateName",
+          "isCovered",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateAddressDto": {
+        "type": "object",
+        "properties": {
+          "areaId": {
+            "type": "string",
+            "example": "1"
+          },
+          "label": {
+            "type": "string",
+            "example": "المنزل",
+            "maxLength": 50
+          },
+          "addressLine": {
+            "type": "string",
+            "example": "الشارع الرئيسي بجانب الصيدلية",
+            "maxLength": 500
+          },
+          "building": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "floorNo": {
+            "type": "number",
+            "example": 2,
+            "minimum": -10,
+            "maximum": 200
+          },
+          "elevatorType": {
+            "type": "string",
+            "enum": ["NONE", "PASSENGER", "FREIGHT"]
+          },
+          "propertyType": {
+            "type": "string",
+            "enum": [
+              "APARTMENT",
+              "HOUSE",
+              "VILLA",
+              "OFFICE",
+              "WAREHOUSE",
+              "SHOP",
+              "OTHER"
+            ]
+          },
+          "latitude": {
+            "type": "number",
+            "example": 33.513807
+          },
+          "longitude": {
+            "type": "number",
+            "example": 36.276528
+          },
+          "accessNotes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "areaId",
+          "label",
+          "addressLine",
+          "floorNo",
+          "elevatorType",
+          "propertyType",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "UpdateAddressDto": {
+        "type": "object",
+        "properties": {
+          "areaId": {
+            "type": "string",
+            "example": "1"
+          },
+          "label": {
+            "type": "string",
+            "example": "المنزل",
+            "maxLength": 50
+          },
+          "addressLine": {
+            "type": "string",
+            "example": "الشارع الرئيسي بجانب الصيدلية",
+            "maxLength": 500
+          },
+          "building": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "floorNo": {
+            "type": "number",
+            "example": 2,
+            "minimum": -10,
+            "maximum": 200
+          },
+          "elevatorType": {
+            "type": "string",
+            "enum": ["NONE", "PASSENGER", "FREIGHT"]
+          },
+          "propertyType": {
+            "type": "string",
+            "enum": [
+              "APARTMENT",
+              "HOUSE",
+              "VILLA",
+              "OFFICE",
+              "WAREHOUSE",
+              "SHOP",
+              "OTHER"
+            ]
+          },
+          "latitude": {
+            "type": "number",
+            "example": 33.513807
+          },
+          "longitude": {
+            "type": "number",
+            "example": 36.276528
+          },
+          "accessNotes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        }
+      },
+      "UploadCatalogImageDto": {
+        "type": "object",
+        "properties": {
+          "mimeType": {
+            "type": "string",
+            "enum": ["image/avif", "image/webp", "image/jpeg", "image/png"]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5242880
+          },
+          "purpose": {
+            "type": "string",
+            "enum": ["SERVICE_COVER", "PACKAGE_COVER"]
+          },
+          "checksum": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$"
+          }
+        },
+        "required": ["mimeType", "sizeBytes", "purpose"]
+      },
+      "UploadIntentDto": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": ["fileId"]
+      },
+      "FileViewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["PENDING", "READY", "REJECTED", "DELETED"]
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": ["SERVICE_COVER", "PACKAGE_COVER"]
+          },
+          "viewUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Authorized link valid for 15 minutes"
+          }
+        },
+        "required": ["id", "status", "mimeType", "sizeBytes", "purpose"]
+      },
+      "DeleteCatalogImageDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["reason"]
+      },
+      "ServicePublicResponseDto": {
+        "type": "object",
+        "properties": {
+          "imageUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Temporary authorized cover URL"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "slug", "nameAr", "nameEn", "description"]
+      },
+      "ServiceComponentCode": {
+        "type": "string",
+        "enum": [
+          "BOX_RENTAL",
+          "TRANSPORTATION",
+          "PACKING",
+          "DISASSEMBLY",
+          "ASSEMBLY",
+          "ARRANGEMENT",
+          "TEMPORARY_STORAGE"
+        ]
+      },
+      "ServiceComponentResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceComponentCode"
+              }
+            ]
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "code", "nameAr", "nameEn", "description"]
+      },
+      "ServicePublicDetailResponseDto": {
+        "type": "object",
+        "properties": {
+          "imageUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Temporary authorized cover URL"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "supportedComponents": {
+            "description": "Supported capabilities. Temporary storage is optional, and full moving inclusions depend on the package.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceComponentResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "nameAr",
+          "nameEn",
+          "description",
+          "supportedComponents"
+        ]
+      },
+      "PackagePropertyCategory": {
+        "type": "string",
+        "enum": ["HOME", "OFFICE"]
+      },
+      "PackagePublicResponseDto": {
+        "type": "object",
+        "properties": {
+          "imageUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Temporary authorized cover URL"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "serviceId": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "propertyCategory": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PackagePropertyCategory"
+              }
+            ]
+          },
+          "minAreaM2": {
+            "type": "string",
+            "nullable": true,
+            "example": "50.25"
+          },
+          "maxAreaM2": {
+            "type": "string",
+            "nullable": true,
+            "example": "125.00"
+          },
+          "minRooms": {
+            "type": "integer",
+            "nullable": true
+          },
+          "maxRooms": {
+            "type": "integer",
+            "nullable": true
+          },
+          "inspectionRequired": {
+            "type": "boolean"
+          },
+          "includedBoxes": {
+            "type": "integer"
+          },
+          "includedTrips": {
+            "type": "integer"
+          },
+          "includedRentalDays": {
+            "type": "integer"
+          },
+          "includesPacking": {
+            "type": "boolean"
+          },
+          "includesDisassembly": {
+            "type": "boolean"
+          },
+          "includesAssembly": {
+            "type": "boolean"
+          },
+          "includesArrangement": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "serviceId",
+          "code",
+          "nameAr",
+          "nameEn",
+          "description",
+          "propertyCategory",
+          "minAreaM2",
+          "maxAreaM2",
+          "minRooms",
+          "maxRooms",
+          "inspectionRequired",
+          "includedBoxes",
+          "includedTrips",
+          "includedRentalDays",
+          "includesPacking",
+          "includesDisassembly",
+          "includesAssembly",
+          "includesArrangement"
+        ]
+      },
+      "ServiceAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "imageUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Temporary authorized cover URL"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "imageFileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "nameAr",
+          "nameEn",
+          "description",
+          "displayOrder",
+          "isActive"
+        ]
+      },
+      "UpdateServiceDto": {
+        "type": "object",
+        "properties": {
+          "nameAr": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "nameEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "displayOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "imageFileId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UpdateServiceComponentDto": {
+        "type": "object",
+        "properties": {
+          "nameAr": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "nameEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "PackageAdminResponseDto": {
+        "type": "object",
+        "properties": {
+          "imageUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Temporary authorized cover URL"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "serviceId": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "propertyCategory": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PackagePropertyCategory"
+              }
+            ]
+          },
+          "minAreaM2": {
+            "type": "string",
+            "nullable": true,
+            "example": "50.25"
+          },
+          "maxAreaM2": {
+            "type": "string",
+            "nullable": true,
+            "example": "125.00"
+          },
+          "minRooms": {
+            "type": "integer",
+            "nullable": true
+          },
+          "maxRooms": {
+            "type": "integer",
+            "nullable": true
+          },
+          "inspectionRequired": {
+            "type": "boolean"
+          },
+          "includedBoxes": {
+            "type": "integer"
+          },
+          "includedTrips": {
+            "type": "integer"
+          },
+          "includedRentalDays": {
+            "type": "integer"
+          },
+          "includesPacking": {
+            "type": "boolean"
+          },
+          "includesDisassembly": {
+            "type": "boolean"
+          },
+          "includesAssembly": {
+            "type": "boolean"
+          },
+          "includesArrangement": {
+            "type": "boolean"
+          },
+          "imageFileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "serviceId",
+          "code",
+          "nameAr",
+          "nameEn",
+          "description",
+          "propertyCategory",
+          "minAreaM2",
+          "maxAreaM2",
+          "minRooms",
+          "maxRooms",
+          "inspectionRequired",
+          "includedBoxes",
+          "includedTrips",
+          "includedRentalDays",
+          "includesPacking",
+          "includesDisassembly",
+          "includesAssembly",
+          "includesArrangement",
+          "displayOrder",
+          "isActive"
+        ]
+      },
+      "AdminUpdatePackageDto": {
+        "type": "object",
+        "properties": {
+          "nameEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "displayOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "imageFileId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "nameAr": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "propertyCategory": {
+            "type": "string",
+            "enum": ["HOME", "OFFICE"],
+            "nullable": true
+          },
+          "minAreaM2": {
+            "type": "string",
+            "nullable": true,
+            "example": "50.25"
+          },
+          "maxAreaM2": {
+            "type": "string",
+            "nullable": true,
+            "example": "125.00"
+          },
+          "minRooms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "nullable": true
+          },
+          "maxRooms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "nullable": true
+          },
+          "inspectionRequired": {
+            "type": "boolean"
+          },
+          "includedBoxes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "includedTrips": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "includedRentalDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "includesPacking": {
+            "type": "boolean"
+          },
+          "includesDisassembly": {
+            "type": "boolean"
+          },
+          "includesAssembly": {
+            "type": "boolean"
+          },
+          "includesArrangement": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["reason"]
       }
     }
   }

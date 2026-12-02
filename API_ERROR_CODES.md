@@ -1,5 +1,22 @@
 # Min-Ela API Error Codes
 
+## أخطاء Geography وCatalog وFiles
+
+| HTTP | `error.code` | التعامل في الواجهة |
+|---|---|---|
+| 400 | `VALIDATION_ERROR`، `INVALID_ADDRESS_ID`، `INVALID_AREA_ID`، `INVALID_COORDINATES`، `BAD_REQUEST` | اربط حقول الخطأ بالنموذج وصحّح المعرّف أو الإحداثيات قبل إعادة الطلب. |
+| 401 | `ACCESS_TOKEN_REQUIRED`، `INVALID_AUTHORIZATION_HEADER` | أرسل توكن وصول API للمسار المحمي. |
+| 403 | `FORBIDDEN`، `INSUFFICIENT_PERMISSIONS`، `ACCOUNT_NOT_ACTIVE`، `MFA_REQUIRED` | راجع أهلية التطبيق والاتصال والحساب والصلاحية. تظهر `MFA_REQUIRED` عند بلوغ بوابة Admin MFA دون إثبات موثّق. |
+| 404 | `GOVERNORATE_NOT_FOUND`، `AREA_NOT_FOUND`، `AREAS_NOT_FOUND`، `DELIVERY_ZONE_NOT_FOUND`، `ADDRESS_NOT_FOUND`، `RESOURCE_NOT_FOUND` | حدّث القائمة أو الاختيار. يُعامل عنوان حساب آخر كعنوان غير موجود. |
+| 409 | `LOCATION_AMBIGUOUS`، `ADDRESS_IN_USE`، `DELIVERY_ZONE_NAME_ALREADY_EXISTS`، `CONFLICT` | غيّر موقع الدبوس عند تداخل الحدود أو اعرض سبب تعارض حالة السجل. |
+| 413 | `PAYLOAD_TOO_LARGE` | أرسل الإحداثيات المطلوبة فقط في طلب حل الموقع. |
+| 422 | `LOCATION_OUTSIDE_KNOWN_AREAS`، `LOCATION_OUTSIDE_AREA`، `UNPROCESSABLE_ENTITY` | اطلب من المستخدم تصحيح موقع الدبوس أو مراجعة المنطقة المختارة. |
+| 429 | `RATE_LIMITED` | انتظر المدة بالثواني في `Retry-After` قبل إعادة طلب حل الموقع. |
+| 503 | `RATE_LIMIT_SERVICE_UNAVAILABLE` | أظهر عدم إتاحة حل الموقع مؤقتاً عند تعطل حماية الطلبات. |
+| 503 | `INTERNAL_SERVER_ERROR` | اعرض حالة عدم الإتاحة. يخفي الخادم التفاصيل الداخلية لمشكلات البيانات والتخزين والتدقيق. استخدم `X-Request-Id` للتشخيص. |
+
+## أخطاء Customer IAM
+
 تعالج الواجهة حالة HTTP ثم `error.code`. تعرض رسالة محلية قابلة للترجمة، وتستخدم `error.details` لربط أخطاء التحقق بالحقول. سجّل `X-Request-Id` مع الحالة والكود للتشخيص دون تسجيل التوكن أو OTP أو بيانات مزوّد الهوية.
 
 ```json

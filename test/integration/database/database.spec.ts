@@ -101,13 +101,22 @@ describe.skipIf(testPort === undefined)(
         "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
       );
       expect(tables.map(({ tablename }) => tablename)).toEqual([
+        'addresses',
+        'areas',
         'audit_logs',
+        'delivery_zones',
+        'files',
+        'governorates',
         'idempotency_keys',
         'migrations',
+        'packages',
         'permissions',
         'role_permissions',
         'roles',
+        'service_components',
+        'services',
         'users',
+        'warehouses',
       ]);
 
       const roles = await db.getRepository(RoleEntity).find();

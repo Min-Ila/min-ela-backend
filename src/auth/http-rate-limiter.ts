@@ -8,7 +8,7 @@ import { BusinessException } from '../common/exceptions/business.exception.js';
 import type { Environment } from '../config/env.validation.js';
 import { RedisService } from '../redis/redis.service.js';
 
-type RatePolicy = 'otp-send' | 'otp-verify' | 'registration' | 'authentication';
+type RatePolicy = keyof typeof LIMITS;
 export const RateLimit = Reflector.createDecorator<RatePolicy>();
 
 // Per-window ceilings for each independently named operation.
@@ -17,6 +17,8 @@ const LIMITS = {
   'otp-verify': { ip: 30, identity: 15, global: 600 },
   registration: { ip: 20, identity: 10, global: 300 },
   authentication: { ip: 30, identity: 15, global: 600 },
+  // Location resolution checks local polygon boundaries before querying the DB.
+  'location-resolve': { ip: 30, identity: 30, global: 600 },
 } as const;
 
 // Rejected requests do not spend another bucket's quota. Return the longest

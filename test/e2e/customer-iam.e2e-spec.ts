@@ -24,6 +24,7 @@ import type { Auth0User } from '../../src/auth0/auth0-user.interface.js';
 import { Auth0Service } from '../../src/auth0/auth0.service.js';
 import { BusinessException } from '../../src/common/exceptions/business.exception.js';
 import { configureApp } from '../../src/config/configure-app.js';
+import { AreasService } from '../../src/geography/services/areas.service.js';
 import { IdempotencyKeyEntity } from '../../src/idempotency/idempotency-key.entity.js';
 import { OtpService } from '../../src/otp/otp.service.js';
 import { RedisService } from '../../src/redis/redis.service.js';
@@ -1183,9 +1184,44 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         ['post', '/v1/me/phone/verify-otp'],
         ['post', '/v1/me/phone/change'],
       ] as const;
-      const publicOperations = ['GET /v1/health/live', 'GET /v1/health/ready'];
+      const publicOperations = [
+        'GET /v1/governorates',
+        'GET /v1/governorates/{id}/areas',
+        'GET /v1/health/live',
+        'GET /v1/health/ready',
+        'GET /v1/packages/{packageId}',
+        'GET /v1/services',
+        'GET /v1/services/{serviceId}',
+        'GET /v1/services/{serviceId}/packages',
+        'POST /v1/locations/resolve',
+      ];
+      const teamProtectedOperations = [
+        'GET /v1/addresses',
+        'GET /v1/addresses/{id}',
+        'POST /v1/addresses',
+        'PATCH /v1/addresses/{id}',
+        'DELETE /v1/addresses/{id}',
+        'GET /v1/admin/areas',
+        'PATCH /v1/admin/areas/delivery-zone',
+        'GET /v1/admin/governorates',
+        'PATCH /v1/admin/governorates/{id}/status',
+        'GET /v1/admin/delivery-zones',
+        'POST /v1/admin/delivery-zones',
+        'PATCH /v1/admin/delivery-zones/{id}/status',
+        'GET /v1/admin/services',
+        'PATCH /v1/admin/services/{serviceId}',
+        'GET /v1/admin/service-components',
+        'PATCH /v1/admin/service-components/{componentId}',
+        'GET /v1/admin/packages',
+        'PATCH /v1/admin/packages/{packageId}',
+        'GET /v1/admin/files/{fileId}',
+        'POST /v1/admin/files/uploads',
+        'POST /v1/admin/files/{fileId}/finalize',
+        'DELETE /v1/admin/files/{fileId}',
+      ];
       const expectedOperations = [
         ...publicOperations,
+        ...teamProtectedOperations,
         ...operations.map(
           ([method, path]) => `${method.toUpperCase()} ${path}`,
         ),
@@ -1199,6 +1235,19 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           )
           .sort(),
       ).toEqual(expectedOperations);
+      for (const key of publicOperations) {
+        const [method, path] = key.split(' ');
+        expect(document.paths[path][method.toLowerCase()]).not.toHaveProperty(
+          'security',
+        );
+      }
+      for (const key of teamProtectedOperations) {
+        const [method, path] = key.split(' ');
+        expect(document.paths[path][method.toLowerCase()]).toMatchObject({
+          security: [{ bearer: [] }],
+          responses: { 401: expect.any(Object), 403: expect.any(Object) },
+        });
+      }
       for (const [path, codes] of [
         ['/v1/health/live', { 200: expect.any(Object) }],
         [
@@ -1222,12 +1271,19 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       const postmanRequests = collection.item.flatMap((folder) =>
         folder.item.map(({ request }) => request),
       );
+      const postmanPath = (url: string) =>
+        url
+          .replace(/^\{\{baseUrl\}\}/, '')
+          .replace(
+            /\{\{(?:addressId|governorateId|deliveryZoneId)\}\}/g,
+            '{id}',
+          )
+          .replace(/\{\{(\w+)\}\}/g, '{$1}');
       expect(
         [
           ...new Set(
             postmanRequests.map(
-              ({ method, url }) =>
-                `${method} ${url.replace(/^\{\{baseUrl\}\}/, '')}`,
+              ({ method, url }) => `${method} ${postmanPath(url)}`,
             ),
           ),
         ].sort(),
@@ -1235,10 +1291,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       expect(
         postmanRequests
           .filter(({ auth }) => auth?.type === 'noauth')
-          .map(
-            ({ method, url }) =>
-              `${method} ${url.replace(/^\{\{baseUrl\}\}/, '')}`,
-          )
+          .map(({ method, url }) => `${method} ${postmanPath(url)}`)
           .sort(),
       ).toEqual(publicOperations);
       for (const [method, path] of operations) {
@@ -1292,11 +1345,244 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           expect.objectContaining({ name: 'Idempotency-Key', required: false }),
         ]),
       });
+      expect(document.paths['/v1/locations/resolve'].post).toHaveProperty(
+        'responses.429.headers.Retry-After.schema.type',
+        'integer',
+      );
       expect(
         Object.keys(document.paths).filter((path) =>
           path.includes('/recovery'),
         ),
       ).toEqual([]);
+    });
+
+    it('serves public Geography and Catalog through the global guard', async () => {
+      await http().get('/v1/governorates').expect(200);
+      await http().get('/v1/governorates/1/areas').expect(200);
+      await http().get('/v1/services').expect(200);
+      await http().get('/v1/services/2147483647').expect(404);
+      await http().get('/v1/services/2147483647/packages').expect(404);
+      await http().get('/v1/packages/2147483647').expect(404);
+      await http()
+        .post('/v1/locations/resolve')
+        .send({ latitude: 33.566883, longitude: 36.322161 })
+        .expect(200)
+        .expect('Cache-Control', 'no-store')
+        .expect(({ body }) => expect(body).toMatchObject({ areaId: '1' }));
+      await http()
+        .post('/v1/locations/resolve')
+        .send({ latitude: 0, longitude: 0 })
+        .expect(422);
+    });
+
+    it('validates public location input before searching the boundaries', async () => {
+      const resolve = vi.spyOn(app.get(AreasService), 'resolveLocation');
+      const coordinates = { latitude: 33.566883, longitude: 36.322161 };
+      for (const body of [
+        {},
+        { ...coordinates, latitude: '33.566883' },
+        { ...coordinates, latitude: 90.000001 },
+        { ...coordinates, longitude: -180.000001 },
+        { ...coordinates, longitude: 36.3221611 },
+        { ...coordinates, userId: randomUUID() },
+      ]) {
+        await http()
+          .post('/v1/locations/resolve')
+          .send(body)
+          .expect(400)
+          .expect(({ body }) =>
+            expect(body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } }),
+          );
+      }
+      await http()
+        .post('/v1/locations/resolve')
+        .send({ latitude: 'x'.repeat(102_400), longitude: 0 })
+        .expect(413);
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('enforces Redis network and global location quotas before calling Geography', async () => {
+      const resolve = vi.spyOn(app.get(AreasService), 'resolveLocation');
+      const requestPin = (ip: string) =>
+        http()
+          .post('/v1/locations/resolve')
+          .set('X-Forwarded-For', ip)
+          .send({ latitude: 33.566883, longitude: 36.322161 });
+      const ip = '203.0.113.150';
+      for (let count = 0; count < 30; count++) {
+        await requestPin(ip).expect(200);
+      }
+      await requestPin(ip)
+        .expect(429)
+        .expect('Retry-After', /^[1-9]\d*$/)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({ error: { code: 'RATE_LIMITED' } }),
+        );
+      expect(resolve).toHaveBeenCalledTimes(30);
+      await requestPin('203.0.113.151').expect(200);
+
+      const namespace = createHmac('sha256', secret)
+        .update('namespace')
+        .digest('hex');
+      const key = `min-ela:http-rate:v1:${namespace}:location-resolve:global`;
+      const redisClient = redis.getClient();
+      const previous = await redisClient.get(key);
+      const ttl = await redisClient.pttl(key);
+      await redisClient.set(key, '600', 'PX', 60_000);
+      try {
+        await requestPin('203.0.113.152')
+          .expect(429)
+          .expect('Retry-After', /^[1-9]\d*$/);
+        expect(resolve).toHaveBeenCalledTimes(31);
+      } finally {
+        if (previous !== null && ttl > 0)
+          await redisClient.set(key, previous, 'PX', ttl);
+        else await redisClient.del(key);
+      }
+    });
+
+    it('fails closed before location lookup if Redis request protection is unavailable', async () => {
+      const resolve = vi.spyOn(app.get(AreasService), 'resolveLocation');
+      vi.spyOn(redis.getClient(), 'eval').mockRejectedValueOnce(
+        new Error('fixture outage'),
+      );
+      await http()
+        .post('/v1/locations/resolve')
+        .send({ latitude: 33.566883, longitude: 36.322161 })
+        .expect(503)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({
+            error: { code: 'RATE_LIMIT_SERVICE_UNAVAILABLE' },
+          }),
+        );
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('requires an eligible active customer with OWN and protects address ownership', async () => {
+      const owner = actor();
+      const other = actor();
+      const inactive = actor();
+      await insertAccount(owner);
+      await insertAccount(other);
+      await insertAccount(inactive, RoleCode.CUSTOMER, UserStatus.SUSPENDED);
+      await http().get('/v1/addresses').expect(401);
+      await http().get('/v1/addresses').set(inactive.headers).expect(403);
+      const { body } = await http()
+        .post('/v1/addresses')
+        .set(owner.headers)
+        .send({
+          areaId: '1',
+          label: 'Home',
+          addressLine: 'Fixture street',
+          floorNo: 0,
+          elevatorType: 'NONE',
+          propertyType: 'APARTMENT',
+          latitude: 33.566883,
+          longitude: 36.322161,
+        })
+        .expect(201);
+      const { id } = body as { id: string };
+      await http().get(`/v1/addresses/${id}`).set(owner.headers).expect(200);
+      await http().get('/v1/addresses').set(other.headers).expect(200, []);
+      await http().get(`/v1/addresses/${id}`).set(other.headers).expect(404);
+      await http()
+        .patch(`/v1/addresses/${id}`)
+        .set(other.headers)
+        .send({ label: 'Another label' })
+        .expect(404);
+      await http().delete(`/v1/addresses/${id}`).set(other.headers).expect(404);
+      vi.spyOn(
+        app.get(RolesService),
+        'getPermissionScope',
+      ).mockResolvedValueOnce(PermissionScope.ALL);
+      await http().get('/v1/addresses').set(owner.headers).expect(403);
+      staffApplication(owner);
+      await http().get('/v1/addresses').set(owner.headers).expect(403);
+    });
+
+    it('enforces staff eligibility and ALL while Catalog and Files remain MFA-gated', async () => {
+      const customer = actor();
+      const admin = actor();
+      await insertAccount(customer);
+      await insertAccount(admin, RoleCode.ADMIN);
+      await http().get('/v1/admin/areas').expect(401);
+      await http().get('/v1/admin/areas').set(customer.headers).expect(403);
+      await http().get('/v1/admin/areas').set(admin.headers).expect(403);
+      staffApplication(admin);
+      vi.spyOn(
+        app.get(RolesService),
+        'getPermissionScope',
+      ).mockResolvedValueOnce(PermissionScope.OWN);
+      await http()
+        .get('/v1/admin/areas')
+        .set(admin.headers)
+        .expect(403)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({ error: { code: 'FORBIDDEN' } }),
+        );
+      const file = randomUUID();
+      for (const [method, path] of [
+        ['get', '/v1/admin/areas'],
+        ['patch', '/v1/admin/areas/delivery-zone'],
+        ['get', '/v1/admin/governorates'],
+        ['patch', '/v1/admin/governorates/1/status'],
+        ['get', '/v1/admin/delivery-zones'],
+        ['post', '/v1/admin/delivery-zones'],
+        ['patch', '/v1/admin/delivery-zones/1/status'],
+        ['get', '/v1/admin/services'],
+        ['patch', '/v1/admin/services/1'],
+        ['get', `/v1/admin/files/${file}`],
+        ['post', '/v1/admin/files/uploads'],
+        ['post', `/v1/admin/files/${file}/finalize`],
+        ['delete', `/v1/admin/files/${file}`],
+      ] as const) {
+        await http()[method](path).expect(401);
+        await http()[method](path).set(customer.headers).expect(403);
+        await http()
+          [method](path)
+          .set(admin.headers)
+          .set('X-MFA-Verified', 'true')
+          .expect(403)
+          .expect(({ body }) =>
+            expect(body).toMatchObject({ error: { code: 'MFA_REQUIRED' } }),
+          );
+      }
+    });
+
+    it('keeps Geography writes closed without audit even when the verifier attests MFA', async () => {
+      const admin = actor();
+      await insertAccount(admin, RoleCode.ADMIN);
+      staffApplication(admin);
+      // This fixture represents a future trusted verifier, never request data.
+      Object.assign(admin.identity, { mfaVerified: true });
+      for (const collection of ['areas', 'governorates', 'delivery-zones']) {
+        await http()
+          .get(`/v1/admin/${collection}`)
+          .set(admin.headers)
+          .expect(200);
+      }
+      const assign = vi.spyOn(app.get(AreasService), 'assignDeliveryZone');
+      await http()
+        .patch('/v1/admin/areas/delivery-zone')
+        .set(admin.headers)
+        .send({ areaIds: ['1'], deliveryZoneId: null })
+        .expect(503);
+      await http()
+        .patch('/v1/admin/governorates/1/status')
+        .set(admin.headers)
+        .send({ isActive: true })
+        .expect(503);
+      await http()
+        .post('/v1/admin/delivery-zones')
+        .set(admin.headers)
+        .send({ name: 'Unaudited zone' })
+        .expect(503);
+      await http()
+        .patch('/v1/admin/delivery-zones/1/status')
+        .set(admin.headers)
+        .send({ isServiceable: true })
+        .expect(503);
+      expect(assign).not.toHaveBeenCalled();
     });
 
     it('rejects cross-application, unknown and ambiguous local-account credentials', async () => {

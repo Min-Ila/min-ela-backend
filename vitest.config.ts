@@ -5,9 +5,10 @@ export default defineConfig({
   // Resolves the path aliases declared in tsconfig.json, including the ones
   // added by `nest g library`.
   plugins: [tsconfigPaths()],
+  oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
   test: {
     globals: true,
     root: './',
-    include: ['test/unit/**/*.spec.ts'],
+    include: ['test/unit/**/*.spec.ts', 'src/**/*.spec.ts'],
   },
 });

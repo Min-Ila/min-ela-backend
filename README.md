@@ -4,7 +4,7 @@ Backend for Min-Ela, a moving and box-rental service. It uses a flat NestJS modu
 
 ## Frontend handoff
 
-The Customer IAM checkpoint exposes 14 authenticated operations and two public health probes. Start with the [integration guide](FRONTEND_INTEGRATION.md), [Auth0 setup and flows](AUTH_FLOW.md), and [API error codes](API_ERROR_CODES.md). Use the generated [OpenAPI document](openapi.json) or import the [Postman collection](postman_collection.json). The social contact features start disabled pending [live provider verification](test/README.md#live-testing-social-contact-step-up).
+The versioned API documents 45 operations across Customer IAM, health, Geography, Catalog, and Files. The handoff includes anonymous routes, customer operations, and admin contracts gated by staff access or Admin MFA. The social contact features start disabled pending live provider verification. [Frontend integration](FRONTEND_INTEGRATION.md) · [Auth0 setup](AUTH_FLOW.md) · [API errors](API_ERROR_CODES.md) · [OpenAPI](openapi.json) · [Postman](postman_collection.json) · [Provider verification](test/README.md#live-testing-social-contact-step-up)
 
 ## Local setup
 
@@ -12,7 +12,8 @@ The Customer IAM checkpoint exposes 14 authenticated operations and two public h
 2. Run `npm ci` in the repository root. Create an ignored local `.env` from [.env.example](.env.example) if needed. Keep actual credentials in that file or inject them through the deployment environment.
 3. Use a local PostgreSQL 18 instance and dedicated development database. Configure `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE`. For a disposable PostgreSQL instance, the example below binds its port to loopback. Start Redis with `docker compose up -d redis` or set `REDIS_URL` to an existing local instance.
 4. Configure Auth0 and MsgPlus for the target environment from [.env.example](.env.example), including the customer allowlists, API audience, signed claim namespace and a backend-only Management API client with `read:users`. Configure `OTP_HMAC_SECRET` with 32 random bytes in hex. Keep the same secret for an existing OTP namespace. Set an exact `CORS_ALLOWED_ORIGINS` list when the SPA uses a different origin from the development defaults.
-5. Verify the database target and run `npm run migration:show` followed by `npm run migration:run`. Existing migrations create the schema and seed roles, permissions and grants. Run `npm run start:dev` and check `GET http://localhost:3000/v1/health/ready`.
+5. Verify the database target and run `npm run migration:show` followed by `npm run migration:run`. The 18 migrations create the schema and seed RBAC, governorates and areas. To load initial catalog services and components into that database, run `npm run build` then `node dist/database/seeds/seed.js`. The seed is safe to rerun and initializes new services as inactive. Run `npm run start:dev` and check `GET http://localhost:3000/v1/health/ready`.
+6. Configure `OSRM_BASE_URL` for road routing. Cloudinary values are optional for startup and all three are required for storage operations. [OSRM setup](docs/osrm-setup.md) · [Environment example](.env.example)
 
 For an optional local PostgreSQL container, use PowerShell 7 or supply the password through your local environment. Set `DB_PORT=15433`, `DB_USERNAME=postgres`, `DB_DATABASE=min_ela` and the matching `DB_PASSWORD` in the development `.env`.
 
@@ -59,7 +60,10 @@ The REST API defaults to URI version 1. `GET /v1/health/live` reports process li
 - `UsersModule` owns shared self-account operations and contact management. `CustomerModule` owns registration and provisioning. Both use `AuditModule` for transactional user events and `IdempotencyModule` for request replay and durable phone proof consumption.
 - `RolesModule` and `PermissionsModule` own role grants and the permission catalog respectively. The three RBAC read contracts and grants exist. The admin controllers require verified MFA before registration, so the routes remain inactive. Permission definitions and grants are code-managed.
 - `OtpModule` owns phone verification. Its callers import it directly. It depends on `RedisModule` for storage and `SmsModule` for sending; both provide infrastructure. The Syrian phone normalizer is shared.
-- `DatabaseModule` configures TypeORM. Each database feature owns its persistence. The CLI discovers the audit and idempotency entities and migrations through the existing globs.
+- `GeographyModule` owns governorates, areas, delivery zones, customer addresses and OSRM routing. Governorate and area reads and rate-limited map-pin resolution are public. Address operations require an eligible customer with `OWN` and enforce ownership at the record level. Administrative geography also requires verified Admin MFA. Geography writes require central auditing.
+- `CatalogModule` lists public active services and packages. `FilesModule` implements catalog image storage with Cloudinary. Admin Catalog and Files require verified Admin MFA in addition to staff eligibility and the `ALL` grant. Their writes also require the central audit integrations. The component-update grant is deferred in the current matrix.
+- `InventoryModule` registers the warehouse persistence model and has no HTTP routes.
+- `DatabaseModule` configures TypeORM. Runtime and migration CLI discover all entities and migrations through the shared configuration.
 
 Every controller method declares an access policy. Missing metadata demands authentication and then denies access. `@Public()` allows anonymous access. `@IdentityOnly()` authenticates a JWT and supports unprovisioned identities. `@ActiveAccount()` requires a current active local account. `@RequirePermission(code, scopes)` also requires the named grant and an explicitly supported scope. `@CurrentAccess()` reads the guard's trusted local user ID, Auth0 subject, role, permission and scope.
 
@@ -73,6 +77,9 @@ Use `@RateLimit(policy)` on sensitive routes. It charges Redis buckets per IP an
 | `otp-verify` | 30 | 15 | 600 |
 | `registration` | 20 | 10 | 300 |
 | `authentication` | 30 | 15 | 600 |
+| `location-resolve` | 30 | — | 600 |
+
+Location resolution uses the IP and global buckets only. It returns 429 with `Retry-After` on quota exhaustion and 503 when Redis protection is unavailable.
 
 ## Customer registration and Auth0 setup
 
