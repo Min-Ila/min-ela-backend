@@ -6,6 +6,8 @@ import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
 
+import { GeographyModule } from './geography/geography.module.js';
+
 import { RolesModule } from './roles/roles.module.js';
 import { PermissionsModule } from './permissions/permissions.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -31,6 +33,7 @@ import { FilesModule } from './modules/files/files.module.js';
     Auth0Module,
     AuthModule,
 
+    GeographyModule,
     FilesModule,
     CatalogModule,
   ],
