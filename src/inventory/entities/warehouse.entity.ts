@@ -1,0 +1,110 @@
+import {
+  Entity,
+  PrimaryColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  Unique,
+  Index,
+  Check,
+} from 'typeorm';
+
+@Entity('warehouses')
+@Unique('UQ_warehouses_code', ['code'])
+@Index('IDX_warehouses_area_id', ['areaId'])
+@Check(
+  'CHK_warehouses_code',
+  "code ~ '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'",
+)
+@Check('CHK_warehouses_name', "name ~ '[^[:space:]]'")
+@Check('CHK_warehouses_address', "address_line ~ '[^[:space:]]'")
+@Check(
+  'CHK_warehouses_coordinates',
+  `(
+    (latitude IS NULL AND longitude IS NULL)
+    OR
+    (
+      latitude IS NOT NULL
+      AND longitude IS NOT NULL
+      AND latitude BETWEEN -90 AND 90
+      AND longitude BETWEEN -180 AND 180
+    )
+  )`,
+)
+@Check(
+  'CHK_warehouses_active_coordinates',
+  'NOT is_active OR (latitude IS NOT NULL AND longitude IS NOT NULL)',
+)
+@Check(
+  'CHK_warehouses_timestamps',
+  'updated_at >= created_at',
+)
+export class WarehouseEntity {
+  @PrimaryColumn({
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
+  id!: string;
+
+  @Column({
+    name: 'area_id',
+    type: 'bigint',
+  })
+  areaId!: string;
+
+  @Column({
+    type: 'varchar',
+    length: 30,
+  })
+  code!: string;
+
+  @Column({
+    type: 'varchar',
+    length: 150,
+  })
+  name!: string;
+
+  @Column({
+    name: 'address_line',
+    type: 'varchar',
+    length: 500,
+  })
+  addressLine!: string;
+
+  @Column({
+    type: 'numeric',
+    precision: 9,
+    scale: 6,
+    nullable: true,
+  })
+  latitude!: string | null;
+
+  @Column({
+    type: 'numeric',
+    precision: 9,
+    scale: 6,
+    nullable: true,
+  })
+  longitude!: string | null;
+
+  @Column({
+    name: 'is_active',
+    type: 'boolean',
+    default: false,
+  })
+  isActive!: boolean;
+
+  @CreateDateColumn({
+    name: 'created_at',
+    type: 'timestamptz',
+    default: () => 'NOW()',
+  })
+  createdAt!: Date;
+
+  @UpdateDateColumn({
+    name: 'updated_at',
+    type: 'timestamptz',
+    default: () => 'NOW()',
+  })
+  updatedAt!: Date;
+}
