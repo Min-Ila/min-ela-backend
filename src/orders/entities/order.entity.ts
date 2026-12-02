@@ -1,0 +1,133 @@
+import {
+  Check,
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+
+import { UserEntity } from '../../users/user.entity.js';
+import { OrderStatus } from '../enums/order-status.enum.js';
+
+@Entity('orders')
+@Index('UQ_orders_customer_service_draft', ['customerId', 'serviceId'], {
+  unique: true,
+  where: `"status" = 'DRAFT'`,
+})
+@Index('IDX_orders_customer_status', ['customerId', 'status'])
+@Index('IDX_orders_warehouse_status', ['warehouseId', 'status'])
+@Index('IDX_orders_status', ['status'])
+@Index('IDX_orders_created_by', ['createdBy'])
+@Index('IDX_orders_service_id', ['serviceId'])
+@Index('IDX_orders_package_service', ['packageId', 'serviceId'])
+@Index('IDX_orders_accepted_quote_id', ['acceptedQuoteId'])
+@Index('IDX_orders_storage_completed_by', ['storageCompletedBy'])
+@Check('CHK_orders_version', '"version" >= 1')
+@Check('CHK_orders_creator_is_customer', '"created_by" = "customer_id"')
+@Check('CHK_orders_updated_at', '"updated_at" >= "created_at"')
+export class OrderEntity {
+  @PrimaryColumn({
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
+  id!: string;
+
+  // The database sequence and ORD-number formatter are added later.
+  @Column({ name: 'order_number', type: 'varchar', length: 30, unique: true })
+  orderNumber!: string;
+
+  @Column({ name: 'customer_id', type: 'uuid' })
+  customerId!: string;
+
+  @Column({ name: 'created_by', type: 'uuid' })
+  createdBy!: string;
+
+  // External IDs are scalar until their owning modules are integrated.
+  // Required Catalog, Inventory and Quotes foreign keys are not omitted
+  // from the final design; their relation metadata and migrations are deferred.
+  @Column({ name: 'service_id', type: 'integer' })
+  serviceId!: number;
+
+  @Column({ name: 'package_id', type: 'integer', nullable: true })
+  packageId!: number | null;
+
+  @Column({ name: 'warehouse_id', type: 'uuid', nullable: true })
+  warehouseId!: string | null;
+
+  @Column({
+    type: 'enum',
+    enum: OrderStatus,
+    enumName: 'order_status_enum',
+    default: OrderStatus.DRAFT,
+  })
+  status!: OrderStatus;
+
+  @Column({ name: 'accepted_quote_id', type: 'uuid', nullable: true })
+  acceptedQuoteId!: string | null;
+
+  // Storage shape only. The typed JSONB contract and validators come later.
+  @Column({ name: 'request_config', type: 'jsonb', default: () => "'{}'::jsonb" })
+  requestConfig!: Record<string, unknown>;
+
+  @Column({ name: 'customer_notes', type: 'text', nullable: true })
+  customerNotes!: string | null;
+
+  @Column({ name: 'internal_notes', type: 'text', nullable: true })
+  internalNotes!: string | null;
+
+  @Column({ name: 'confirmed_at', type: 'timestamptz', nullable: true })
+  confirmedAt!: Date | null;
+
+  @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
+  completedAt!: Date | null;
+
+  @Column({ name: 'closed_at', type: 'timestamptz', nullable: true })
+  closedAt!: Date | null;
+
+  @Column({ name: 'cancelled_at', type: 'timestamptz', nullable: true })
+  cancelledAt!: Date | null;
+
+  @Column({ name: 'storage_completed_at', type: 'timestamptz', nullable: true })
+  storageCompletedAt!: Date | null;
+
+  @Column({ name: 'storage_completed_by', type: 'uuid', nullable: true })
+  storageCompletedBy!: string | null;
+
+  // Compare-and-swap updates will explicitly increment this value.
+  @Column({ type: 'integer', default: 1 })
+  version!: number;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+
+  @ManyToOne(() => UserEntity, {
+    nullable: false,
+    onDelete: 'RESTRICT',
+    onUpdate: 'RESTRICT',
+  })
+  @JoinColumn({ name: 'customer_id' })
+  customer!: UserEntity;
+
+  @ManyToOne(() => UserEntity, {
+    nullable: false,
+    onDelete: 'RESTRICT',
+    onUpdate: 'RESTRICT',
+  })
+  @JoinColumn({ name: 'created_by' })
+  creator!: UserEntity;
+
+  @ManyToOne(() => UserEntity, {
+    nullable: true,
+    onDelete: 'RESTRICT',
+    onUpdate: 'RESTRICT',
+  })
+  @JoinColumn({ name: 'storage_completed_by' })
+  storageCompletedByUser!: UserEntity | null;
+}
