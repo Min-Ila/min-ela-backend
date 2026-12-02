@@ -7,7 +7,13 @@ import {
   Unique,
   Index,
   Check,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+
+import type { Relation } from 'typeorm';
+
+import { Area } from '../../geography/entities/area.entity.js';
 
 @Entity('warehouses')
 @Unique('UQ_warehouses_code', ['code'])
@@ -43,6 +49,7 @@ export class WarehouseEntity {
   @PrimaryColumn({
     type: 'uuid',
     default: () => 'gen_random_uuid()',
+    primaryKeyConstraintName: 'PK_warehouses',
   })
   id!: string;
 
@@ -51,6 +58,18 @@ export class WarehouseEntity {
     type: 'bigint',
   })
   areaId!: string;
+
+  @ManyToOne(() => Area, {
+    nullable: false,
+    onDelete: 'RESTRICT',
+    onUpdate: 'RESTRICT',
+  })
+  @JoinColumn({
+    name: 'area_id',
+    referencedColumnName: 'id',
+    foreignKeyConstraintName: 'FK_warehouses_area_id',
+  })
+  area!: Relation<Area>;
 
   @Column({
     type: 'varchar',
