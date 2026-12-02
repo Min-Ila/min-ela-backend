@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 
-import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
@@ -15,6 +14,8 @@ import {
 } from 'vitest';
 
 import { JwtVerificationService } from '../../../auth/jwt-verification.service.js';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { httpTestConfig } from '../../../../test/support/http.js';
 import { configureApp } from '../../../config/configure-app.js';
 import { PermissionRegistry } from '../../../permissions/permission-registry.js';
 import { PermissionScope } from '../../../roles/permission-scope.enum.js';
@@ -65,8 +66,8 @@ describe('AdminFilesController', () => {
     getAdminFileView: vi.fn(),
     deleteCatalogImage: vi.fn(),
   };
-  let protectedApp: INestApplication;
-  let bindingApp: INestApplication;
+  let protectedApp: NestExpressApplication;
+  let bindingApp: NestExpressApplication;
 
   beforeAll(async () => {
     const verifier = {
@@ -76,6 +77,7 @@ describe('AdminFilesController', () => {
     const protectedModule = await Test.createTestingModule({
       controllers: [AdminFilesController],
       providers: [
+        httpTestConfig,
         verifier,
         AdminFilesGuard,
         FilesService,
@@ -85,14 +87,19 @@ describe('AdminFilesController', () => {
         { provide: RolesService, useValue: { getPermissionScope } },
       ],
     }).compile();
-    protectedApp = protectedModule.createNestApplication();
+    protectedApp =
+      protectedModule.createNestApplication<NestExpressApplication>();
     configureApp(protectedApp);
     await protectedApp.init();
 
     // Isolate request binding for writes that are intentionally closed in production.
     const bindingModule = await Test.createTestingModule({
       controllers: [AdminFilesController],
-      providers: [verifier, { provide: FilesService, useValue: files }],
+      providers: [
+        httpTestConfig,
+        verifier,
+        { provide: FilesService, useValue: files },
+      ],
     })
       .overrideGuard(AdminFilesGuard)
       .useValue({
@@ -103,7 +110,7 @@ describe('AdminFilesController', () => {
         },
       })
       .compile();
-    bindingApp = bindingModule.createNestApplication();
+    bindingApp = bindingModule.createNestApplication<NestExpressApplication>();
     configureApp(bindingApp);
     await bindingApp.init();
   });

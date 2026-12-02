@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 
-import { AuthModule } from "../auth/auth.module.js";
 import { UsersModule } from "../users/users.module.js";
 import { RolesModule } from "../roles/roles.module.js";
 
@@ -31,7 +30,6 @@ import { GeographicValidator } from "./validators/geographic.validator.js";
 @Module({
   imports: [
     TypeOrmModule.forFeature([Governorate, DeliveryZone, Area, Address]),
-    AuthModule,
     UsersModule,
     RolesModule,
   ],

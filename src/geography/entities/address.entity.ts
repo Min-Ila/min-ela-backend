@@ -1,6 +1,6 @@
 import {
   Entity,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   Column,
   ManyToOne,
   JoinColumn,
@@ -29,10 +29,7 @@ import { ElevatorType, PropertyType } from "../constants/address.enums.js";
   "access_notes IS NULL OR (btrim(access_notes) <> '' AND char_length(access_notes) <= 1000)",
 )
 export class Address {
-  @PrimaryColumn({
-    type: "uuid",
-    default: () => "gen_random_uuid()",
-  })
+  @PrimaryGeneratedColumn("uuid")
   id!: string;
 
   @Column({

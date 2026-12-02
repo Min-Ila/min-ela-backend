@@ -8,13 +8,16 @@ import {
   ApiBearerAuth,
   ApiUnauthorizedResponse,
   ApiForbiddenResponse,
+  ApiServiceUnavailableResponse,
 } from "@nestjs/swagger";
 
-import { JwtAuthGuard } from "../../auth/jwt-auth.guard.js";
+import { RequirePermission } from "../../auth/access-policy.js";
+import { PermissionScope } from "../../roles/permission-scope.enum.js";
 import { CurrentIdentity } from "../../auth/current-identity.decorator.js";
 import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
 
 import { PermissionRegistry as P } from "../../permissions/permission-registry.js";
+import { GeographyAdminGuard } from "./geography-admin.guard.js";
 
 import { AreasService } from "../services/areas.service.js";
 import { GeographyAccessService } from "../services/geography-access.service.js";
@@ -22,13 +25,13 @@ import { GeographyAccessService } from "../services/geography-access.service.js"
 import { AdminAreaView } from "../dto/admin-area-view.dto.js";
 import { AssignAreasToDeliveryZoneDto } from "../dto/assign-areas-to-delivery-zone.dto.js";
 
-// TODO: Integrate AuditModule before release.
-
 @ApiTags("Admin / Areas")
 @ApiBearerAuth()
 @ApiUnauthorizedResponse()
-@ApiForbiddenResponse()
-@UseGuards(JwtAuthGuard)
+@ApiForbiddenResponse({
+  description: "Eligible ADMIN with the ALL grant and verified MFA required",
+})
+@UseGuards(GeographyAdminGuard)
 @Controller("admin/areas")
 export class AdminAreasController {
   constructor(
@@ -37,6 +40,7 @@ export class AdminAreasController {
   ) {}
 
   @Get()
+  @RequirePermission(P.AREAS_READ.code, [PermissionScope.ALL])
   @ApiOkResponse({
     type: AdminAreaView,
     isArray: true,
@@ -50,6 +54,10 @@ export class AdminAreasController {
   }
 
   @Patch("delivery-zone")
+  @ApiServiceUnavailableResponse({
+    description: "Central geography auditing is unavailable",
+  })
+  @RequirePermission(P.AREAS_UPDATE.code, [PermissionScope.ALL])
   @ApiOkResponse({
     type: AdminAreaView,
     isArray: true,

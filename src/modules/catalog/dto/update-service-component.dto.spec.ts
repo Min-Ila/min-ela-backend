@@ -1,17 +1,21 @@
-import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { httpTestConfig } from '../../../../test/support/http.js';
 import { configureApp } from '../../../config/configure-app.js';
 import { UpdateServiceComponentDto } from './update-service-component.dto.js';
 
 describe('UpdateServiceComponentDto', () => {
-  let app: INestApplication | undefined;
+  let app: NestExpressApplication | undefined;
   let pipe: ValidationPipe;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({}).compile();
-    app = moduleRef.createNestApplication();
+    const moduleRef = await Test.createTestingModule({
+      providers: [httpTestConfig],
+    }).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
     const useGlobalPipes = vi.spyOn(app, 'useGlobalPipes');
     configureApp(app);
 

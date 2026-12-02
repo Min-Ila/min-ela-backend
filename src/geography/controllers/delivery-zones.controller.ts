@@ -18,13 +18,16 @@ import {
   ApiBearerAuth,
   ApiUnauthorizedResponse,
   ApiForbiddenResponse,
+  ApiServiceUnavailableResponse,
 } from "@nestjs/swagger";
 
-import { JwtAuthGuard } from "../../auth/jwt-auth.guard.js";
+import { RequirePermission } from "../../auth/access-policy.js";
+import { PermissionScope } from "../../roles/permission-scope.enum.js";
 import { CurrentIdentity } from "../../auth/current-identity.decorator.js";
 import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
 
 import { PermissionRegistry as P } from "../../permissions/permission-registry.js";
+import { GeographyAdminGuard } from "./geography-admin.guard.js";
 
 import { DeliveryZonesService } from "../services/delivery-zones.service.js";
 import { GeographyAccessService } from "../services/geography-access.service.js";
@@ -34,13 +37,13 @@ import { UpdateDeliveryZoneStatusDto } from "../dto/update-delivery-zone-status.
 import { DeliveryZoneIdParamDto } from "../dto/delivery-zone-id-param.dto.js";
 import { AdminDeliveryZoneView } from "../dto/admin-delivery-zone-view.dto.js";
 
-// TODO: Integrate AuditModule before release.
-
 @ApiTags("Admin / Delivery Zones")
 @ApiBearerAuth()
 @ApiUnauthorizedResponse()
-@ApiForbiddenResponse()
-@UseGuards(JwtAuthGuard)
+@ApiForbiddenResponse({
+  description: "Eligible ADMIN with the ALL grant and verified MFA required",
+})
+@UseGuards(GeographyAdminGuard)
 @Controller("admin/delivery-zones")
 export class DeliveryZonesController {
   constructor(
@@ -49,6 +52,7 @@ export class DeliveryZonesController {
   ) {}
 
   @Get()
+  @RequirePermission(P.DELIVERY_ZONES_READ.code, [PermissionScope.ALL])
   @ApiOkResponse({
     type: AdminDeliveryZoneView,
     isArray: true,
@@ -65,6 +69,10 @@ export class DeliveryZonesController {
   }
 
   @Post()
+  @ApiServiceUnavailableResponse({
+    description: "Central geography auditing is unavailable",
+  })
+  @RequirePermission(P.DELIVERY_ZONES_CREATE.code, [PermissionScope.ALL])
   @ApiCreatedResponse({ type: AdminDeliveryZoneView })
   @ApiConflictResponse({
     description: "DELIVERY_ZONE_NAME_ALREADY_EXISTS",
@@ -83,6 +91,10 @@ export class DeliveryZonesController {
   }
 
   @Patch(":id/status")
+  @ApiServiceUnavailableResponse({
+    description: "Central geography auditing is unavailable",
+  })
+  @RequirePermission(P.DELIVERY_ZONES_UPDATE.code, [PermissionScope.ALL])
   @ApiOkResponse({ type: AdminDeliveryZoneView })
   @ApiNotFoundResponse({
     description: "DELIVERY_ZONE_NOT_FOUND",

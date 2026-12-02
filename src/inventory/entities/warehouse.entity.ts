@@ -1,6 +1,6 @@
 import {
   Entity,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
   UpdateDateColumn,
@@ -18,10 +18,7 @@ import { Area } from '../../geography/entities/area.entity.js';
 @Entity('warehouses')
 @Unique('UQ_warehouses_code', ['code'])
 @Index('IDX_warehouses_area_id', ['areaId'])
-@Check(
-  'CHK_warehouses_code',
-  "code ~ '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'",
-)
+@Check('CHK_warehouses_code', "code ~ '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'")
 @Check('CHK_warehouses_name', "name ~ '[^[:space:]]'")
 @Check('CHK_warehouses_address', "address_line ~ '[^[:space:]]'")
 @Check(
@@ -41,14 +38,9 @@ import { Area } from '../../geography/entities/area.entity.js';
   'CHK_warehouses_active_coordinates',
   'NOT is_active OR (latitude IS NOT NULL AND longitude IS NOT NULL)',
 )
-@Check(
-  'CHK_warehouses_timestamps',
-  'updated_at >= created_at',
-)
+@Check('CHK_warehouses_timestamps', 'updated_at >= created_at')
 export class WarehouseEntity {
-  @PrimaryColumn({
-    type: 'uuid',
-    default: () => 'gen_random_uuid()',
+  @PrimaryGeneratedColumn('uuid', {
     primaryKeyConstraintName: 'PK_warehouses',
   })
   id!: string;

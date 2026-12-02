@@ -1,14 +1,17 @@
-import type { DataSourceOptions } from "typeorm";
-import { dirname, join, extname } from "node:path";
-import { fileURLToPath } from "node:url";
-import type { DatabaseEnvironment } from "../config/env.validation.js";
+import type { DataSourceOptions } from 'typeorm';
+import { dirname, join, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { DatabaseEnvironment } from '../config/env.validation.js';
+
 const filename = fileURLToPath(import.meta.url);
 const currentDir = dirname(filename);
 const extension = extname(filename);
 
-export function databaseConfig(env: DatabaseEnvironment): DataSourceOptions {
+export function databaseConfig(
+  env: DatabaseEnvironment,
+): Extract<DataSourceOptions, { type: 'postgres' }> {
   return {
-    type: "postgres",
+    type: 'postgres',
 
     host: env.DB_HOST,
     port: env.DB_PORT,
@@ -16,14 +19,19 @@ export function databaseConfig(env: DatabaseEnvironment): DataSourceOptions {
     password: env.DB_PASSWORD,
     database: env.DB_DATABASE,
 
-    entities: [join(currentDir, "..", "**", `*.entity${extension}`)],
+    entities: [join(currentDir, '..', '**', `*.entity${extension}`)],
 
-    migrations: [join(currentDir, "migrations", `*${extension}`)],
+    migrations: [join(currentDir, 'migrations', `*${extension}`)],
 
-    migrationsTableName: "migrations",
+    migrationsTableName: 'migrations',
 
     synchronize: false,
     migrationsRun: false,
-    logging: ["error"],
+    // Match the migration's built-in gen_random_uuid() default without DDL on connect.
+    uuidExtension: 'pgcrypto',
+    installExtensions: false,
+    // Query errors can include SQL and submitted parameters in TypeORM logs.
+    logging: false,
+    connectTimeoutMS: 5000,
   };
 }

@@ -1,11 +1,12 @@
 import { ForbiddenException } from '@nestjs/common';
-import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
 import { JwtVerificationService } from '../../../auth/jwt-verification.service.js';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { httpTestConfig } from '../../../../test/support/http.js';
 import { configureApp } from '../../../config/configure-app.js';
 import { FilesService } from '../../files/services/files.service.js';
 import {
@@ -25,12 +26,13 @@ const recordCatalogChange = vi.fn();
 const audit = { record: vi.fn(), recordCatalogChange };
 const listAdminPackages = vi.fn().mockResolvedValue([]);
 const updatePackage = vi.fn().mockResolvedValue({ id: 1 });
-let app: INestApplication;
+let app: NestExpressApplication;
 
 beforeAll(async () => {
   const moduleRef = await Test.createTestingModule({
     controllers: [AdminCatalogController],
     providers: [
+      httpTestConfig,
       CatalogImagesService,
       { provide: CATALOG_IMAGE_AUDIT, useValue: audit },
       { provide: JwtVerificationService, useValue: { verifyAccessToken } },
@@ -43,7 +45,7 @@ beforeAll(async () => {
       },
     ],
   }).compile();
-  app = moduleRef.createNestApplication();
+  app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
 });

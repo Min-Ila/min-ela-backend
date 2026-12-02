@@ -1,6 +1,6 @@
 import {
   Entity,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
   UpdateDateColumn,
@@ -22,10 +22,7 @@ import { UserStatus } from './user-status.enum.js';
 @Check('CHK_users_last_name', `"last_name" ~ '[^[:space:]]'`)
 @Check('CHK_users_phone_e164', `"phone" ~ '^[+][1-9][0-9]{1,14}$'`)
 export class UserEntity {
-  @PrimaryColumn({
-    type: 'uuid',
-    default: () => 'gen_random_uuid()',
-  })
+  @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   @Column({

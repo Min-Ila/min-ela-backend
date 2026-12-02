@@ -14,6 +14,7 @@ import {
   ApiConflictResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
+  ApiOperation,
   ApiOkResponse,
   ApiParam,
   ApiServiceUnavailableResponse,
@@ -103,6 +104,10 @@ export class AdminCatalogController {
   }
 
   @Patch('service-components/:componentId')
+  @ApiOperation({
+    description:
+      'The catalog component update grant is deferred in the current permission matrix.',
+  })
   @RequireCatalogAccess(PermissionRegistry.CATALOG_COMPONENTS_UPDATE.code, true)
   @ApiParam({ name: 'componentId', schema: idSchema })
   @ApiOkResponse({ type: ServiceComponentResponseDto })

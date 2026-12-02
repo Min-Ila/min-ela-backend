@@ -8,13 +8,16 @@ import {
   ApiUnauthorizedResponse,
   ApiForbiddenResponse,
   ApiBadRequestResponse,
+  ApiServiceUnavailableResponse,
 } from "@nestjs/swagger";
 
-import { JwtAuthGuard } from "../../auth/jwt-auth.guard.js";
+import { RequirePermission } from "../../auth/access-policy.js";
+import { PermissionScope } from "../../roles/permission-scope.enum.js";
 import { CurrentIdentity } from "../../auth/current-identity.decorator.js";
 import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
 
 import { PermissionRegistry as P } from "../../permissions/permission-registry.js";
+import { GeographyAdminGuard } from "./geography-admin.guard.js";
 
 import { AdminGovernorateView } from "../dto/admin-governorate-view.dto.js";
 import { GovernorateIdParamDto } from "../dto/governorate-id-param.dto.js";
@@ -23,13 +26,13 @@ import { UpdateGovernorateStatusDto } from "../dto/update-governorate-status.dto
 import { GovernoratesService } from "../services/governorates.service.js";
 import { GeographyAccessService } from "../services/geography-access.service.js";
 
-// TODO: Integrate AuditModule before release.
-
 @ApiTags("Admin / Governorates")
 @ApiBearerAuth()
 @ApiUnauthorizedResponse()
-@ApiForbiddenResponse()
-@UseGuards(JwtAuthGuard)
+@ApiForbiddenResponse({
+  description: "Eligible ADMIN with the ALL grant and verified MFA required",
+})
+@UseGuards(GeographyAdminGuard)
 @Controller("admin/governorates")
 export class AdminGovernoratesController {
   constructor(
@@ -38,6 +41,7 @@ export class AdminGovernoratesController {
   ) {}
 
   @Get()
+  @RequirePermission(P.GOVERNORATES_READ.code, [PermissionScope.ALL])
   @ApiOkResponse({
     type: AdminGovernorateView,
     isArray: true,
@@ -54,6 +58,10 @@ export class AdminGovernoratesController {
   }
 
   @Patch(":id/status")
+  @ApiServiceUnavailableResponse({
+    description: "Central geography auditing is unavailable",
+  })
+  @RequirePermission(P.GOVERNORATES_UPDATE.code, [PermissionScope.ALL])
   @ApiOkResponse({ type: AdminGovernorateView })
   @ApiNotFoundResponse({
     description: "GOVERNORATE_NOT_FOUND",

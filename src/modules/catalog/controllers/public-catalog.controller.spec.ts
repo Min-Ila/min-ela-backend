@@ -1,10 +1,11 @@
 import { HttpStatus, NotFoundException } from '@nestjs/common';
-import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { httpTestConfig } from '../../../../test/support/http.js';
 import { configureApp } from '../../../config/configure-app.js';
 import { PackagesService } from '../packages.service.js';
 import { ServicesService } from '../services.service.js';
@@ -21,17 +22,18 @@ const packages = {
   listActivePackages: vi.fn().mockResolvedValue([]),
   getActivePackageDetail: vi.fn().mockResolvedValue({ id: 1, serviceId: 8 }),
 };
-let app: INestApplication;
+let app: NestExpressApplication;
 
 beforeAll(async () => {
   const moduleRef = await Test.createTestingModule({
     controllers: [PublicCatalogController],
     providers: [
+      httpTestConfig,
       { provide: ServicesService, useValue: services },
       { provide: PackagesService, useValue: packages },
     ],
   }).compile();
-  app = moduleRef.createNestApplication();
+  app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
 });

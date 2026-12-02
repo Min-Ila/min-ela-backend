@@ -25,6 +25,7 @@ describe("Geography controller permissions", () => {
     clientId: "test-client",
     issuedAt: 100,
     expiresAt: 200,
+    tokenBinding: "fixture-token-binding",
   };
 
   const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

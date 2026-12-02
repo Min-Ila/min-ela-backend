@@ -1,8 +1,6 @@
 import 'reflect-metadata';
-import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
-import { DataSource } from 'typeorm';
-import type { QueryRunner, Repository } from 'typeorm';
+import type { DataSource, QueryRunner, Repository } from 'typeorm';
 import {
   afterAll,
   afterEach,
@@ -13,13 +11,11 @@ import {
   it,
 } from 'vitest';
 
-import { validateDatabaseEnv } from '../src/config/env.validation.js';
 import { WarehouseEntity } from '../src/inventory/entities/warehouse.entity.js';
 import { Area } from '../src/geography/entities/area.entity.js';
-import { Governorate } from '../src/geography/entities/governorate.entity.js';
-import { DeliveryZone } from '../src/geography/entities/delivery-zone.entity.js';
+import { migrateTestDatabase } from './support/postgres.js';
 
-describe.skipIf(process.env.RUN_WAREHOUSE_TESTS !== '1')(
+describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
   'Warehouse database integration',
   () => {
     let ds: DataSource;
@@ -29,28 +25,7 @@ describe.skipIf(process.env.RUN_WAREHOUSE_TESTS !== '1')(
     let code: string;
 
     beforeAll(async () => {
-      const env = validateDatabaseEnv(process.env);
-
-      if (
-        !['localhost', '127.0.0.1', '::1'].includes(env.DB_HOST) ||
-        process.env.NODE_ENV === 'production'
-      ) {
-        throw new Error('Tests require a local development database');
-      }
-
-      ds = new DataSource({
-        type: 'postgres',
-        host: env.DB_HOST,
-        port: env.DB_PORT,
-        username: env.DB_USERNAME,
-        password: env.DB_PASSWORD,
-        database: env.DB_DATABASE,
-        entities: [WarehouseEntity, Area, Governorate, DeliveryZone],
-        synchronize: false,
-        migrationsRun: false,
-      });
-
-      await ds.initialize();
+      ({ db: ds } = await migrateTestDatabase('min_ela_warehouse_test'));
 
       const [area] = await ds.getRepository(Area).find({
         take: 1,
@@ -77,8 +52,7 @@ describe.skipIf(process.env.RUN_WAREHOUSE_TESTS !== '1')(
       repo = runner.manager.getRepository(WarehouseEntity);
 
       code =
-        'TEST_' +
-        randomUUID().replaceAll('-', '').slice(0, 20).toUpperCase();
+        'TEST_' + randomUUID().replaceAll('-', '').slice(0, 20).toUpperCase();
     });
 
     afterEach(async () => {
@@ -145,11 +119,7 @@ describe.skipIf(process.env.RUN_WAREHOUSE_TESTS !== '1')(
         '23514',
         'CHK_warehouses_coordinates',
       ],
-      [
-        { isActive: true },
-        '23514',
-        'CHK_warehouses_active_coordinates',
-      ],
+      [{ isActive: true }, '23514', 'CHK_warehouses_active_coordinates'],
     ] as const)(
       'rejects invalid data %j',
       async (data, errorCode, constraint) => {

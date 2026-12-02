@@ -2,12 +2,16 @@ import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { expect, it, vi } from 'vitest';
 
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { httpTestConfig } from '../../../../test/support/http.js';
 import { configureApp } from '../../../config/configure-app.js';
 import { UpdatePackageDto } from './update-package.dto.js';
 
 it('validates display and commercial fields through the package patch contract', async () => {
-  const moduleRef = await Test.createTestingModule({}).compile();
-  const app = moduleRef.createNestApplication();
+  const moduleRef = await Test.createTestingModule({
+    providers: [httpTestConfig],
+  }).compile();
+  const app = moduleRef.createNestApplication<NestExpressApplication>();
   try {
     const useGlobalPipes = vi.spyOn(app, 'useGlobalPipes');
     configureApp(app);

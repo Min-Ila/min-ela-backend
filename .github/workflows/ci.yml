@@ -1,0 +1,60 @@
+name: Backend CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: min_ela_test
+          POSTGRES_DB: min_ela_test
+          POSTGRES_PASSWORD: local-test-only
+        ports: ['127.0.0.1:15432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U min_ela_test -d min_ela_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports: ['127.0.0.1:16379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install tsc --noEmit
+      - run: npm run lint
+      - run: npm test
+      - name: Provision isolated test databases
+        run: |
+          for database in min_ela_iam_test min_ela_warehouse_test min_ela_auth_upgrade_test min_ela_develop_upgrade_test; do
+            docker exec ${{ job.services.postgres.id }} createdb -U min_ela_test "$database"
+          done
+      - run: npm run test:e2e
+        env:
+          OTP_TEST_REDIS_URL: redis://127.0.0.1:16379/15
+          POSTGRES_TEST_PORT: '15432'
+          POSTGRES_TEST_PASSWORD: local-test-only
+      - run: npm run test:integration
+        env:
+          OTP_TEST_REDIS_URL: redis://127.0.0.1:16379/15
+          POSTGRES_TEST_PORT: '15432'
+          POSTGRES_TEST_PASSWORD: local-test-only
+      - run: npm run build
+      - run: npm run test:smoke:build

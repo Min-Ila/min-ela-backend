@@ -6,6 +6,7 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import { Public } from '../../../auth/access-policy.js';
 
 import { PackagePublicResponseDto } from '../dto/package-public-response.dto.js';
 import {
@@ -26,12 +27,14 @@ export class PublicCatalogController {
   ) {}
 
   @Get('services')
+  @Public()
   @ApiOkResponse({ type: ServicePublicResponseDto, isArray: true })
   listServices(): Promise<ServicePublicResponseDto[]> {
     return this.services.listActiveServices();
   }
 
   @Get('services/:serviceId')
+  @Public()
   @ApiParam({
     name: 'serviceId',
     schema: { type: 'integer', format: 'int32', minimum: 1 },
@@ -46,6 +49,7 @@ export class PublicCatalogController {
   }
 
   @Get('services/:serviceId/packages')
+  @Public()
   @ApiParam({
     name: 'serviceId',
     schema: { type: 'integer', format: 'int32', minimum: 1 },
@@ -60,6 +64,7 @@ export class PublicCatalogController {
   }
 
   @Get('packages/:packageId')
+  @Public()
   @ApiParam({
     name: 'packageId',
     schema: { type: 'integer', format: 'int32', minimum: 1 },

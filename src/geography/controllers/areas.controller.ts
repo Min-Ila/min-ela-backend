@@ -1,4 +1,5 @@
 import { Controller, Get, Param } from "@nestjs/common";
+import { Public } from "../../auth/access-policy.js";
 
 import {
   ApiTags,
@@ -17,6 +18,7 @@ export class AreasController {
   constructor(private readonly areasService: AreasService) {}
 
   @Get()
+  @Public()
   @ApiOkResponse({
     type: AreaView,
     isArray: true,

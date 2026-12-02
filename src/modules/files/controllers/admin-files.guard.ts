@@ -4,12 +4,15 @@ import {
   ServiceUnavailableException,
   SetMetadata,
   UnauthorizedException,
+  applyDecorators,
 } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
 import type { AuthRequest } from '../../../auth/auth-request.interface.js';
+import { RequirePermission } from '../../../auth/access-policy.js';
 import { PermissionRegistry } from '../../../permissions/permission-registry.js';
+import { PermissionScope } from '../../../roles/permission-scope.enum.js';
 import { FilesService } from '../services/files.service.js';
 import type {
   FilesPermissionCode,
@@ -18,7 +21,10 @@ import type {
 
 const filePermissionKey = Symbol('filePermission');
 export const RequireFilePermission = (code: FilesPermissionCode) =>
-  SetMetadata(filePermissionKey, code);
+  applyDecorators(
+    RequirePermission(code, [PermissionScope.ALL]),
+    SetMetadata(filePermissionKey, code),
+  );
 
 export interface AdminFilesRequest {
   fileActor: VerifiedFileActor;

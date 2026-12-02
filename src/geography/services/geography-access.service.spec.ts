@@ -30,6 +30,7 @@ describe("GeographyAccessService", () => {
     clientId: "test-client",
     issuedAt: 100,
     expiresAt: 200,
+    tokenBinding: "fixture-token-binding",
   };
 
   function makeUser(roleCode = RoleCode.CUSTOMER, status = UserStatus.ACTIVE) {

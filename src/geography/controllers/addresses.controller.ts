@@ -8,7 +8,6 @@ import {
   Param,
   Patch,
   Post,
-  UseGuards,
 } from "@nestjs/common";
 
 import {
@@ -26,7 +25,8 @@ import {
   ApiServiceUnavailableResponse,
 } from "@nestjs/swagger";
 
-import { JwtAuthGuard } from "../../auth/jwt-auth.guard.js";
+import { RequirePermission } from "../../auth/access-policy.js";
+import { PermissionScope } from "../../roles/permission-scope.enum.js";
 import { CurrentIdentity } from "../../auth/current-identity.decorator.js";
 import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
 
@@ -44,7 +44,6 @@ import { UpdateAddressDto } from "../dto/update-address.dto.js";
 @ApiUnauthorizedResponse()
 @ApiForbiddenResponse()
 @ApiBadRequestResponse()
-@UseGuards(JwtAuthGuard)
 @Controller("addresses")
 export class AddressesController {
   constructor(
@@ -53,6 +52,7 @@ export class AddressesController {
   ) {}
 
   @Get()
+  @RequirePermission(P.ADDRESSES_READ.code, [PermissionScope.OWN])
   @ApiOkResponse({
     type: AddressView,
     isArray: true,
@@ -69,6 +69,7 @@ export class AddressesController {
   }
 
   @Get(":id")
+  @RequirePermission(P.ADDRESSES_READ.code, [PermissionScope.OWN])
   @ApiOkResponse({ type: AddressView })
   @ApiNotFoundResponse({
     description: "ADDRESS_NOT_FOUND",
@@ -86,6 +87,7 @@ export class AddressesController {
   }
 
   @Post()
+  @RequirePermission(P.ADDRESSES_CREATE.code, [PermissionScope.OWN])
   @ApiCreatedResponse({ type: AddressView })
   @ApiNotFoundResponse({
     description: "AREA_NOT_FOUND",
@@ -107,6 +109,7 @@ export class AddressesController {
   }
 
   @Patch(":id")
+  @RequirePermission(P.ADDRESSES_UPDATE.code, [PermissionScope.OWN])
   @ApiOkResponse({ type: AddressView })
   @ApiNotFoundResponse({
     description: "ADDRESS_NOT_FOUND or AREA_NOT_FOUND",
@@ -129,6 +132,7 @@ export class AddressesController {
   }
 
   @Delete(":id")
+  @RequirePermission(P.ADDRESSES_DELETE.code, [PermissionScope.OWN])
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse()
   @ApiNotFoundResponse({

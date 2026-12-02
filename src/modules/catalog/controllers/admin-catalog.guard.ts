@@ -3,11 +3,14 @@ import {
   Injectable,
   SetMetadata,
   UnauthorizedException,
+  applyDecorators,
 } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
 import type { AuthRequest } from '../../../auth/auth-request.interface.js';
+import { RequirePermission } from '../../../auth/access-policy.js';
+import { PermissionScope } from '../../../roles/permission-scope.enum.js';
 import { FilesService } from '../../files/services/files.service.js';
 import type {
   CatalogPermissionCode,
@@ -21,7 +24,11 @@ type CatalogAccess = { code: CatalogPermissionCode; write: boolean };
 export const RequireCatalogAccess = (
   code: CatalogPermissionCode,
   write = false,
-) => SetMetadata(accessKey, { code, write } satisfies CatalogAccess);
+) =>
+  applyDecorators(
+    RequirePermission(code, [PermissionScope.ALL]),
+    SetMetadata(accessKey, { code, write } satisfies CatalogAccess),
+  );
 
 export interface AdminCatalogRequest {
   catalogActor: VerifiedFileActor;

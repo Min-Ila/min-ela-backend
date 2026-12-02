@@ -11,11 +11,21 @@ const auth0UserSchema = z.object({
   user_id: z.string().min(1),
   email: z.string().nullish(),
   email_verified: z.boolean().optional(),
+  idp_tenant_domain: z.string().nullish(),
   given_name: z.string().nullish(),
   family_name: z.string().nullish(),
   name: z.string().nullish(),
   picture: z.string().nullish(),
   blocked: z.boolean().optional(),
+  identities: z
+    .array(
+      z.object({
+        provider: z.string().regex(/^[a-z0-9_-]+$/),
+        user_id: z.string().min(1).max(255),
+        connection: z.string().regex(/^\S+$/),
+      }),
+    )
+    .optional(),
 });
 
 @Injectable()
@@ -73,7 +83,7 @@ export class Auth0Service {
         auth0Id,
         {
           fields:
-            'user_id,email,email_verified,given_name,family_name,name,picture,blocked',
+            'user_id,email,email_verified,idp_tenant_domain,given_name,family_name,name,picture,blocked,identities',
           include_fields: true,
         },
         {
@@ -116,11 +126,24 @@ export class Auth0Service {
       auth0Id: user.user_id,
       email: user.email ?? null,
       emailVerified: user.email_verified === true,
+      ...(user.idp_tenant_domain && {
+        googleHostedDomain: user.idp_tenant_domain,
+      }),
       firstName: user.given_name ?? null,
       lastName: user.family_name ?? null,
       name: user.name ?? null,
       picture: user.picture ?? null,
+      // Auth0 can omit this flag on users without an administrative block.
       blocked: user.blocked === true,
+      ...(user.identities && {
+        identities: user.identities.map(
+          ({ provider, connection, user_id }) => ({
+            provider,
+            connection,
+            userId: user_id,
+          }),
+        ),
+      }),
     };
   }
 
