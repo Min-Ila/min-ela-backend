@@ -37,6 +37,18 @@ describe('Environment Validation', () => {
     ).toThrow();
   });
 
+  it('accepts empty Cloudinary placeholders in shared environment validation', () => {
+    const placeholders = {
+      CLOUDINARY_CLOUD_NAME: '',
+      CLOUDINARY_API_KEY: '',
+      CLOUDINARY_API_SECRET: '',
+    };
+
+    expect(validateEnv({ ...validEnv, ...placeholders })).toMatchObject(
+      placeholders,
+    );
+  });
+
   it('should reject invalid database port', () => {
     expect(() =>
       validateEnv({
