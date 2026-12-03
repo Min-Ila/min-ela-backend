@@ -116,8 +116,8 @@ it('requires JWT, verified MFA and the route grant, and closes writes without ce
   );
   try {
     const withoutAudit = new CatalogImagesService(app.get(FilesService));
-    requireWrite.mockImplementation((currentActor) =>
-      withoutAudit.requireAdminWrite(currentActor),
+    requireWrite.mockImplementation((currentActor, requestId) =>
+      withoutAudit.requireAdminWrite(currentActor, requestId),
     );
     await server
       .patch('/v1/admin/packages/1')
@@ -137,6 +137,7 @@ it('validates the package patch and delegates a valid edit with trusted audit co
     { isActive: null, reason: 'Edit' },
     { serviceId: 2, isActive: false, reason: 'Edit' },
     { reason: 'No editable fields' },
+    { nameEn: 'Package', reason: 'Edit', requestId: 'client-body-value' },
   ]) {
     await server
       .patch('/v1/admin/packages/1')
@@ -144,16 +145,22 @@ it('validates the package patch and delegates a valid edit with trusted audit co
       .send(patch)
       .expect(400);
   }
-  await server
+  const response = await server
     .patch('/v1/admin/packages/1')
     .set('Authorization', 'Bearer fixture')
+    .set('X-Request-Id', 'client-header-value')
     .send({ isActive: false, reason: ' Retire ' })
     .expect(200, { id: 1 });
+  expect(response.headers['x-request-id']).toMatch(/^[a-f0-9-]{36}$/);
   expect(updatePackage).toHaveBeenCalledExactlyOnceWith(
     1,
     { isActive: false, reason: 'Retire' },
     actor,
-    { actor, record: expect.any(Function) },
+    {
+      actor,
+      requestId: response.headers['x-request-id'],
+      record: expect.any(Function),
+    },
   );
   expect(authorizeHttpFileActor).toHaveBeenLastCalledWith(
     identity.auth0Id,

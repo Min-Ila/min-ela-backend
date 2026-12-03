@@ -18,6 +18,7 @@ import { ServiceComponentsService } from './service-components.service.js';
 import { ServicesService } from './services.service.js';
 
 describe('PackagesService', () => {
+  const requestId = 'c38d2826-ca08-4d94-8b78-43f3630b50eb';
   const authorizeFileOperation =
     vi.fn<FilesService['authorizeFileOperation']>();
   const lockReadyCatalogCover = vi.fn<FilesService['lockReadyCatalogCover']>();
@@ -264,7 +265,7 @@ describe('PackagesService', () => {
   describe('updatePackage', () => {
     it('blocks activation when the owner is inactive and when Pricing is unavailable', async () => {
       const actor = { userId: 'admin', mfaVerified: true };
-      const write = { actor, record: vi.fn() };
+      const write = { actor, requestId, record: vi.fn() };
       findPackageForUpdate.mockResolvedValue({ ...item, isActive: false });
       findOwningService
         .mockResolvedValueOnce({ ...service, isActive: false })
@@ -294,6 +295,8 @@ describe('PackagesService', () => {
             reason: 'Replace cover',
           },
           actor,
+          undefined,
+          requestId,
         ),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(lockReadyCatalogCover).toHaveBeenCalledExactlyOnceWith(
@@ -307,6 +310,8 @@ describe('PackagesService', () => {
         item.id,
         { imageFileId: null, reason: ' Remove cover ' },
         actor,
+        undefined,
+        requestId,
       );
       expect(authorizeFileOperation).toHaveBeenLastCalledWith(
         actor,
@@ -318,6 +323,8 @@ describe('PackagesService', () => {
       expect(recordImageAudit).toHaveBeenCalledExactlyOnceWith(
         manager,
         expect.objectContaining({
+          requestId,
+          actorId: actor.userId,
           before: { imageFileId },
           after: { imageFileId: null },
           reason: 'Remove cover',
