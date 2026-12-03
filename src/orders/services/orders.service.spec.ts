@@ -22,6 +22,7 @@ const identity: JwtIdentity = {
   clientId: 'client',
   issuedAt: 1,
   expiresAt: 2,
+  tokenBinding: 'a'.repeat(64),
 };
 const customer = {
   id: CUSTOMER,

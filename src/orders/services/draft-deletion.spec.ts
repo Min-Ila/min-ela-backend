@@ -27,6 +27,7 @@ const identity: JwtIdentity = {
   clientId: 'client',
   issuedAt: 1,
   expiresAt: 2,
+  tokenBinding: 'a'.repeat(64),
 };
 const expected = { expectedVersion: 4 };
 const now = new Date('2026-12-01T10:00:00Z');

@@ -1,5 +1,5 @@
+
 import type { DraftContactsDto } from '../dto/draft-contacts.dto.js';
-import type { DraftTimeWindowDto } from '../dto/draft-time-window.dto.js';
 import type { UpdateDraftOrderDto } from '../dto/update-draft-order.dto.js';
 import type {
   DraftAddressField,
@@ -8,6 +8,8 @@ import type {
   DraftRequirements,
   DraftRuleState,
   DraftServiceKind,
+  DraftTimeWindowState,
+  DraftWindowsState,
   FullMovingScope,
 } from './draft-rules.types.js';
 
@@ -137,12 +139,12 @@ function checkFields<T extends object>(
   return issues;
 }
 
-function past(window: DraftTimeWindowDto, now: Date): boolean {
+function past(window: DraftTimeWindowState, now: Date): boolean {
   return Date.parse(window.startAt) < now.getTime();
 }
 
 function phaseOrderIssues(
-  windows: DraftRuleState['windows'],
+  windows: DraftWindowsState | undefined,
   phases: readonly DraftPhase[],
   changed?: ReadonlySet<DraftPhase>,
 ): DraftIssue[] {
@@ -241,7 +243,7 @@ export function validateDraftPatch(
   }
 
   const changed = new Set<DraftPhase>();
-  const mergedWindows = { ...current.windows };
+  const mergedWindows: DraftWindowsState = { ...current.windows };
   for (const phase of rules.phases) {
     const supplied = patch.windows?.[phase];
     if (supplied === undefined) continue;
@@ -278,7 +280,7 @@ export function validateDraftPatch(
         issue(
           'WINDOW_IN_PAST',
           'temporaryStorage.period',
-          'A newly selected storage period cannot start in the past.',
+          'A newly selected storage window cannot start in the past.',
         ),
       );
     }

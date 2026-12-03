@@ -1,3 +1,4 @@
+
 import type { DraftAddressesDto } from '../dto/draft-addresses.dto.js';
 import type { DraftContactsDto } from '../dto/draft-contacts.dto.js';
 import type { DraftWindowsDto } from '../dto/draft-windows.dto.js';
@@ -8,10 +9,26 @@ import type { DraftReadinessIssueDto } from '../dto/draft-readiness-response.dto
  * The Orders service must resolve these from the immutable Catalog identity.
  */
 export type DraftServiceKind =
-  'BOX_RENTAL' | 'BOX_RENTAL_MOVING' | 'FURNITURE_MOVING' | 'FULL_MOVING';
+  | 'BOX_RENTAL'
+  | 'BOX_RENTAL_MOVING'
+  | 'FURNITURE_MOVING'
+  | 'FULL_MOVING';
 
 export type DraftAddressField = keyof DraftAddressesDto;
 export type DraftPhase = keyof DraftWindowsDto;
+
+/** Plain internal representation of a time window.
+ * Independent from API DTO classes and their validation decorators.
+ */
+export interface DraftTimeWindowState {
+  startAt: string;
+  endAt: string;
+}
+
+export type DraftWindowsState = Partial<
+  Record<DraftPhase, DraftTimeWindowState | null>
+>;
+
 export type DraftIssue = DraftReadinessIssueDto;
 
 /** Only resolved, server-owned package/component facts. Not an input DTO.
@@ -32,13 +49,13 @@ export type DraftRuleState = Pick<
   UpdateDraftOrderDto,
   | 'packageId'
   | 'propertyDetails'
-  | 'windows'
   | 'boxQuantity'
   | 'tripCount'
   | 'inspectionRequested'
   | 'extraComponentCodes'
   | 'temporaryStorage'
 > & {
+  windows?: DraftWindowsState;
   addressFields: readonly DraftAddressField[];
 };
 

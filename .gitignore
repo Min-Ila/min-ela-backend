@@ -47,6 +47,10 @@ lerna-debug.log*
 .env.*
 !.env.example
 
+# Local Postman environments may contain access tokens
+*.postman_environment.json
+postman_environment.json
+
 
 # temp directory
 .temp

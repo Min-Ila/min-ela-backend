@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 
-import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import request from 'supertest';
@@ -19,6 +19,7 @@ import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type { JwtVerificationService } from '../../auth/jwt-verification.service.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { configureApp } from '../../config/configure-app.js';
+import { ConfigService } from '@nestjs/config';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { OrdersService } from '../services/orders.service.js';
 import { OrdersController } from './orders.controller.js';
@@ -36,6 +37,7 @@ const identity: JwtIdentity = {
   clientId: 'client',
   issuedAt: 1,
   expiresAt: 2,
+  tokenBinding: 'a'.repeat(64),
 };
 const summary = {
   id: ORDER,
@@ -57,15 +59,41 @@ const service = {
   restartDraft: vi.fn(),
 };
 const verifyAccessToken = vi.fn();
+const testConfig: Record<string, unknown> = {
+  NODE_ENV: 'test',
+  CORS_ALLOWED_ORIGINS: [],
+  CORS_ALLOW_CREDENTIALS: false,
+  TRUSTED_PROXY_ADDRESSES: [],
+  HTTP_BODY_LIMIT_BYTES: 1024 * 1024,
+  SWAGGER_ENABLED: false,
+};
 
 describe('Orders HTTP contract (isolated controller, real application pipe/filter)', () => {
-  let app: INestApplication;
+  let app: NestExpressApplication;
   let server: Parameters<typeof request>[0];
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [OrdersController],
-      providers: [{ provide: OrdersService, useValue: service }],
+     providers: [
+  { provide: OrdersService, useValue: service },
+  {
+    provide: ConfigService,
+    useValue: {
+      get: (key: string) => testConfig[key],
+      getOrThrow: (key: string) => {
+        const value = testConfig[key];
+
+        if (value === undefined || value === null) {
+          throw new Error(`Missing test config: ${key}`);
+        }
+
+        return value;
+      },
+    },
+  },
+],
+
     })
       .overrideGuard(JwtAuthGuard)
       .useValue(
@@ -75,7 +103,7 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
       )
       .compile();
 
-    app = moduleRef.createNestApplication();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app);
     await app.init();
     server = app.getHttpServer() as Parameters<typeof request>[0];

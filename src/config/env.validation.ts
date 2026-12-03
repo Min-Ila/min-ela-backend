@@ -1,57 +1,330 @@
 import { z } from 'zod';
 
-const portSchema = z.coerce.number().int().min(1).max(65535);
+const integer = (min: number, max: number) =>
+  z
+    .union([z.number(), z.string().regex(/^\d+$/)])
+    .transform(Number)
+    .pipe(z.number().int().min(min).max(max));
+const port = integer(1, 65535);
+const boolean = z
+  .enum(['true', 'false'])
+  .transform((value) => value === 'true');
+const csv = (value: string) =>
+  value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+const isTokenList = (values: readonly string[]) =>
+  values.length > 0 && values.every((value) => /^\S+$/.test(value));
+const optionalAllowlist = z
+  .string()
+  .transform(csv)
+  .pipe(z.array(z.string().regex(/^\S+$/)))
+  .default([]);
 
-const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
+export const auth0ConnectionName = z
+  .string()
+  .max(128)
+  .regex(/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/);
 
-  PORT: portSchema.default(3000),
+const customerClientConnections = z
+  .string()
+  .trim()
+  .transform((value) => {
+    if (!value) return {};
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      return value;
+    }
+  })
+  .pipe(z.record(z.string(), z.array(auth0ConnectionName).min(1)))
+  .default({});
 
+const databaseSchema = z.object({
   DB_HOST: z.string().trim().min(1),
-  DB_PORT: portSchema,
+  DB_PORT: port,
   DB_USERNAME: z.string().trim().min(1),
   DB_PASSWORD: z.string().min(1),
   DB_DATABASE: z.string().trim().min(1),
-
-  // ==========================================
-  // Auth0 Configuration
-  // ==========================================
-
-  AUTH0_DOMAIN: z
-    .string()
-    .min(1)
-    .regex(
-      /^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/,
-      'AUTH0_DOMAIN must be a valid hostname',
-    ),
-
-  AUTH0_AUDIENCE: z.string().url(),
-
-  AUTH0_MANAGEMENT_CLIENT_ID: z.string().min(1),
-
-  AUTH0_MANAGEMENT_CLIENT_SECRET: z.string().min(1),
-
-  AUTH0_MANAGEMENT_AUDIENCE: z.string().url(),
-
-  AUTH0_ALLOWED_CLIENT_IDS: z.string().trim().min(1),
 });
 
+export function isHttpOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') &&
+      url.origin === value
+    );
+  } catch {
+    return false;
+  }
+}
+
+const envSchema = databaseSchema
+  .extend({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    PORT: port.default(3000),
+
+    OSRM_BASE_URL: z
+      .string()
+      .trim()
+      .pipe(
+        z.url({ protocol: /^https?$/ }).refine((value) => {
+          const url = URL.parse(value);
+          return (
+            url !== null &&
+            !url.username &&
+            !url.password &&
+            !url.search &&
+            !url.hash
+          );
+        }),
+      )
+      .default('http://127.0.0.1:5000'),
+    CLOUDINARY_CLOUD_NAME: z.string().trim().optional(),
+    CLOUDINARY_API_KEY: z.string().trim().optional(),
+    CLOUDINARY_API_SECRET: z.string().trim().optional(),
+
+    AUTH0_DOMAIN: z.string().regex(/^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/),
+    AUTH0_AUDIENCE: z.url(),
+    AUTH0_MANAGEMENT_CLIENT_ID: z.string().min(1),
+    AUTH0_MANAGEMENT_CLIENT_SECRET: z.string().min(1),
+    AUTH0_MANAGEMENT_AUDIENCE: z.url(),
+    AUTH0_ALLOWED_CLIENT_IDS: z
+      .string()
+      .trim()
+      .refine((value) => isTokenList(csv(value))),
+    AUTH0_CUSTOMER_CLIENT_IDS: z
+      .string()
+      .transform(csv)
+      .pipe(
+        z
+          .array(
+            z
+              .string()
+              .max(255)
+              .regex(/^[A-Za-z0-9_-]+$/),
+          )
+          .min(1),
+      ),
+    AUTH0_CUSTOMER_CONNECTIONS: z
+      .string()
+      .transform(csv)
+      .pipe(z.array(auth0ConnectionName).min(1)),
+    AUTH0_CUSTOMER_CLIENT_CONNECTIONS: customerClientConnections,
+    AUTH0_STAFF_CLIENT_IDS: optionalAllowlist,
+    AUTH0_STAFF_CONNECTIONS: optionalAllowlist,
+    AUTH0_ACCESS_CLAIM_NAMESPACE: z
+      .string()
+      .trim()
+      .transform((value) => value || undefined)
+      .pipe(
+        z
+          .url({ protocol: /^https$/ })
+          .refine((value) => {
+            const url = new URL(value);
+            return (
+              !value.endsWith('/') &&
+              !url.hostname.endsWith('.') &&
+              value ===
+                url.origin + (url.pathname === '/' ? '' : url.pathname) &&
+              !/(^|\.)(auth0\.com|webtask\.io|webtask\.run)$/i.test(
+                url.hostname,
+              )
+            );
+          })
+          .optional(),
+      )
+      .optional(),
+    AUTH0_RECENT_AUTHENTICATION_ENABLED: boolean.default(false),
+    SOCIAL_CONTACT_STEP_UP_ENABLED: boolean.default(false),
+    GOOGLE_EMAIL_SYNC_ENABLED: boolean.default(false),
+
+    REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }),
+    MSGPLUS_BASE_URL: z.literal('https://sms.msgplus.tech/api/v1'),
+    MSGPLUS_API_KEY: z.string().trim().min(1),
+    MSGPLUS_SENDER_NAME: z.string().trim().min(1),
+    MSGPLUS_TEMPLATE_ID: z.literal('3').transform(Number),
+    OTP_HMAC_SECRET: z.string().regex(/^[0-9a-fA-F]{64}$/),
+
+    // Empty leaves cross-origin requests disabled in production.
+    CORS_ALLOWED_ORIGINS: z
+      .string()
+      .transform(csv)
+      .pipe(z.array(z.string().refine(isHttpOrigin)))
+      .optional(),
+    CORS_ALLOW_CREDENTIALS: boolean.default(false),
+    HTTP_BODY_LIMIT_BYTES: integer(1024, 1_048_576).default(102_400),
+    HTTP_RATE_LIMIT_WINDOW_SECONDS: integer(1, 3600).default(60),
+    // Explicit addresses only. A deployment can list multiple last-hop proxies.
+    TRUSTED_PROXY_ADDRESSES: z
+      .string()
+      .transform(csv)
+      .pipe(z.array(z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()])))
+      .default([]),
+    SWAGGER_ENABLED: boolean.optional(),
+  })
+  .superRefine((config, context) => {
+    const allowedClients = csv(config.AUTH0_ALLOWED_CLIENT_IDS);
+    if (
+      isTokenList(allowedClients) &&
+      config.AUTH0_CUSTOMER_CLIENT_IDS.some(
+        (id) => !allowedClients.includes(id),
+      )
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AUTH0_CUSTOMER_CLIENT_IDS'],
+        message: 'Customer clients must also be allowed API clients',
+      });
+    }
+    const customerClients = new Set(config.AUTH0_CUSTOMER_CLIENT_IDS);
+    const connectionsByClient = Object.entries(
+      config.AUTH0_CUSTOMER_CLIENT_CONNECTIONS,
+    );
+    if (
+      (connectionsByClient.length > 0 &&
+        (connectionsByClient.length !== customerClients.size ||
+          connectionsByClient.some(
+            ([client, connections]) =>
+              !customerClients.has(client) ||
+              connections.some(
+                (connection) =>
+                  !config.AUTH0_CUSTOMER_CONNECTIONS.includes(connection),
+              ),
+          ))) ||
+      ((config.NODE_ENV === 'production' ||
+        config.AUTH0_ACCESS_CLAIM_NAMESPACE) &&
+        customerClients.size > 1 &&
+        connectionsByClient.length === 0)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AUTH0_CUSTOMER_CLIENT_CONNECTIONS'],
+        message: 'Map each customer client to its allowed customer connections',
+      });
+    }
+    if (
+      config.AUTH0_RECENT_AUTHENTICATION_ENABLED &&
+      !config.AUTH0_ACCESS_CLAIM_NAMESPACE
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AUTH0_RECENT_AUTHENTICATION_ENABLED'],
+        message: 'Requires a trusted claim namespace',
+      });
+    }
+    if (
+      config.SOCIAL_CONTACT_STEP_UP_ENABLED &&
+      !config.AUTH0_ACCESS_CLAIM_NAMESPACE
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['SOCIAL_CONTACT_STEP_UP_ENABLED'],
+        message: 'Requires a trusted claim namespace',
+      });
+    }
+    if (
+      config.GOOGLE_EMAIL_SYNC_ENABLED &&
+      (!config.SOCIAL_CONTACT_STEP_UP_ENABLED ||
+        !config.AUTH0_CUSTOMER_CONNECTIONS.includes('google-oauth2'))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['GOOGLE_EMAIL_SYNC_ENABLED'],
+        message: 'Requires social contact step-up and the Google connection',
+      });
+    }
+    if (
+      config.AUTH0_STAFF_CLIENT_IDS.some(
+        (id) =>
+          !allowedClients.includes(id) ||
+          config.AUTH0_CUSTOMER_CLIENT_IDS.includes(id),
+      )
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AUTH0_STAFF_CLIENT_IDS'],
+        message:
+          'Staff clients must be allowed API clients distinct from customer clients',
+      });
+    }
+    if (
+      config.AUTH0_STAFF_CONNECTIONS.some((connection) =>
+        config.AUTH0_CUSTOMER_CONNECTIONS.includes(connection),
+      ) ||
+      config.AUTH0_STAFF_CLIENT_IDS.length > 0 !==
+        config.AUTH0_STAFF_CONNECTIONS.length > 0 ||
+      (config.AUTH0_STAFF_CLIENT_IDS.length > 0 &&
+        !config.AUTH0_ACCESS_CLAIM_NAMESPACE)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AUTH0_STAFF_CONNECTIONS'],
+        message:
+          'Staff requires distinct connections, client IDs, and a trusted claim namespace',
+      });
+    }
+    if (config.NODE_ENV !== 'production') return;
+    if (!config.AUTH0_ACCESS_CLAIM_NAMESPACE) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AUTH0_ACCESS_CLAIM_NAMESPACE'],
+        message: 'Required in production',
+      });
+    }
+    if (config.SWAGGER_ENABLED) {
+      context.addIssue({
+        code: 'custom',
+        path: ['SWAGGER_ENABLED'],
+        message: 'Disabled in production',
+      });
+    }
+    if (
+      config.CORS_ALLOWED_ORIGINS?.some(
+        (origin) => !origin.startsWith('https://'),
+      )
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CORS_ALLOWED_ORIGINS'],
+        message: 'HTTPS origins required in production',
+      });
+    }
+    if (config.CORS_ALLOW_CREDENTIALS && !config.CORS_ALLOWED_ORIGINS?.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CORS_ALLOW_CREDENTIALS'],
+        message: 'Requires an explicit allowlist',
+      });
+    }
+  });
+
 export type Environment = z.infer<typeof envSchema>;
+export type DatabaseEnvironment = z.infer<typeof databaseSchema>;
 
-export function validateEnv(config: Record<string, unknown>): Environment {
-  const result = envSchema.safeParse(config);
-
+function validate<T>(schema: z.ZodType<T>, config: Record<string, unknown>): T {
+  const result = schema.safeParse(config);
   if (!result.success) {
     const fields = [
-      ...new Set(result.error.issues.map((issue) => issue.path.join('.'))),
+      ...new Set(result.error.issues.map((issue) => issue.path[0])),
     ];
-
     throw new Error(
       `Missing or invalid environment variables: ${fields.join(', ')}`,
     );
   }
-
   return result.data;
+}
+
+export function validateEnv(config: Record<string, unknown>): Environment {
+  return validate(envSchema, config);
+}
+
+export function validateDatabaseEnv(
+  config: Record<string, unknown>,
+): DatabaseEnvironment {
+  return validate(databaseSchema, config);
 }

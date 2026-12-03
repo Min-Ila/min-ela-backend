@@ -1,124 +1,166 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Min-Ela Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Backend for Min-Ela, a moving and box-rental service. It uses a flat NestJS modular monolith, TypeScript ESM (NodeNext), PostgreSQL with TypeORM, Redis, Auth0, and MsgPlus. Local TypeScript imports use the emitted `.js` extension.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Frontend handoff
 
-## Description
+The versioned API documents 45 operations across Customer IAM, health, Geography, Catalog, and Files. The handoff includes anonymous routes, customer operations, and admin contracts gated by staff access or Admin MFA. The social contact features start disabled pending live provider verification. [Frontend integration](FRONTEND_INTEGRATION.md) · [Auth0 setup](AUTH_FLOW.md) · [API errors](API_ERROR_CODES.md) · [OpenAPI](openapi.json) · [Postman](postman_collection.json) · [Provider verification](test/README.md#live-testing-social-contact-step-up)
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Local setup
 
-## Project setup
+1. Use Node.js 24 LTS (at least 24.15). The CI workflow reads `.nvmrc`.
+2. Run `npm ci` in the repository root. Create an ignored local `.env` from [.env.example](.env.example) if needed. Keep actual credentials in that file or inject them through the deployment environment.
+3. Use a local PostgreSQL 18 instance and dedicated development database. Configure `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE`. For a disposable PostgreSQL instance, the example below binds its port to loopback. Start Redis with `docker compose up -d redis` or set `REDIS_URL` to an existing local instance.
+4. Configure Auth0 and MsgPlus for the target environment from [.env.example](.env.example), including the customer allowlists, API audience, signed claim namespace and a backend-only Management API client with `read:users`. Configure `OTP_HMAC_SECRET` with 32 random bytes in hex. Keep the same secret for an existing OTP namespace. Set an exact `CORS_ALLOWED_ORIGINS` list when the SPA uses a different origin from the development defaults.
+5. Verify the database target and run `npm run migration:show` followed by `npm run migration:run`. The 18 migrations create the schema and seed RBAC, governorates and areas. To load initial catalog services and components into that database, run `npm run build` then `node dist/database/seeds/seed.js`. The seed is safe to rerun and initializes new services as inactive. Run `npm run start:dev` and check `GET http://localhost:3000/v1/health/ready`.
+6. Configure `OSRM_BASE_URL` for road routing. Cloudinary values are optional for startup and all three are required for storage operations. [OSRM setup](docs/osrm-setup.md) · [Environment example](.env.example)
 
-```bash
-$ npm install
+For an optional local PostgreSQL container, use PowerShell 7 or supply the password through your local environment. Set `DB_PORT=15433`, `DB_USERNAME=postgres`, `DB_DATABASE=min_ela` and the matching `DB_PASSWORD` in the development `.env`.
+
+```powershell
+$env:POSTGRES_PASSWORD = Read-Host -MaskInput 'Local PostgreSQL password'
+docker run --rm -d --name min-ela-dev-postgres -p 127.0.0.1:15433:5432 --env POSTGRES_PASSWORD --env POSTGRES_DB=min_ela postgres:18-alpine
+Remove-Item Env:POSTGRES_PASSWORD
+docker exec min-ela-dev-postgres pg_isready -U postgres -d min_ela
+docker compose up -d redis
 ```
 
-## Compile and run the project
+`npm run migration:generate -- src/database/migrations/Name` compares entities against the configured PostgreSQL database. Review the generated SQL before applying it. The CLI needs only the `DB_*` variables. Runtime does not synchronize tables, run migrations, or install extensions automatically. PostgreSQL 18 was used to verify migrations and constraints. Configure PostgreSQL credentials and network access for the intended environment before running any migration command.
 
-```bash
-# development
-$ npm run start
+`npm run build` emits the runtime to `dist/`. Use `npm run start:prod` to run the compiled application with `NODE_ENV=production`. When launching `dist/main.js` directly for a deployment, set `NODE_ENV=production` in the process environment.
 
-# watch mode
-$ npm run start:dev
+### Swagger and the Auth0 test application
 
-# production mode
-$ npm run start:prod
+Development serves Swagger UI at `http://localhost:3000/docs` and the OpenAPI contract at `http://localhost:3000/docs-json` unless `SWAGGER_ENABLED=false`. Production disables both. To regenerate the handoff contract after an API metadata change, start the app with Swagger enabled, then run these commands from the repository root.
+
+```powershell
+curl.exe --fail --silent --show-error http://localhost:3000/docs-json -o openapi.json
+npx --no-install prettier --write openapi.json
 ```
 
-## Run tests
+The repository contains backend diagnostics. For browser sign-in testing, use the Auth0 Dashboard SPA Quickstart sample or the minimal SDK setup in [AUTH_FLOW.md](AUTH_FLOW.md#مثال-sdk). Run that sample separately with your staging Auth0 values. Register its actual callback and logout URLs and its web origin in Auth0, then allow its origin in the Backend CORS list. [Auth0 SPA Quickstart](https://auth0.com/docs/quickstart/spa/vanillajs)
 
-```bash
-# unit tests
-$ npm run test
+## HTTP configuration
 
-# e2e tests
-$ npm run test:e2e
+| Variable | Behavior |
+|---|---|
+| `NODE_ENV`, `PORT` | Development and port 3000 by default. In test mode the runtime skips loading dotenv files. |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated exact origins with no paths or trailing slash. Omission allows localhost and 127.0.0.1 on port 5173 in development; production and test default to no cross-origin access. An empty value disables cross-origin access. Production accepts HTTPS origins only. |
+| `CORS_ALLOW_CREDENTIALS` | Defaults to `false`. Production requires an explicit allowlist to enable credentials. |
+| `TRUSTED_PROXY_ADDRESSES` | Comma-separated IP addresses or CIDRs for the deployment's trusted proxy hops. Omission uses the socket peer and ignores forwarded IPs. Configure the proxy to overwrite forwarding headers from untrusted clients and limit direct app access appropriately. |
+| `HTTP_BODY_LIMIT_BYTES` | JSON and form limit, defaults to 102400, valid range 1024–1048576. |
+| `SWAGGER_ENABLED` | Defaults to enabled in development and disabled in test. Production always disables Swagger and rejects `true`. Development paths are `/docs` and `/docs-json`. |
+| `HTTP_RATE_LIMIT_WINDOW_SECONDS` | Fixed window for the HTTP limiter, defaults to 60 seconds. |
 
-# test coverage
-$ npm run test:cov
+The REST API defaults to URI version 1. `GET /v1/health/live` reports process liveness. `GET /v1/health/ready` returns 200 after PostgreSQL and Redis respond within the one-second readiness budget, or a sanitized 503. Each dependency has at most one probe in flight. All responses carry an application-generated `X-Request-Id`. Error bodies follow the `{ error: { code, message, details } }` contract.
+
+## Module boundaries and access
+
+- `AuthModule` verifies Auth0 access tokens and applies the global access guard. It obtains the current local user from `UsersModule` and the named grant from `RolesModule` on each protected request. `Auth0Module` wraps Management API user reads.
+- `UsersModule` owns shared self-account operations and contact management. `CustomerModule` owns registration and provisioning. Both use `AuditModule` for transactional user events and `IdempotencyModule` for request replay and durable phone proof consumption.
+- `RolesModule` and `PermissionsModule` own role grants and the permission catalog respectively. The three RBAC read contracts and grants exist. The admin controllers require verified MFA before registration, so the routes remain inactive. Permission definitions and grants are code-managed.
+- `OtpModule` owns phone verification. Its callers import it directly. It depends on `RedisModule` for storage and `SmsModule` for sending; both provide infrastructure. The Syrian phone normalizer is shared.
+- `GeographyModule` owns governorates, areas, delivery zones, customer addresses and OSRM routing. Governorate and area reads and rate-limited map-pin resolution are public. Address operations require an eligible customer with `OWN` and enforce ownership at the record level. Administrative geography also requires verified Admin MFA. Geography writes require central auditing.
+- `CatalogModule` lists public active services and packages. `FilesModule` implements catalog image storage with Cloudinary. Admin Catalog and Files require verified Admin MFA in addition to staff eligibility and the `ALL` grant. Their writes also require the central audit integrations. The component-update grant is deferred in the current matrix.
+- `InventoryModule` registers the warehouse persistence model and has no HTTP routes.
+- `DatabaseModule` configures TypeORM. Runtime and migration CLI discover all entities and migrations through the shared configuration.
+
+Every controller method declares an access policy. Missing metadata demands authentication and then denies access. `@Public()` allows anonymous access. `@IdentityOnly()` authenticates a JWT and supports unprovisioned identities. `@ActiveAccount()` requires a current active local account. `@RequirePermission(code, scopes)` also requires the named grant and an explicitly supported scope. `@CurrentAccess()` reads the guard's trusted local user ID, Auth0 subject, role, permission and scope.
+
+`ALL` and `OWN` are enabled for endpoints that declare them. `GET /v1/me` projects the account already loaded by the guard. `PATCH /v1/me` filters and locks the row by the trusted local user ID, subject, role and active status in its transaction. `GET /v1/me/permissions` reads grants for the current role. `WAREHOUSE` and `ASSIGNED` require the corresponding resource predicates before activation. `TEAM` fails closed. See the [resource authorization contract](min-ela-docs/Backend_Engineering_Playbook.md#171-hybrid-authorization).
+
+Use `@RateLimit(policy)` on sensitive routes. It charges Redis buckets per IP and globally before JWT verification, then per verified subject. When a quota is exceeded the API returns 429 with `Retry-After`. The annotated route returns 503 when Redis is unavailable. These are engineering defaults per HTTP window, adjustable in `http-rate-limiter.ts`; the window is configurable via environment.
+
+| Policy | Per IP | Per identity | Global |
+|---|---:|---:|---:|
+| `otp-send` | 15 | 8 | 300 |
+| `otp-verify` | 30 | 15 | 600 |
+| `registration` | 20 | 10 | 300 |
+| `authentication` | 30 | 15 | 600 |
+| `location-resolve` | 30 | — | 600 |
+
+Location resolution uses the IP and global buckets only. It returns 429 with `Retry-After` on quota exhaustion and 503 when Redis protection is unavailable.
+
+## Customer registration and Auth0 setup
+
+Use separate customer and staff applications and connections in the same Auth0 tenant. In the Auth0 Dashboard, enable customer connections only for the intended customer applications and keep staff connections isolated. Configure the customer app to request an access token for `AUTH0_AUDIENCE` and enable the email verification flow. Set the actual customer application IDs in `AUTH0_CUSTOMER_CLIENT_IDS` as a subset of `AUTH0_ALLOWED_CLIENT_IDS`. Set the exact customer connection names in `AUTH0_CUSTOMER_CONNECTIONS`. Grant the backend Management API application `read:users` for the user lookup. [Auth0 Management API user lookup](https://tus.auth0.com/docs/api/management/v2/users/get-users-by-id)
+
+Registration combines the JWT client, fresh Auth0 account data and local account status. Customer eligibility requires exactly one provider identity whose provider and user ID match the verified subject, an allowlisted connection, and an unblocked Auth0 account. OTP and provisioning also require a verified email. Linked identities and local staff or inactive accounts are ineligible. The local customer account is first created by provisioning. See the [registration and self-account HTTP contract](min-ela-docs/Min_Ela_API_Specification_v1.md#31-customer-iam-contract).
+
+OTP shares its per-identity, per-canonical-phone and global sending limits across registration, normal phone change and the internal recovery purpose. Redis scripts enforce limits and evidence transitions atomically on standalone Redis. OTP challenges store an HMAC digest. An ambiguous SMS result keeps the original reservation and receives no automatic SMS retry.
+
+## Provisioning and audit consistency
+
+OTP verification issues a 15-minute proof bound to the Auth0 subject and canonical phone. The server claims it for at most 30 seconds, bounded by the proof expiry, using the request idempotency row ID as the attempt ID. Redis keeps the proof ID and lease token internal.
+
+1. Load the Auth0 profile before opening a PostgreSQL transaction. Inside the transaction, serialize the actor, scope and key using a unique constraint and recheck local account eligibility. A matching completed request can replay for its current active customer account before the OTP claim step.
+2. Claim the Redis proof and reserve its digest under a fixed internal actor and scope. PostgreSQL enforces proof uniqueness across all actors and request keys. Within the same transaction, the service inserts the user, appends the creation audit and completes the request record. Existing unique constraints on subject, case-insensitive email, and phone prevent duplicate accounts and produce a generic registration conflict.
+3. After staging all SQL writes, Redis checks that the exact proof and claim token are still valid. This is the authorization point for those writes. A stale claim at this point rolls back all four writes. Expiry after this point permits the already authorized transaction to commit. Competing transactions still have to acquire the PostgreSQL uniqueness locks and can never commit a second redemption. Redis and PostgreSQL have separate failure domains. A provider-side change after the Auth0 read applies on the next registration request.
+4. After a confirmed rollback, release only the matching claim. After an ambiguous `COMMIT`, read the matching completed request and proof marker from PostgreSQL. If the outcome is still unknown, retain the claim and return `503 REGISTRATION_RETRY`. Retry with the same key. PostgreSQL serializes that retry, and an unresolved Redis lease can delay a retry until expiry. Redis cleanup after a confirmed commit is best effort. Once the HTTP limiter can reach Redis, an eligible retry can replay without the proof.
+
+The request record hashes the verified Auth0 subject, header key, and a JSON tuple of the normalized first name, last name and phone. Its replay window is 24 hours. Provisioning stores a minimal completion marker. A matching replay returns the original registration names from the validated request and the current contact values from the eligible account, including for legacy records. Legacy response snapshots expire normally and are eligible for bounded cleanup. Internal proof markers have indefinite retention and carry no response body.
+
+Transactional audit writes use the caller's transaction. Creation records the role and status. Profile and contact changes record changed field names and the server-generated request ID. No-op changes produce no audit entry. Shared account routes apply local role and status changes on the next protected request. Sensitive contact routes fetch the Auth0 profile afresh before entering a database transaction.
+
+## Contact management and Auth0 rollout
+
+`POST /v1/me/contacts/sync` synchronizes the normalized, verified Auth0 email for the current account. An empty request returns `unchanged` when the address matches. Password customers still use recent Auth0 password evidence for an email mutation or phone change. Google and Apple customers can use the existing phone-change routes with Backend Step-up OTP after it is enabled. Enabled Google email sync begins at `POST /v1/me/contacts/email/send-otp` and completes through `POST /v1/me/contacts/sync` with `{ operationId, code }` and `Idempotency-Key`. A successful change returns `{ "status": "updated" }`. Use `GET /v1/me` for current values. [Contact API contract](min-ela-docs/Min_Ela_API_Specification_v1.md#32-contact-management)
+
+| Setting | Behavior |
+|---|---|
+| `AUTH0_ALLOWED_CLIENT_IDS` | Global API Access Token client allowlist. |
+| `AUTH0_CUSTOMER_CLIENT_IDS`, `AUTH0_CUSTOMER_CONNECTIONS` | Required customer application IDs and exact Auth0 connection names. Every customer ID must also appear in the global API client allowlist. |
+| `AUTH0_CUSTOMER_CLIENT_CONNECTIONS` | JSON object mapping customer client IDs to connection-name arrays. Required for multiple customer clients in production or whenever the namespace is configured. Each configured customer client needs at least one entry from the connection allowlist. With one customer client, omitting the map assigns the whole customer connection list to that client. |
+| `AUTH0_STAFF_CLIENT_IDS`, `AUTH0_STAFF_CONNECTIONS` | Optional paired allowlists. Staff clients must be globally allowed and disjoint from customer clients. Staff connections must also be disjoint. Staff sign-in requires signed connection evidence. |
+| `AUTH0_ACCESS_CLAIM_NAMESPACE` | Required in production, including when recent authentication is disabled. Use an owned HTTPS URL without a trailing slash, fragment or query. When configured, registration and protected local account routes require its signed access-token connection claim. |
+| `AUTH0_RECENT_AUTHENTICATION_ENABLED` | Defaults to `false`. Gates password-authorized email mutations and new password phone-change operations. Enable after verifying real password evidence in the intended tenant. |
+| `SOCIAL_CONTACT_STEP_UP_ENABLED` | Defaults to `false`. Gates Google and Apple phone changes and requires the signed connection namespace. |
+| `GOOGLE_EMAIL_SYNC_ENABLED` | Defaults to `false`. Requires social step-up and the customer `google-oauth2` connection. Enable separately after validating same-subject verified email changes in the intended tenant. |
+
+Production rejects a missing, malformed or disallowed signed connection claim with HTTP 403, including a globally listed connection assigned to a different customer client. Registration and contact operations also compare the claim with a fresh Management API profile for the same single, unblocked provider identity. Ordinary authenticated account operations use the signed application and connection together with the local account and its current grants.
+
+Development and test retain compatibility with older customer tokens when the namespace is omitted. Ordinary account routes then use the verified customer client and enrolled subject. Registration and contact sync still require a fresh eligible provider identity. Configuring the namespace activates the strict claim requirement in those environments too. Google and Apple can use ordinary customer flows when their exact connections are enabled for the application and attested in the API access token. Recent authentication requires supported Auth0 database password evidence.
+
+1. In Auth0 Dashboard, use **Applications → Applications** and **Authentication → Database / Social** to map each connection only to the application category it serves. Use **Applications → APIs** to confirm the custom API audience and RS256, and grant the Management API client `read:users`. Leave staff configuration empty until its separate apps and connection are provisioned.
+2. Configure validated callback URLs and Authorization Code with PKCE. For password contact operations, start Universal Login with `max_age=0` and the custom API audience. The frontend SDK validates OAuth state, PKCE and the ID Token nonce and checks `auth_time` for its own login flow. Send the API Access Token to Min-Ela. Keep the same Access Token throughout each in-flight phone change or Google email sync. Restart the operation after token renewal. [Auth0 force reauthentication](https://auth0.com/docs/authenticate/login/max-age-reauthentication)
+3. Keep the existing Post Login Action contract. Emit `<namespace>/connection` from trusted `event.connection.name` for the approved `event.client.client_id` and `event.resource_server.identifier`. For an Auth0 database connection in the approved OIDC Authorization Code flow (`oidc-basic-profile`), `<namespace>/recent-authentication` uses `{ "method": "pwd", "authenticatedAt": <Unix seconds>, "connection": "<actual connection>" }` with the provider's actual password-event timestamp. Omit recent evidence on refresh, silent renewal, unsupported methods or missing timestamps. The social flow uses the signed connection and a local OTP. [Action event fields](https://auth0.com/docs/actions/reference/post-login/post-login-event-object) · [Access Token custom claims](https://auth0.com/docs/actions/reference/post-login/post-login-api-object) · [Auth0 session reuse guidance](https://support.auth0.com/center/s/article/differentiate-user-logins-from-session-reuse-sso-in-post-login-actions)
+4. In staging, verify the existing connection claim and password flow on sign-in, session reuse and renewal. Reissue tokens that predate the connection claim. Keep both social flags off in the deployment until staging checks pass. Enable phone changes for the supported connections first. Test Google profile freshness and enable Google email sync separately. [Auth0 refresh-token custom claims](https://support.auth0.com/center/s/article/Will-the-access-token-received-via-refresh-token-have-the-custom-claim) · [Live test steps](test/README.md#live-testing-social-contact-step-up)
+
+### Social contact step-up
+
+Backend Step-up OTP is local authorization for one contact operation. Auth0 Free remains the sign-in provider. The OTP creates neither an Auth0 MFA claim nor a provider reauthentication event. For phone changes, possession of the registered phone is the step-up. Verifying the proposed number proves it can receive messages. Both proofs are required and serve different purposes within the same operation.
+
+Challenges expire in 300 seconds. A social proof expires at the earlier of 600 seconds after successful verification or the signed token's expiry. Password operations keep their existing 600-second password-evidence window and registration keeps its 900-second OTP proof TTL. Across purposes, the 60-second cooldown applies alongside send limits of 5 per subject and canonical phone and 100 globally per 3600 seconds. The failure limit is 5 per subject and phone per existing window. Social proofs bind the subject, local account, purpose, token fingerprint, server operation ID, contact values and account revision.
+
+Redis holds short-lived proofs and leases. PostgreSQL commits the contact update, audit event, unique proof consumption and idempotent result in one transaction. The final Redis check can still reject the staged SQL writes. A matching committed request can replay its minimal result during the 24-hour window for a currently eligible account. Replay of a Google email result also requires the email flags to remain enabled.
+
+### Provider email changes and recovery
+
+Google email sync reads the new address from Auth0 with `read:users` and reads it again after OTP verification. It requires `email_verified` plus either a Gmail address or a matching Google hosted-domain value from Auth0's `idp_tenant_domain`. Google can have historically verified an external-domain address that it does not host. Apple email mutations stay disabled because Auth0 may retain the original value after an upstream change. Eligible no-op sync stays available for both. [Google address authority](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) · [Auth0 hosted-domain field](https://support.auth0.com/center/s/article/How-to-get-hd-claim-from-google-sign-in-to-verify-user-belongs-to-a-Google-Workspace-or-Cloud-Organization-account) · [Auth0 Apple email behavior](https://support.auth0.com/center/s/article/Apple-emails-are-not-being-updated-in-Auth0)
+
+Auth0 profile ownership remains with the upstream provider. Keep identity keyed by the Auth0 subject. Password-account email changes at the provider require a separately approved workflow. [Auth0 root profile attributes](https://support.auth0.com/center/s/article/Updating-User-Profile-Root-Attributes)
+
+An actual local email update records `USER_EMAIL_UPDATED` with PostgreSQL's clock after acquiring the account lock. Its timestamp starts the local 24-hour recovery protection period. Eligibility would begin at or after the most recent marker plus 24 hours, provided trusted provider history and required proof also qualify. A return to an earlier address writes a new marker. The record survives Redis loss and external idempotency cleanup. Auth0's current profile cannot reveal every unobserved provider email change or restoration. The approved PostgreSQL schema records observed changes and leaves unknown provider history unresolved.
+
+Phone Recovery, Account Linking, Staff Contact Management and Staff Account Recovery are deferred to Post-MVP. Lost-phone recovery still requires operation-bound proof delivered to the previously registered email, trustworthy provider history and approved security notifications. [IAM Decision Register](min-ela-docs/IAM_Decision_Register.md)
+
+### Bounded idempotency maintenance
+
+An external response is replayable until the PostgreSQL expiration boundary, 24 hours after request reservation. The opt-in cleanup removes completed, expired rows only for `customer.provision`, `account.phone.change` and `account.email.sync`. It skips locked records. Pending records, in-window outcomes, internal proof markers and audit history are retained. There is no scheduled cleanup. To run a reviewed batch, build the app, explicitly set and verify the intended `DB_*` target and check migration status. Run the following from the repository root. Each invocation accepts a batch size from 1 through 1000.
+
+```powershell
+@'
+import db from './dist/database/data-source.js';
+import { IdempotencyService } from './dist/idempotency/idempotency.service.js';
+await db.initialize();
+try {
+  console.log(await new IdempotencyService().cleanupExpiredRequests(db.manager, 100));
+} finally {
+  await db.destroy();
+}
+'@ | node --input-type=module
 ```
 
-## Deployment
+## Verification
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/overview) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Run `npx --no-install tsc --noEmit`, `npm run lint`, `npx --no-install prettier --check "src/**/*.ts" "test/**/*.ts"`, `npm test`, `npm run build` and `npm run test:smoke:build`. Run `npm run test:integration` and `npm run test:e2e` with the dedicated PostgreSQL and Redis fixtures in [the test guide](test/README.md). The integration suite checks migrations, seeds and schema drift. The IAM E2E suite compares the live Swagger document with the saved OpenAPI JSON and verifies Postman route coverage. Automated tests use Auth0 and SMS test doubles. Live-provider checks use the separate staging procedure.

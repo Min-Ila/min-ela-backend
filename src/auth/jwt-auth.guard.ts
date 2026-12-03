@@ -20,6 +20,8 @@ export class JwtAuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthRequest>();
 
+    if (request.identity) return true;
+
     const token = this.extractBearerToken(request.headers.authorization);
 
     const identity = await this.jwtVerificationService.verifyAccessToken(token);
