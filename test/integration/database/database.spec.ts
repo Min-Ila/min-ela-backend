@@ -11,8 +11,13 @@ import {
   AuditLogEntity,
   WorkflowActorType,
 } from '../../../src/audit/audit-log.entity.js';
+import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
+import { seedServices } from '../../../src/database/seeds/services.seed.js';
 import { IdempotencyKeyEntity } from '../../../src/idempotency/idempotency-key.entity.js';
 import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
+import { CatalogReader } from '../../../src/modules/catalog/catalog-reader.js';
+import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
+import { Service } from '../../../src/modules/catalog/entities/service.entity.js';
 import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
 import { PermissionRegistry } from '../../../src/permissions/permission-registry.js';
 import { PermissionMatrix } from '../../../src/roles/permission-matrix.js';
@@ -61,6 +66,59 @@ describe.skipIf(testPort === undefined)(
 
     afterAll(async () => {
       if (db?.isInitialized) await db.destroy();
+    });
+
+    it('holds both catalog row locks until the caller commits', async () => {
+      const { service, pkg } = await db.transaction(async (manager) => {
+        await seedServices(manager);
+        await seedPackages(manager);
+        const service = await manager.findOneByOrFail(Service, {
+          slug: 'full-moving',
+        });
+        const pkg = await manager.findOneByOrFail(Package, {
+          code: 'HOME_SMALL',
+        });
+        await manager.update(Service, service.id, { isActive: true });
+        await manager.update(Package, pkg.id, { isActive: true });
+        return { service, pkg };
+      });
+      const reader = new CatalogReader(db.manager);
+
+      await db.transaction(async (manager) => {
+        const options = { manager, lock: 'pessimistic_write' } as const;
+        expect(await reader.findServiceById(service.id, options)).toMatchObject(
+          {
+            isActive: true,
+          },
+        );
+        expect(await reader.findPackageById(pkg.id, options)).toMatchObject({
+          serviceId: service.id,
+          isActive: true,
+        });
+
+        for (const [entity, id] of [
+          [Service, service.id],
+          [Package, pkg.id],
+        ] as const) {
+          await expect(
+            db.transaction(async (otherManager) => {
+              await otherManager.query("SET LOCAL lock_timeout = '250ms'");
+              await otherManager.update(entity, id, { isActive: false });
+            }),
+          ).rejects.toMatchObject({ driverError: { code: '55P03' } });
+        }
+      });
+
+      await db.transaction(async (manager) => {
+        await manager.update(Service, service.id, { isActive: false });
+        await manager.update(Package, pkg.id, { isActive: false });
+      });
+      expect(await reader.findServiceById(service.id)).toMatchObject({
+        isActive: false,
+      });
+      expect(await reader.findPackageById(pkg.id)).toMatchObject({
+        isActive: false,
+      });
     });
 
     it('applies every migration and seeds the approved registry and matrix exactly', async () => {

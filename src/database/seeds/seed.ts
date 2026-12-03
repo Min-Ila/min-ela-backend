@@ -1,5 +1,6 @@
 import AppDataSource from '../data-source.js';
 
+import { seedPackages } from './packages.seed.js';
 import { seedServiceComponents } from './service-components.seed.js';
 import { seedServices } from './services.seed.js';
 
@@ -12,6 +13,7 @@ async function runSeeds(): Promise<void> {
     await AppDataSource.transaction(async (manager) => {
       await seedServiceComponents(manager);
       await seedServices(manager);
+      await seedPackages(manager);
     });
 
     console.log('Seeds completed successfully.');

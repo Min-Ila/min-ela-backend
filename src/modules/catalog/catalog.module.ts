@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../../auth/auth.module.js';
 import { FilesModule } from '../files/files.module.js';
 import { CatalogImagesService } from './catalog-images.service.js';
+import { CatalogReader } from './catalog-reader.js';
 import { PublicCatalogController } from './controllers/public-catalog.controller.js';
 import { AdminCatalogController } from './controllers/admin-catalog.controller.js';
 import { AdminCatalogGuard } from './controllers/admin-catalog.guard.js';
@@ -27,6 +28,8 @@ import { ServicesService } from './services.service.js';
     ServicesService,
     PackagesService,
     CatalogImagesService,
+    CatalogReader,
   ],
+  exports: [CatalogReader],
 })
 export class CatalogModule {}
