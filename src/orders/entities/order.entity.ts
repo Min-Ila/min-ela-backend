@@ -10,6 +10,11 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+import type { Relation } from 'typeorm';
+
+import { WarehouseEntity } from '../../inventory/entities/warehouse.entity.js';
+import { Package } from '../../modules/catalog/entities/package.entity.js';
+import { Service } from '../../modules/catalog/entities/service.entity.js';
 import { UserEntity } from '../../users/user.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 
@@ -36,7 +41,7 @@ export class OrderEntity {
   })
   id!: string;
 
-  // The database sequence and ORD-number formatter are added later.
+  // OrdersService allocates ORD numbers using orders_order_number_seq.
   @Column({ name: 'order_number', type: 'varchar', length: 30, unique: true })
   orderNumber!: string;
 
@@ -46,9 +51,6 @@ export class OrderEntity {
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy!: string;
 
-  // External IDs are scalar until their owning modules are integrated.
-  // Required Catalog, Inventory and Quotes foreign keys are not omitted
-  // from the final design; their relation metadata and migrations are deferred.
   @Column({ name: 'service_id', type: 'integer' })
   serviceId!: number;
 
@@ -66,11 +68,16 @@ export class OrderEntity {
   })
   status!: OrderStatus;
 
+  // The Quotes migration installs (accepted_quote_id, id) -> quotes(id, order_id).
   @Column({ name: 'accepted_quote_id', type: 'uuid', nullable: true })
   acceptedQuoteId!: string | null;
 
-  // Storage shape only. The typed JSONB contract and validators come later.
-  @Column({ name: 'request_config', type: 'jsonb', default: () => "'{}'::jsonb" })
+  // Backend-owned, versioned draft configuration; validation lives in Orders.
+  @Column({
+    name: 'request_config',
+    type: 'jsonb',
+    default: () => "'{}'::jsonb",
+  })
   requestConfig!: Record<string, unknown>;
 
   @Column({ name: 'customer_notes', type: 'text', nullable: true })
@@ -106,6 +113,44 @@ export class OrderEntity {
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
+
+  @ManyToOne(() => Service, {
+    nullable: false,
+    onDelete: 'RESTRICT',
+    onUpdate: 'RESTRICT',
+  })
+  @JoinColumn({
+    name: 'service_id',
+    foreignKeyConstraintName: 'FK_orders_service',
+  })
+  service!: Relation<Service>;
+
+  // A package must belong to this order's selected service.
+  @ManyToOne(() => Package, {
+    nullable: true,
+    onDelete: 'RESTRICT',
+    onUpdate: 'RESTRICT',
+  })
+  @JoinColumn([
+    {
+      name: 'package_id',
+      referencedColumnName: 'id',
+      foreignKeyConstraintName: 'FK_orders_package_service',
+    },
+    { name: 'service_id', referencedColumnName: 'serviceId' },
+  ])
+  package!: Relation<Package> | null;
+
+  @ManyToOne(() => WarehouseEntity, {
+    nullable: true,
+    onDelete: 'RESTRICT',
+    onUpdate: 'RESTRICT',
+  })
+  @JoinColumn({
+    name: 'warehouse_id',
+    foreignKeyConstraintName: 'FK_orders_warehouse',
+  })
+  warehouse!: Relation<WarehouseEntity> | null;
 
   @ManyToOne(() => UserEntity, {
     nullable: false,

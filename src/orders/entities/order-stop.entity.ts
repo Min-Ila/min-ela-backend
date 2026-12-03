@@ -11,6 +11,9 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+import type { Relation } from 'typeorm';
+
+import { Address } from '../../geography/entities/address.entity.js';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import { OrderEntity } from './order.entity.js';
 
@@ -20,8 +23,14 @@ import { OrderEntity } from './order.entity.js';
 @Index('IDX_order_stops_address_id', ['addressId'])
 @Index('IDX_order_stops_order_type', ['orderId', 'stopType'])
 @Check('CHK_order_stops_sequence', '"sequence_no" >= 1')
-@Check('CHK_order_stops_contact_name', `"contact_name" IS NULL OR "contact_name" ~ '[^[:space:]]'`)
-@Check('CHK_order_stops_contact_phone', `"contact_phone" IS NULL OR "contact_phone" ~ '^[+][1-9][0-9]{1,14}$'`)
+@Check(
+  'CHK_order_stops_contact_name',
+  `"contact_name" IS NULL OR "contact_name" ~ '[^[:space:]]'`,
+)
+@Check(
+  'CHK_order_stops_contact_phone',
+  `"contact_phone" IS NULL OR "contact_phone" ~ '^[+][1-9][0-9]{1,14}$'`,
+)
 @Check(
   'CHK_order_stops_window',
   `("window_start_at" IS NULL AND "window_end_at" IS NULL)
@@ -36,7 +45,7 @@ export class OrderStopEntity {
   @Column({ name: 'order_id', type: 'uuid' })
   orderId!: string;
 
-  // The Geography relation and ON DELETE SET NULL FK are deferred.
+  // Optional live address reference; the independent snapshot is retained.
   @Column({ name: 'address_id', type: 'uuid', nullable: true })
   addressId!: string | null;
 
@@ -51,14 +60,24 @@ export class OrderStopEntity {
   })
   stopType!: OrderStopType;
 
-  // Actual typed snapshot is built from Geography by the backend later.
+  // Backend-owned snapshot of the address used for this stop.
   @Column({ name: 'address_snapshot', type: 'jsonb' })
   addressSnapshot!: Record<string, unknown>;
 
-  @Column({ name: 'contact_name', type: 'varchar', length: 200, nullable: true })
+  @Column({
+    name: 'contact_name',
+    type: 'varchar',
+    length: 200,
+    nullable: true,
+  })
   contactName!: string | null;
 
-  @Column({ name: 'contact_phone', type: 'varchar', length: 16, nullable: true })
+  @Column({
+    name: 'contact_phone',
+    type: 'varchar',
+    length: 16,
+    nullable: true,
+  })
   contactPhone!: string | null;
 
   @Column({ name: 'window_start_at', type: 'timestamptz', nullable: true })
@@ -80,4 +99,15 @@ export class OrderStopEntity {
   })
   @JoinColumn({ name: 'order_id' })
   order!: OrderEntity;
+
+  @ManyToOne(() => Address, {
+    nullable: true,
+    onDelete: 'SET NULL',
+    onUpdate: 'RESTRICT',
+  })
+  @JoinColumn({
+    name: 'address_id',
+    foreignKeyConstraintName: 'FK_order_stops_address',
+  })
+  address!: Relation<Address> | null;
 }

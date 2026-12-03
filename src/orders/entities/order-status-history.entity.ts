@@ -10,13 +10,10 @@ import {
   Unique,
 } from 'typeorm';
 
+import { WorkflowActorType } from '../../audit/audit-log.entity.js';
 import { UserEntity } from '../../users/user.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { OrderEntity } from './order.entity.js';
-
-// Local declaration for starter metadata only. The shared actor enum's
-// ownership and SQL creation are coordinated with Audit before migration.
-type WorkflowActorType = 'USER' | 'SYSTEM';
 
 @Entity('order_status_history')
 @Unique('UQ_order_status_history_order_version', ['orderId', 'orderVersion'])
@@ -39,10 +36,20 @@ export class OrderStatusHistoryEntity {
   @Column({ name: 'order_id', type: 'uuid' })
   orderId!: string;
 
-  @Column({ name: 'from_status', type: 'enum', enum: OrderStatus, enumName: 'order_status_enum' })
+  @Column({
+    name: 'from_status',
+    type: 'enum',
+    enum: OrderStatus,
+    enumName: 'order_status_enum',
+  })
   fromStatus!: OrderStatus;
 
-  @Column({ name: 'to_status', type: 'enum', enum: OrderStatus, enumName: 'order_status_enum' })
+  @Column({
+    name: 'to_status',
+    type: 'enum',
+    enum: OrderStatus,
+    enumName: 'order_status_enum',
+  })
   toStatus!: OrderStatus;
 
   @Column({ name: 'action_code', type: 'varchar', length: 50 })
@@ -51,7 +58,12 @@ export class OrderStatusHistoryEntity {
   @Column({ name: 'changed_by', type: 'uuid', nullable: true })
   changedBy!: string | null;
 
-  @Column({ name: 'actor_type', type: 'enum', enum: ['USER', 'SYSTEM'], enumName: 'workflow_actor_type_enum' })
+  @Column({
+    name: 'actor_type',
+    type: 'enum',
+    enum: WorkflowActorType,
+    enumName: 'workflow_actor_type_enum',
+  })
   actorType!: WorkflowActorType;
 
   @Column({ type: 'text', nullable: true })
