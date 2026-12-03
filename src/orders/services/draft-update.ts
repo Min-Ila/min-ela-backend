@@ -118,6 +118,21 @@ export async function updateDraftAggregate(
     );
   }
 
+  if (packageChanging && policy.packageRequiresInspection === true) {
+    throw new BusinessException(
+      'PACKAGE_CONFIGURATION_REVIEW_REQUIRED',
+      'This package is not configured for the current Full Moving service. Contact support.',
+      HttpStatus.CONFLICT,
+      [
+        {
+          code: 'PACKAGE_CONFIGURATION_REVIEW_REQUIRED',
+          field: 'packageId',
+          message: 'This package is currently unavailable for selection.',
+        },
+      ],
+    );
+  }
+
   const stopRepo = manager.getRepository(OrderStopEntity);
   const stops = await stopRepo.find({ where: { orderId: order.id } });
   // First package selection must not discard or remap already-saved stop data.
@@ -186,6 +201,7 @@ export async function updateDraftAggregate(
     patch,
     now,
     policy.fullMovingScope,
+    policy.allowedExtraComponentCodes,
   );
   if (invalid.length) {
     throw new BusinessException(

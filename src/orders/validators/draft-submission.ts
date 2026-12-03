@@ -46,6 +46,8 @@ function sectionFor(field: string): DraftValidationSection {
 const CONFLICT_CODES = new Set([
   'SERVICE_INACTIVE',
   'PACKAGE_INACTIVE',
+  'PACKAGE_CONFIGURATION_REVIEW_REQUIRED',
+  'FULL_MOVING_LEGACY_INSPECTION',
   'STOP_SCOPE_REVIEW_REQUIRED',
   'SINGLE_TRIP_COUNT_MISMATCH',
   'INSPECTION_TRIP_COUNT_MISMATCH',
@@ -61,6 +63,11 @@ const INPUT_CODES = new Set([
   'STORAGE_DATES_OUT_OF_ORDER',
   'ADDRESS_MAPPING_REVIEW_REQUIRED',
   'BOX_QUANTITY_REVIEW_REQUIRED',
+]);
+
+const ADVISORY_CODES = new Set([
+  'PACKAGE_AREA_OUTSIDE_RANGE',
+  'PACKAGE_ROOMS_OUTSIDE_RANGE',
 ]);
 
 function categoryFor(code: string): DraftValidationCategory {
@@ -127,8 +134,12 @@ export function evaluateDraftSubmission(
       code,
       field,
       message,
-      severity: DraftValidationSeverity.BLOCKING,
-      category: categoryFor(code),
+      severity: ADVISORY_CODES.has(code)
+        ? DraftValidationSeverity.WARNING
+        : DraftValidationSeverity.BLOCKING,
+      category: ADVISORY_CODES.has(code)
+        ? DraftValidationCategory.NOTICE
+        : categoryFor(code),
       section: sectionFor(field),
     });
   }
@@ -136,7 +147,14 @@ export function evaluateDraftSubmission(
   for (const field of missingFields) {
     // A specific blocking error such as ADDRESS_MAPPING_REVIEW_REQUIRED
     // already tells the customer how to complete this field.
-    if (issues.some((issue) => issue.field === field)) continue;
+    if (
+      issues.some(
+        (issue) =>
+          issue.field === field &&
+          issue.severity === DraftValidationSeverity.BLOCKING,
+      )
+    )
+      continue;
     add({
       code: 'REQUIRED_FIELD',
       field,

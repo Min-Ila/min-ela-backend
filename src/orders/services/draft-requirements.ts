@@ -60,6 +60,7 @@ export async function reviewDraftRequirements(
     state,
     now,
     policy.fullMovingScope,
+    policy.allowedExtraComponentCodes,
   );
   // Project issue fields at the shared read/save boundary. Do not expose
   // additional properties accidentally returned by an integration.

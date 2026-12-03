@@ -507,6 +507,32 @@ describe('Draft aggregate update', () => {
     );
   });
 
+  it('refuses a misconfigured package requiring inspection before locking in the choice', async () => {
+    const ctx = setup('FULL_MOVING');
+    ctx.catalog.resolveDraftPolicy
+      .mockResolvedValueOnce({
+        kind: 'FULL_MOVING',
+        serviceActive: true,
+        packageActive: null,
+      })
+      .mockResolvedValueOnce({
+        kind: 'FULL_MOVING',
+        serviceActive: true,
+        packageActive: true,
+        packageRequiresInspection: true,
+      });
+    await expect(
+      ctx.service.updateDraft(identity, ORDER, {
+        expectedVersion: 1,
+        packageId: 4,
+      }),
+    ).rejects.toMatchObject({
+      code: 'PACKAGE_CONFIGURATION_REVIEW_REQUIRED',
+      status: 409,
+    });
+    expect(ctx.query.execute).not.toHaveBeenCalled();
+  });
+
   it('allows the initial package selection, but rejects replacing or clearing the chosen package before any write', async () => {
     const ctx = setup('FULL_MOVING');
     ctx.catalog.resolveDraftPolicy.mockResolvedValue({

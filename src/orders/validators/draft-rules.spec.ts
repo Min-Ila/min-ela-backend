@@ -249,6 +249,39 @@ describe('Orders draft business rules', () => {
     }
   });
 
+  it('requires a Full Moving package and does not accept an inspection choice', () => {
+    expect(
+      validateDraftPatch(
+        'FULL_MOVING',
+        empty,
+        { expectedVersion: 1, inspectionRequested: true },
+        NOW,
+        scope,
+      ),
+    ).toMatchObject([
+      { field: 'inspectionRequested', code: 'FIELD_NOT_APPLICABLE' },
+    ]);
+    const requirements = checkDraftRequirements(
+      'FULL_MOVING',
+      { ...empty, inspectionRequested: true },
+      NOW,
+    );
+    expect(requirements.missingFields).toContain('packageId');
+    expect(requirements.issues).toContainEqual(
+      expect.objectContaining({ code: 'FULL_MOVING_LEGACY_INSPECTION' }),
+    );
+    expect(
+      validateDraftPatch(
+        'BOX_RENTAL_MOVING',
+        empty,
+        { expectedVersion: 1, extraComponentCodes: ['PACKING'] },
+        NOW,
+        undefined,
+        [],
+      ),
+    ).toMatchObject([{ code: 'EXTRA_NOT_ALLOWED' }]);
+  });
+
   it('uses only server-resolved Full Moving scope and never accepts arbitrary extras', () => {
     expect(
       validateDraftPatch(

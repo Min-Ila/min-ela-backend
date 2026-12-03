@@ -15,8 +15,12 @@ export interface OrderDraftPolicy {
   kind: DraftServiceKind;
   serviceActive: boolean;
   packageActive: boolean | null;
+  /** Actual supported optional selections from Catalog. */
+  allowedExtraComponentCodes?: readonly string[];
+  /** MVP packages must not require inspection. A true legacy flag is a config conflict. */
+  packageRequiresInspection?: boolean;
   fullMovingScope?: FullMovingScope;
-  /** Do not infer this mapping from included boxes or a numeric package ID. */
+  /** The agreed two-address workflow maps delivery to origin and return to destination. */
   fullMovingBoxAddresses?: {
     boxDelivery?: MovingAddressField;
     boxReturn?: MovingAddressField;
@@ -59,7 +63,7 @@ export interface OrderCatalogPort {
 
   /**
    * Review package suitability of the proposed origin snapshot/property data.
-   * Return issues for ineligibility; incomplete information is not a reason to
+   * Return advisory size-range issues and configuration conflicts; incomplete information is not a reason to
    * delete valid draft edits. Issues must have safe customer-visible messages.
    * No price, reservation or inspection is created, and no data is mutated.
    */

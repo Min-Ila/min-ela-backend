@@ -83,7 +83,7 @@ const RULES: Record<DraftServiceKind, ServiceRules> = {
     package: true,
     property: true,
     boxQuantity: false,
-    inspection: true,
+    inspection: false,
     extras: [],
   },
 };
@@ -91,9 +91,12 @@ const RULES: Record<DraftServiceKind, ServiceRules> = {
 function rulesFor(
   kind: DraftServiceKind,
   scope?: FullMovingScope,
+  allowedExtras?: readonly string[],
 ): ServiceRules {
   const rules = RULES[kind];
-  if (kind !== 'FULL_MOVING' || !scope) return rules;
+  if (kind !== 'FULL_MOVING' || !scope) {
+    return { ...rules, extras: allowedExtras ?? rules.extras };
+  }
   return {
     ...rules,
     phases: ALL_PHASES.filter(
@@ -204,8 +207,9 @@ export function validateDraftPatch(
   patch: UpdateDraftOrderDto,
   now: Date,
   scope?: FullMovingScope,
+  allowedExtras?: readonly string[],
 ): DraftIssue[] {
-  const rules = rulesFor(kind, scope);
+  const rules = rulesFor(kind, scope, allowedExtras);
   const issues: DraftIssue[] = [
     ...checkFields(patch.addresses, 'addresses', rules.addresses),
     ...checkFields(patch.windows, 'windows', rules.phases),
@@ -281,8 +285,9 @@ export function checkDraftRequirements(
   state: DraftRuleState,
   now: Date,
   scope?: FullMovingScope,
+  allowedExtras?: readonly string[],
 ): DraftRequirements {
-  const rules = rulesFor(kind, scope);
+  const rules = rulesFor(kind, scope, allowedExtras);
   const missingFields: string[] = [];
   const issues: DraftIssue[] = [];
   for (const field of rules.addresses) {
@@ -333,8 +338,16 @@ export function checkDraftRequirements(
   }
 
   if (kind === 'FULL_MOVING') {
-    if (state.packageId == null && state.inspectionRequested !== true)
-      missingFields.push('packageId');
+    if (state.packageId == null) missingFields.push('packageId');
+    if (state.inspectionRequested === true) {
+      issues.push(
+        issue(
+          'FULL_MOVING_LEGACY_INSPECTION',
+          'inspectionRequested',
+          'Inspection is not part of an MVP Full Moving package. Restart this legacy draft to continue.',
+        ),
+      );
+    }
     if (
       state.propertyDetails?.areaM2 == null &&
       state.propertyDetails?.roomsCount == null
