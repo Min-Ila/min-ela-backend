@@ -6,7 +6,7 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 
@@ -35,10 +35,7 @@ import { OrderStatus } from '../enums/order-status.enum.js';
 @Check('CHK_orders_creator_is_customer', '"created_by" = "customer_id"')
 @Check('CHK_orders_updated_at', '"updated_at" >= "created_at"')
 export class OrderEntity {
-  @PrimaryColumn({
-    type: 'uuid',
-    default: () => 'gen_random_uuid()',
-  })
+  @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   // OrdersService allocates ORD numbers using orders_order_number_seq.
@@ -76,7 +73,7 @@ export class OrderEntity {
   @Column({
     name: 'request_config',
     type: 'jsonb',
-    default: () => "'{}'::jsonb",
+    default: {},
   })
   requestConfig!: Record<string, unknown>;
 
