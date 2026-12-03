@@ -1,0 +1,6 @@
+export enum OrderStopType {
+  BOX_DELIVERY = 'BOX_DELIVERY',
+  BOX_RETURN_PICKUP = 'BOX_RETURN_PICKUP',
+  PICKUP = 'PICKUP',
+  DROPOFF = 'DROPOFF',
+}
