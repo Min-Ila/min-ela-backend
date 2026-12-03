@@ -104,6 +104,15 @@ export async function readDraftDetails(
   }
 
   const config = readDraftConfig(order.requestConfig);
+  // Draft responses expose the count implied by the customer's choice. The
+  // persisted value is still passed to readiness rules below so stale data is
+  // reported instead of silently treated as valid.
+  const draftTripCount =
+    policy.kind === 'FURNITURE_MOVING'
+      ? config.inspectionRequested === false
+        ? 1
+        : null
+      : (transport?.tripCount ?? null);
   const state = inspectDraftStops(policy, stops, config);
   const plan = getStopPlan(policy);
   const applicable = new Set(plan.map((def) => def.stopType));
@@ -185,7 +194,7 @@ export async function readDraftDetails(
     contacts,
     boxQuantity: box?.quantity ?? null,
     propertyDetails,
-    tripCount: transport?.tripCount ?? null,
+    tripCount: draftTripCount,
     inspectionRequested: config.inspectionRequested ?? null,
     extraComponentCodes: config.extraComponentCodes ?? [],
     temporaryStorage: config.temporaryStorage ?? { requested: false },

@@ -67,6 +67,7 @@ describe('Orders draft DTOs', () => {
   it('rejects snapshots, state, service changes and server-owned values', async () => {
     for (const key of ['addressSnapshot', 'serviceId', 'status', 'customerId', 'createdBy',
       'orderNumber', 'version', 'warehouseId', 'acceptedQuoteId', 'transportMode',
+      'tripCount',
       'internalNotes', 'requestConfig']) {
       expect((await errorsFor(UpdateDraftOrderDto, {
         expectedVersion: 1, [key]: 'not-client-owned',
@@ -81,12 +82,11 @@ describe('Orders draft DTOs', () => {
     expect(await errorsFor(UpdateDraftOrderDto, {
       expectedVersion: 1,
       boxQuantity: 20,
-      tripCount: null,
       inspectionRequested: true,
       propertyDetails: { areaM2: 85.5, roomsCount: 0 },
     })).toHaveLength(0);
     for (const payload of [
-      { boxQuantity: -1 }, { boxQuantity: null }, { tripCount: 0 },
+      { boxQuantity: -1 }, { boxQuantity: null },
       { inspectionRequested: 'true' }, { propertyDetails: { areaM2: -1 } },
       { propertyDetails: { roomsCount: -1 } },
     ]) {

@@ -21,7 +21,6 @@ interface ServiceRules {
   package: boolean;
   property: boolean;
   boxQuantity: boolean;
-  tripCount: boolean;
   inspection: boolean;
   extras: readonly string[];
 }
@@ -51,7 +50,6 @@ const RULES: Record<DraftServiceKind, ServiceRules> = {
     package: false,
     property: false,
     boxQuantity: true,
-    tripCount: false,
     inspection: false,
     extras: [],
   },
@@ -62,7 +60,6 @@ const RULES: Record<DraftServiceKind, ServiceRules> = {
     package: false,
     property: false,
     boxQuantity: true,
-    tripCount: false,
     inspection: false,
     extras: ['PACKING'],
   },
@@ -73,7 +70,6 @@ const RULES: Record<DraftServiceKind, ServiceRules> = {
     package: false,
     property: false,
     boxQuantity: false,
-    tripCount: true,
     inspection: true,
     extras: [],
   },
@@ -84,7 +80,6 @@ const RULES: Record<DraftServiceKind, ServiceRules> = {
     package: true,
     property: true,
     boxQuantity: false,
-    tripCount: false,
     inspection: true,
     extras: [],
   },
@@ -218,7 +213,6 @@ export function validateDraftPatch(
     ['packageId', rules.package],
     ['propertyDetails', rules.property],
     ['boxQuantity', rules.boxQuantity],
-    ['tripCount', rules.tripCount],
     ['inspectionRequested', rules.inspection],
   ] as const;
   for (const [field, allowed] of scalars) {
@@ -328,12 +322,29 @@ export function checkDraftRequirements(
   ) {
     missingFields.push('boxQuantity');
   }
-  if (
-    kind === 'FURNITURE_MOVING' &&
-    state.tripCount == null &&
-    state.inspectionRequested !== true
-  ) {
-    missingFields.push('tripCount');
+  if (kind === 'FURNITURE_MOVING') {
+    if (state.inspectionRequested === undefined) {
+      missingFields.push('inspectionRequested');
+    } else if (state.inspectionRequested === false && state.tripCount !== 1) {
+      issues.push(
+        issue(
+          'SINGLE_TRIP_COUNT_MISMATCH',
+          'tripCount',
+          'A Single Trip draft must have tripCount equal to 1.',
+        ),
+      );
+    } else if (
+      state.inspectionRequested === true &&
+      state.tripCount !== null
+    ) {
+      issues.push(
+        issue(
+          'INSPECTION_TRIP_COUNT_MISMATCH',
+          'tripCount',
+          'The trip count must remain unset until the inspection report is approved.',
+        ),
+      );
+    }
   }
 
   if (kind === 'FULL_MOVING') {

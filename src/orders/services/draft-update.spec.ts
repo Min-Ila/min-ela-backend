@@ -27,7 +27,6 @@ const identity: JwtIdentity = {
   clientId: 'client',
   issuedAt: 1,
   expiresAt: 2,
-  tokenBinding: 'a'.repeat(64),
 };
 const customer = {
   id: CUSTOMER,
@@ -292,6 +291,107 @@ describe('Draft aggregate update', () => {
     expect(result.requirements.missingFields).not.toContain('windows.moving');
   });
 
+  it('derives one trip when the customer selects Single Trip', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+    const result = await ctx.service.updateDraft(identity, ORDER, {
+      expectedVersion: 1,
+      inspectionRequested: false,
+    });
+
+    expect(ctx.query.setParameter).toHaveBeenCalledWith(
+      'draftConfig',
+      JSON.stringify({ schema_version: 1, inspectionRequested: false }),
+    );
+    expect(ctx.transport.save).toHaveBeenCalledWith({
+      orderId: ORDER,
+      transportMode: 'TRIP_BASED',
+      tripCount: 1,
+    });
+    expect(result.requirements.issues).toEqual([]);
+    expect(result.requirements.missingFields).toContain(
+      'addresses.originAddressId',
+    );
+  });
+
+  it('keeps trip count null when the customer requests an inspection', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+    const result = await ctx.service.updateDraft(identity, ORDER, {
+      expectedVersion: 1,
+      inspectionRequested: true,
+    });
+
+    expect(ctx.query.setParameter).toHaveBeenCalledWith(
+      'draftConfig',
+      JSON.stringify({ schema_version: 1, inspectionRequested: true }),
+    );
+    expect(ctx.transport.save).toHaveBeenCalledWith({
+      orderId: ORDER,
+      transportMode: 'TRIP_BASED',
+      tripCount: null,
+    });
+    expect(result.requirements.issues).toEqual([]);
+  });
+
+  it('re-derives trip count when switching from inspection to Single Trip', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+    Object.assign(ctx.order.requestConfig, { inspectionRequested: true });
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: null,
+    });
+
+    await ctx.service.updateDraft(identity, ORDER, {
+      expectedVersion: 1,
+      inspectionRequested: false,
+    });
+
+    expect(ctx.transport.save).toHaveBeenCalledWith({
+      orderId: ORDER,
+      transportMode: 'TRIP_BASED',
+      tripCount: 1,
+    });
+  });
+
+  it('re-derives trip count when switching from Single Trip to inspection', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+    Object.assign(ctx.order.requestConfig, { inspectionRequested: false });
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: 1,
+    });
+
+    await ctx.service.updateDraft(identity, ORDER, {
+      expectedVersion: 1,
+      inspectionRequested: true,
+    });
+
+    expect(ctx.transport.save).toHaveBeenCalledWith({
+      orderId: ORDER,
+      transportMode: 'TRIP_BASED',
+      tripCount: null,
+    });
+  });
+
+  it('repairs a stale persisted trip count on an unrelated draft update', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+    Object.assign(ctx.order.requestConfig, { inspectionRequested: false });
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: 3,
+    });
+
+    await ctx.service.updateDraft(identity, ORDER, {
+      expectedVersion: 1,
+      customerNotes: 'Keep this note',
+    });
+
+    expect(ctx.transport.save).toHaveBeenCalledWith({
+      orderId: ORDER,
+      transportMode: 'TRIP_BASED',
+      tripCount: 1,
+    });
+  });
+
   it('does not increment a no-op version and rejects inappropriate or unauthorized input before writes', async () => {
     const ctx = setup();
     ctx.boxes.findOneBy.mockResolvedValue({ quantity: 20 });
@@ -301,12 +401,6 @@ describe('Draft aggregate update', () => {
         boxQuantity: 20,
       }),
     ).toMatchObject({ changed: false, order: { version: 1 } });
-    await expect(
-      ctx.service.updateDraft(identity, ORDER, {
-        expectedVersion: 1,
-        tripCount: 2,
-      }),
-    ).rejects.toMatchObject({ code: 'DRAFT_VALIDATION_FAILED' });
     const outside = new BusinessException(
       'ADDRESS_OUTSIDE_COVERAGE',
       'Not covered',

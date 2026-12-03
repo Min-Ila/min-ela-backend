@@ -209,15 +209,12 @@ export async function updateDraftAggregate(
       : patch.propertyDetails.roomsCount;
   const propertyDetails = { areaM2, roomsCount };
   const hasProperty = areaM2 !== null || roomsCount !== null;
-  const tripCount =
-    patch.tripCount === undefined
-      ? (transport?.tripCount ?? null)
-      : patch.tripCount;
+  // The customer owns only the inspection choice. The backend derives the
+  // count for the draft and keeps the transport row synchronized with it.
   const hasTransport =
-    furnitureService &&
-    (transport !== null ||
-      tripCount !== null ||
-      config.inspectionRequested === true);
+    furnitureService && config.inspectionRequested !== undefined;
+  const tripCount =
+    hasTransport && config.inspectionRequested === false ? 1 : null;
   const customerNotes =
     patch.customerNotes === undefined
       ? order.customerNotes
@@ -251,7 +248,10 @@ export async function updateDraftAggregate(
         (areaM2 !== (current.propertyDetails?.areaM2 ?? null) ||
           roomsCount !== (current.propertyDetails?.roomsCount ?? null))));
   const transportChanged =
-    hasTransport && (!transport || tripCount !== transport.tripCount);
+    furnitureService &&
+    (hasTransport
+      ? !transport || tripCount !== transport.tripCount
+      : transport !== null);
   const changed =
     packageChanging ||
     customerNotes !== order.customerNotes ||
@@ -308,12 +308,18 @@ export async function updateDraftAggregate(
       });
     else await propertyRepo.delete({ orderId: order.id });
   }
-  if (transportChanged)
-    await transportRepo.save({
-      orderId: order.id,
-      transportMode: TransportMode.TRIP_BASED,
-      tripCount,
-    });
+  if (transportChanged) {
+    if (hasTransport) {
+      await transportRepo.save({
+        orderId: order.id,
+        transportMode: TransportMode.TRIP_BASED,
+        tripCount,
+      });
+    } else {
+      // Remove any stale transport detail if a draft has no customer choice.
+      await transportRepo.delete({ orderId: order.id });
+    }
+  }
 
   const saved = await orders.findOneBy({
     id: order.id,

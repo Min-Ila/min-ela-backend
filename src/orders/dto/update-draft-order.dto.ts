@@ -76,23 +76,12 @@ export class UpdateDraftOrderDto extends DraftVersionDto {
   @Max(2147483647)
   boxQuantity?: number;
 
-  @ApiPropertyOptional({
-    type: Number,
-    nullable: true,
-    example: 2,
-    minimum: 1,
-    maximum: 2147483647,
-    description: 'Customer-entered trips only when allowed by the service',
-  })
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(2147483647)
-  tripCount?: number | null;
-
+  // The customer chooses whether an inspection is requested. The backend
+  // derives tripCount and never accepts it from this request DTO.
   @ApiPropertyOptional({
     type: Boolean,
-    description: 'Explicit draft choice; does not create an assessment task',
+    description:
+      'For Furniture Moving: false selects Single Trip (backend sets tripCount to 1); true requests inspection (backend keeps tripCount null). This choice does not create an assessment task.',
   })
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()

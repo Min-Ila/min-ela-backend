@@ -25,7 +25,6 @@ const identity: JwtIdentity = {
   clientId: 'client',
   issuedAt: 1,
   expiresAt: 2,
-  tokenBinding: 'a'.repeat(64),
 };
 const customer = {
   id: CUSTOMER,
@@ -272,6 +271,44 @@ describe('Saved draft details', () => {
     });
     expect(result.stops).toHaveLength(4);
     expect(result.requirements).toEqual({ missingFields: [], issues: [] });
+  });
+
+  it('returns the backend-derived Single Trip count and reports stale persisted counts', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+    Object.assign(ctx.order.requestConfig, { inspectionRequested: false });
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: 3,
+    });
+
+    const result = await ctx.service.getDraftDetails(identity, ORDER);
+
+    expect(result).toMatchObject({
+      inspectionRequested: false,
+      tripCount: 1,
+    });
+    expect(result.requirements.issues).toContainEqual(
+      expect.objectContaining({ code: 'SINGLE_TRIP_COUNT_MISMATCH' }),
+    );
+  });
+
+  it('returns null trip count for Inspection even if stale persisted data exists', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+    Object.assign(ctx.order.requestConfig, { inspectionRequested: true });
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: 1,
+    });
+
+    const result = await ctx.service.getDraftDetails(identity, ORDER);
+
+    expect(result).toMatchObject({
+      inspectionRequested: true,
+      tripCount: null,
+    });
+    expect(result.requirements.issues).toContainEqual(
+      expect.objectContaining({ code: 'INSPECTION_TRIP_COUNT_MISMATCH' }),
+    );
   });
 
   it('returns inactive Full Moving drafts and exposes preserved out-of-scope stops for review', async () => {

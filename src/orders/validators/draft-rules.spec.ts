@@ -70,11 +70,13 @@ describe('Orders draft business rules', () => {
         empty,
         {
           expectedVersion: 1,
-          tripCount: 2,
+          inspectionRequested: false,
         },
         NOW,
       ),
-    ).toMatchObject([{ code: 'FIELD_NOT_APPLICABLE', field: 'tripCount' }]);
+    ).toMatchObject([
+      { code: 'FIELD_NOT_APPLICABLE', field: 'inspectionRequested' },
+    ]);
   });
 
   it('checks a new window against persisted phases, including a missing middle phase', () => {
@@ -154,28 +156,50 @@ describe('Orders draft business rules', () => {
     ).toMatchObject([{ code: 'WINDOW_IN_PAST' }]);
   });
 
-  it('requires a trip count or explicit assessment choice for furniture', () => {
+  it('requires an explicit furniture choice and enforces the backend-derived trip count', () => {
     const state: DraftRuleState = {
       addressFields: ['originAddressId', 'destinationAddressId'],
       windows: { moving },
     };
     expect(
       checkDraftRequirements('FURNITURE_MOVING', state, NOW).missingFields,
-    ).toEqual(['tripCount']);
+    ).toEqual(['inspectionRequested']);
+
     expect(
       checkDraftRequirements(
         'FURNITURE_MOVING',
-        { ...state, inspectionRequested: true },
+        { ...state, inspectionRequested: false, tripCount: 1 },
         NOW,
-      ).missingFields,
-    ).toEqual([]);
+      ),
+    ).toEqual({ missingFields: [], issues: [] });
+
     expect(
       checkDraftRequirements(
         'FURNITURE_MOVING',
-        { ...state, tripCount: 2 },
+        { ...state, inspectionRequested: true, tripCount: null },
         NOW,
-      ).missingFields,
-    ).toEqual([]);
+      ),
+    ).toEqual({ missingFields: [], issues: [] });
+
+    expect(
+      checkDraftRequirements(
+        'FURNITURE_MOVING',
+        { ...state, inspectionRequested: false, tripCount: 2 },
+        NOW,
+      ).issues,
+    ).toMatchObject([
+      { code: 'SINGLE_TRIP_COUNT_MISMATCH', field: 'tripCount' },
+    ]);
+
+    expect(
+      checkDraftRequirements(
+        'FURNITURE_MOVING',
+        { ...state, inspectionRequested: true, tripCount: 1 },
+        NOW,
+      ).issues,
+    ).toMatchObject([
+      { code: 'INSPECTION_TRIP_COUNT_MISMATCH', field: 'tripCount' },
+    ]);
   });
 
   it('accepts optional storage for all services but rejects contradictory selection', () => {

@@ -50,11 +50,12 @@ export type DraftRuleState = Pick<
   | 'packageId'
   | 'propertyDetails'
   | 'boxQuantity'
-  | 'tripCount'
   | 'inspectionRequested'
   | 'extraComponentCodes'
   | 'temporaryStorage'
 > & {
+  /** Backend-owned persisted value; never supplied by the customer. */
+  tripCount?: number | null;
   windows?: DraftWindowsState;
   addressFields: readonly DraftAddressField[];
 };
