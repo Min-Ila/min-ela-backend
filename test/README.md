@@ -13,7 +13,7 @@ Also run `npx --no-install tsc --noEmit`, `npm run lint`, and `npm run build`. U
 
 Redis defaults to `redis://127.0.0.1:6379/15`. Prefer a disposable Redis instance. Set `OTP_TEST_REDIS_URL` to override the port; the test only accepts loopback Redis on database 15. OTP keys use a random test namespace and cleanup only scans and removes that namespace. The HTTP limiter uses a random tag namespace and its counters expire.
 
-Start a fresh local test PostgreSQL server separate from development. Use empty databases owned and accessed by `min_ela_test`. The fixtures require an explicit loopback port other than 5432 and verify the database, owner and empty catalog before applying migrations. The integration suite checks all 18 migrations, foreign keys, concurrent uniqueness, TypeORM schema drift and the warehouse identity constraints. Two upgrade cases first apply the migration lists from the merge parents, insert fixture data and then apply the pending merged migrations.
+Start a fresh local test PostgreSQL server separate from development. Use empty databases owned and accessed by `min_ela_test`. The fixtures require an explicit loopback port other than 5432 and verify the database, owner and empty catalog before applying migrations. The integration suite checks all 19 migrations, foreign keys, concurrent uniqueness, TypeORM schema drift and the warehouse identity constraints. Two upgrade cases first apply the migration lists from the merge parents, insert fixture data and then apply the pending merged migrations.
 
 The following PowerShell commands start disposable Docker services.
 

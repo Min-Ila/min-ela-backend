@@ -77,16 +77,17 @@ Inactive warehouses must not be used for new commitments.
 
 ## Integration Tests
 
-Run against a local development database with all required
-migrations already applied:
+Follow the isolated PostgreSQL setup in the [backend test guide](../../test/README.md).
+Start each suite run with an empty `min_ela_warehouse_test` database owned by
+`min_ela_test`. Set `POSTGRES_TEST_PORT` to the dedicated loopback port (other
+than 5432) and set `POSTGRES_TEST_PASSWORD` for that user.
 
-```cmd
-set "RUN_WAREHOUSE_TESTS=1" && npm run test:e2e -- test/warehouses.e2e-spec.ts
-set "RUN_WAREHOUSE_TESTS="
+```sh
+npm run test:integration -- test/warehouses.e2e-spec.ts
 ```
 
-Each test executes inside an isolated transaction and rolls
-back its changes.
+The fixture applies migrations before running the suite. Each test runs in
+a transaction and rolls back its changes.
 
 ## References
 
