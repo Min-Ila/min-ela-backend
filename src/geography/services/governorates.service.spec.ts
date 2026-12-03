@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Repository } from "typeorm";
+import type { DataSource, EntityManager, Repository } from "typeorm";
 
+import { AuditService } from "../../audit/audit.service.js";
 import { Governorate } from "../entities/governorate.entity.js";
 import { GovernoratesService } from "./governorates.service.js";
 
@@ -12,6 +13,16 @@ describe("GovernoratesService", () => {
     findOne: vi.fn(),
     save: vi.fn(),
   };
+  const manager = {
+    getRepository: () => repository,
+  } as unknown as EntityManager;
+  const dataSource = {
+    transaction: async (work: (manager: EntityManager) => Promise<unknown>) =>
+      work(manager),
+  } as DataSource;
+  const audit = new AuditService();
+  const append = vi.spyOn(audit, "append");
+  const context = { actorId: "local-admin", requestId: "request-1" };
 
   function makeGovernorate(isActive = false): Governorate {
     return Object.assign(new Governorate(), {
@@ -25,9 +36,12 @@ describe("GovernoratesService", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    append.mockResolvedValue(undefined);
 
     service = new GovernoratesService(
       repository as unknown as Repository<Governorate>,
+      dataSource,
+      audit,
     );
   });
 
@@ -66,8 +80,11 @@ describe("GovernoratesService", () => {
 
     repository.save.mockImplementation(async (entity) => entity);
 
-    const result = await service.changeStatus(1, {
-      isActive: true,
+    const result = await service.changeStatus(1, { isActive: true }, context);
+
+    expect(repository.findOne).toHaveBeenCalledWith({
+      where: { id: 1 },
+      lock: { mode: "pessimistic_write" },
     });
 
     expect(repository.save).toHaveBeenCalledTimes(1);
@@ -80,28 +97,36 @@ describe("GovernoratesService", () => {
     );
 
     expect(result.isActive).toBe(true);
+    expect(append).toHaveBeenCalledExactlyOnceWith(manager, {
+      ...context,
+      action: "GOVERNORATE_STATUS_CHANGED",
+      entityType: "governorate",
+      entityId: "1",
+      beforeValue: { isActive: false },
+      afterValue: { isActive: true },
+    });
   });
 
   it("does not save when status is unchanged", async () => {
     repository.findOne.mockResolvedValue(makeGovernorate(true));
 
-    const result = await service.changeStatus(1, {
-      isActive: true,
-    });
+    const result = await service.changeStatus(1, { isActive: true }, context);
 
     expect(result.isActive).toBe(true);
     expect(repository.save).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
   });
 
   it("rejects an unknown governorate", async () => {
     repository.findOne.mockResolvedValue(null);
 
     await expect(
-      service.changeStatus(999, { isActive: false }),
+      service.changeStatus(999, { isActive: false }, context),
     ).rejects.toMatchObject({
       code: "GOVERNORATE_NOT_FOUND",
     });
 
     expect(repository.save).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
   });
 });

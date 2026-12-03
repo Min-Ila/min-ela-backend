@@ -4,8 +4,8 @@
 |---|---|---|
 | Unit | `npm test` | None. External services are mocked. |
 | E2E | `npm run test:e2e` | The HTTP foundation suite uses stubs. The IAM suite uses isolated PostgreSQL and loopback Redis on database 15 with Auth0 and SMS test doubles. |
-| Integration | `npm run test:integration` | Loopback Redis on database 15. Database schema, upgrades and warehouse cases use dedicated PostgreSQL databases. SMS is faked. |
-| Smoke compilation | `npm run test:smoke:build` | None. Compiles manual diagnostics to `.tmp/smoke/`. |
+| Integration | `npm run test:integration` | Loopback Redis on database 15. Database schema, upgrades, warehouse and Geography audit cases use dedicated PostgreSQL databases. SMS is faked. |
+| Smoke build | `npm run test:smoke:build` | None. Compiles diagnostics and copies the Geography GeoJSON asset into `.tmp/smoke/`. |
 
 Also run `npx --no-install tsc --noEmit`, `npm run lint`, and `npm run build`. Use `npm run test:cov` for unit coverage.
 
@@ -21,7 +21,7 @@ The following PowerShell commands start disposable Docker services.
 docker run --rm -d --name min-ela-test-redis -p 127.0.0.1:16379:6379 redis:7.4-alpine
 docker run --rm -d --name min-ela-test-postgres -p 127.0.0.1:15432:5432 -e POSTGRES_USER=min_ela_test -e POSTGRES_DB=min_ela_test -e POSTGRES_PASSWORD=local-test-only postgres:18-alpine
 # Wait for pg_isready -h 127.0.0.1 to report acceptance inside the PostgreSQL container.
-foreach ($testDatabase in 'min_ela_iam_test', 'min_ela_warehouse_test', 'min_ela_auth_upgrade_test', 'min_ela_develop_upgrade_test') {
+foreach ($testDatabase in 'min_ela_iam_test', 'min_ela_geography_audit_test', 'min_ela_warehouse_test', 'min_ela_auth_upgrade_test', 'min_ela_develop_upgrade_test') {
   docker exec min-ela-test-postgres createdb -U min_ela_test $testDatabase
 }
 $env:OTP_TEST_REDIS_URL = 'redis://127.0.0.1:16379/15'

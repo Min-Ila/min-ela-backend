@@ -27,7 +27,7 @@
     "migration:run": "typeorm-ts-node-esm migration:run -d src/database/data-source.ts",
     "migration:revert": "typeorm-ts-node-esm migration:revert -d src/database/data-source.ts",
     "migration:show": "typeorm-ts-node-esm migration:show -d src/database/data-source.ts",
-    "test:smoke:build": "tsc -p tsconfig.smoke.json"
+    "test:smoke:build": "tsc -p tsconfig.smoke.json && node test/smoke/copy-assets.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

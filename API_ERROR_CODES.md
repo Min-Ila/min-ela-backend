@@ -12,6 +12,7 @@
 | 413 | `PAYLOAD_TOO_LARGE` | أرسل الإحداثيات المطلوبة فقط في طلب حل الموقع. |
 | 422 | `LOCATION_OUTSIDE_KNOWN_AREAS`، `LOCATION_OUTSIDE_AREA`، `UNPROCESSABLE_ENTITY` | اطلب من المستخدم تصحيح موقع الدبوس أو مراجعة المنطقة المختارة. |
 | 429 | `RATE_LIMITED` | انتظر المدة بالثواني في `Retry-After` قبل إعادة طلب حل الموقع. |
+| 500 | `INTERNAL_SERVER_ERROR` | تعذّر إتمام تغيير Geography الإداري أو تسجيل تدقيقه. استخدم `X-Request-Id` للتشخيص. |
 | 503 | `RATE_LIMIT_SERVICE_UNAVAILABLE` | أظهر عدم إتاحة حل الموقع مؤقتاً عند تعطل حماية الطلبات. |
 | 503 | `INTERNAL_SERVER_ERROR` | اعرض حالة عدم الإتاحة. يخفي الخادم التفاصيل الداخلية لمشكلات البيانات والتخزين والتدقيق. استخدم `X-Request-Id` للتشخيص. |
 

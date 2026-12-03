@@ -4,7 +4,7 @@ import type { Server } from 'node:http';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken } from '@nestjs/typeorm';
-import request from 'supertest';
+import request, { type Response as TestResponse } from 'supertest';
 import type { DataSource } from 'typeorm';
 import {
   afterAll,
@@ -16,7 +16,10 @@ import {
   vi,
 } from 'vitest';
 
-import { AuditLogEntity } from '../../src/audit/audit-log.entity.js';
+import {
+  AuditLogEntity,
+  WorkflowActorType,
+} from '../../src/audit/audit-log.entity.js';
 import { AuditService } from '../../src/audit/audit.service.js';
 import type { JwtIdentity } from '../../src/auth/jwt-identity.interface.js';
 import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
@@ -24,6 +27,7 @@ import type { Auth0User } from '../../src/auth0/auth0-user.interface.js';
 import { Auth0Service } from '../../src/auth0/auth0.service.js';
 import { BusinessException } from '../../src/common/exceptions/business.exception.js';
 import { configureApp } from '../../src/config/configure-app.js';
+import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
 import { AreasService } from '../../src/geography/services/areas.service.js';
 import { IdempotencyKeyEntity } from '../../src/idempotency/idempotency-key.entity.js';
 import { OtpService } from '../../src/otp/otp.service.js';
@@ -1500,11 +1504,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       await http().get('/v1/addresses').set(owner.headers).expect(403);
     });
 
-    it('enforces staff eligibility and ALL while Catalog and Files remain MFA-gated', async () => {
+    it('enforces staff eligibility, ALL and trusted MFA for Geography, Catalog and Files', async () => {
       const customer = actor();
       const admin = actor();
       await insertAccount(customer);
-      await insertAccount(admin, RoleCode.ADMIN);
+      const localAdmin = await insertAccount(admin, RoleCode.ADMIN);
       await http().get('/v1/admin/areas').expect(401);
       await http().get('/v1/admin/areas').set(customer.headers).expect(403);
       await http().get('/v1/admin/areas').set(admin.headers).expect(403);
@@ -1542,47 +1546,190 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           [method](path)
           .set(admin.headers)
           .set('X-MFA-Verified', 'true')
+          .send({ mfaVerified: true, role: 'ADMIN' })
           .expect(403)
           .expect(({ body }) =>
             expect(body).toMatchObject({ error: { code: 'MFA_REQUIRED' } }),
           );
       }
+      expect(await audits().countBy({ actorId: localAdmin.id })).toBe(0);
     });
 
-    it('keeps Geography writes closed without audit even when the verifier attests MFA', async () => {
+    async function geographyAdmin() {
       const admin = actor();
-      await insertAccount(admin, RoleCode.ADMIN);
+      const account = await insertAccount(admin, RoleCode.ADMIN);
       staffApplication(admin);
-      // This fixture represents a future trusted verifier, never request data.
+      // Only the test JWT verifier returns this attestation.
       Object.assign(admin.identity, { mfaVerified: true });
+      return { admin, account };
+    }
+
+    function responseAudits(response: TestResponse) {
+      const requestId = response.get('X-Request-Id');
+      expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
+      return audits().find({
+        where: { requestId },
+        order: { entityId: 'ASC' },
+      });
+    }
+
+    it('audits authorized Geography HTTP writes with the local actor and server request ID', async () => {
+      const { admin, account } = await geographyAdmin();
       for (const collection of ['areas', 'governorates', 'delivery-zones']) {
         await http()
           .get(`/v1/admin/${collection}`)
           .set(admin.headers)
           .expect(200);
       }
-      const assign = vi.spyOn(app.get(AreasService), 'assignDeliveryZone');
-      await http()
-        .patch('/v1/admin/areas/delivery-zone')
-        .set(admin.headers)
-        .send({ areaIds: ['1'], deliveryZoneId: null })
-        .expect(503);
-      await http()
-        .patch('/v1/admin/governorates/1/status')
-        .set(admin.headers)
-        .send({ isActive: true })
-        .expect(503);
-      await http()
+      const attemptedRequestId = randomUUID();
+      const adminHeaders = {
+        ...admin.headers,
+        'X-Request-Id': attemptedRequestId,
+      };
+      const metadata = {
+        actorId: account.id,
+        actorType: WorkflowActorType.USER,
+      };
+      const name = 'HTTP audit zone';
+      const created = await http()
         .post('/v1/admin/delivery-zones')
-        .set(admin.headers)
-        .send({ name: 'Unaudited zone' })
-        .expect(503);
-      await http()
-        .patch('/v1/admin/delivery-zones/1/status')
-        .set(admin.headers)
+        .set(adminHeaders)
+        .send({ name: ` ${name} ` })
+        .expect(201);
+      const zone = created.body as {
+        id: number;
+        name: string;
+        isServiceable: boolean;
+      };
+      expect(zone).toMatchObject({ name, isServiceable: false });
+      expect(created.get('X-Request-Id')).not.toBe(attemptedRequestId);
+      expect(await responseAudits(created)).toMatchObject([
+        {
+          ...metadata,
+          action: 'DELIVERY_ZONE_CREATED',
+          entityType: 'delivery_zone',
+          entityId: String(zone.id),
+          beforeValue: null,
+          afterValue: { name, isServiceable: false },
+        },
+      ]);
+      const governorate = await http()
+        .patch('/v1/admin/governorates/1/status')
+        .set(adminHeaders)
+        .send({ isActive: true })
+        .expect(200);
+      expect(governorate.body).toMatchObject({ id: 1, isActive: true });
+      expect(await responseAudits(governorate)).toMatchObject([
+        {
+          ...metadata,
+          action: 'GOVERNORATE_STATUS_CHANGED',
+          entityType: 'governorate',
+          entityId: '1',
+          beforeValue: { isActive: false },
+          afterValue: { isActive: true },
+        },
+      ]);
+      const status = await http()
+        .patch(`/v1/admin/delivery-zones/${zone.id}/status`)
+        .set(adminHeaders)
         .send({ isServiceable: true })
-        .expect(503);
-      expect(assign).not.toHaveBeenCalled();
+        .expect(200);
+      expect(status.body).toMatchObject({ id: zone.id, isServiceable: true });
+      expect(await responseAudits(status)).toMatchObject([
+        {
+          ...metadata,
+          action: 'DELIVERY_ZONE_STATUS_CHANGED',
+          entityType: 'delivery_zone',
+          entityId: String(zone.id),
+          beforeValue: { isServiceable: false },
+          afterValue: { isServiceable: true },
+        },
+      ]);
+      const assign = (areaIds: string[], deliveryZoneId: number | null) =>
+        http()
+          .patch('/v1/admin/areas/delivery-zone')
+          .set(adminHeaders)
+          .send({ areaIds, deliveryZoneId })
+          .expect(200);
+      const areaEvent = {
+        ...metadata,
+        action: 'AREA_DELIVERY_ZONE_ASSIGNMENT_CHANGED',
+        entityType: 'area',
+      };
+      const assigned = await assign(['2', '1'], zone.id);
+      expect(assigned.body).toMatchObject(
+        ['1', '2'].map((id) => ({
+          id,
+          deliveryZoneId: zone.id,
+          isCovered: true,
+        })),
+      );
+      expect(await responseAudits(assigned)).toMatchObject(
+        ['1', '2'].map((entityId) => ({
+          ...areaEvent,
+          entityId,
+          beforeValue: { deliveryZoneId: null },
+          afterValue: { deliveryZoneId: zone.id },
+        })),
+      );
+      expect(await responseAudits(await assign(['1', '2'], zone.id))).toEqual(
+        [],
+      );
+      const unassigned = await assign(['1'], null);
+      expect(unassigned.body).toMatchObject([
+        { id: '1', deliveryZoneId: null, isCovered: false },
+      ]);
+      expect(await responseAudits(unassigned)).toMatchObject([
+        {
+          ...areaEvent,
+          entityId: '1',
+          beforeValue: { deliveryZoneId: zone.id },
+          afterValue: { deliveryZoneId: null },
+        },
+      ]);
+      expect(await audits().countBy({ requestId: attemptedRequestId })).toBe(0);
+    });
+
+    it('rejects injected Geography audit context and rolls back if audit append fails', async () => {
+      const { admin, account } = await geographyAdmin();
+      const name = 'Rolled back HTTP zone';
+      const create = (body: object) =>
+        http().post('/v1/admin/delivery-zones').set(admin.headers).send(body);
+      const audit = app.get(AuditService);
+      const append = audit.append.bind(audit);
+      const fail = vi
+        .spyOn(audit, 'append')
+        .mockImplementationOnce(async (manager, event) => {
+          await append(manager, event);
+          throw new Error('Injected audit failure');
+        });
+      const rejected = await create({
+        name,
+        actorId: randomUUID(),
+        requestId: randomUUID(),
+        mfaVerified: true,
+        role: 'ADMIN',
+      }).expect(400);
+      expect(rejected.body).toMatchObject({
+        error: { code: 'VALIDATION_ERROR' },
+      });
+      expect(fail).not.toHaveBeenCalled();
+      expect(await responseAudits(rejected)).toEqual([]);
+
+      const failed = await create({ name }).expect(500);
+      expect(failed.body).toEqual({
+        error: {
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error',
+          details: [],
+        },
+      });
+      expect(fail).toHaveBeenCalledTimes(1);
+      expect(await responseAudits(failed)).toEqual([]);
+      expect(await audits().countBy({ actorId: account.id })).toBe(0);
+      expect(await db.getRepository(DeliveryZone).existsBy({ name })).toBe(
+        false,
+      );
     });
 
     it('rejects cross-application, unknown and ambiguous local-account credentials', async () => {

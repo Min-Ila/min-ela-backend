@@ -75,6 +75,7 @@ export const developMigrations = migrations.filter(
 type TestDatabase =
   | 'min_ela_test'
   | 'min_ela_iam_test'
+  | 'min_ela_geography_audit_test'
   | 'min_ela_warehouse_test'
   | 'min_ela_auth_upgrade_test'
   | 'min_ela_develop_upgrade_test';

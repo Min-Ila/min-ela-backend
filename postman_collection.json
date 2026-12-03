@@ -97,7 +97,7 @@
       "key": "staffAccessToken",
       "value": "",
       "type": "string",
-      "description": "Eligible staff API token. Admin Catalog and Files also require server-verified Admin MFA."
+      "description": "Eligible staff API token. Admin Geography, Catalog and Files also require server-verified Admin MFA."
     },
     {
       "key": "addressId",
@@ -2076,7 +2076,7 @@
     },
     {
       "name": "Admin Geography",
-      "description": "Closed pending eligible staff access and verified Admin MFA. Requests also require an active ADMIN account and the corresponding ALL grant. Writes require central geography auditing.",
+      "description": "Requires an eligible Staff application and connection, an active ADMIN account, the corresponding ALL grant and server-verified Admin MFA. These routes remain closed in production pending Admin MFA support. Changes and their central audit records commit together.",
       "item": [
         {
           "name": "List governorates",
@@ -2107,7 +2107,7 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/governorates/{{governorateId}}/status",
-            "description": "Documented responses 200, 400, 401, 403, 404, 503.",
+            "description": "Documented responses 200, 400, 401, 403, 404, 500.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"isActive\": true\n}",
@@ -2148,7 +2148,7 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/delivery-zones",
-            "description": "Documented responses 201, 400, 401, 403, 409, 503.",
+            "description": "Documented responses 201, 400, 401, 403, 409, 500.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Test delivery zone\"\n}",
@@ -2175,7 +2175,7 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/delivery-zones/{{deliveryZoneId}}/status",
-            "description": "Documented responses 200, 400, 401, 403, 404, 503.",
+            "description": "Documented responses 200, 400, 401, 403, 404, 500.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"isServiceable\": true\n}",
@@ -2216,7 +2216,7 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/areas/delivery-zone",
-            "description": "Documented responses 200, 400, 401, 403, 404, 503.",
+            "description": "Documented responses 200, 400, 401, 403, 404, 500.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"areaIds\": [\n    \"{{areaId}}\"\n  ],\n  \"deliveryZoneId\": null\n}",
