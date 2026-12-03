@@ -3,12 +3,16 @@ import type { EntityManager } from 'typeorm';
 
 import { AuditLogEntity, WorkflowActorType } from './audit-log.entity.js';
 
-interface AuditEvent {
+export interface AuditContext {
   actorId: string;
+  requestId: string;
+}
+
+interface AuditEvent extends AuditContext {
   action: string;
   entityType: string;
   entityId: string;
-  requestId: string;
+  beforeValue?: object;
   afterValue?: object;
 }
 
@@ -25,6 +29,7 @@ export class AuditService {
       entityType: event.entityType,
       entityId: event.entityId,
       requestId: event.requestId,
+      beforeValue: event.beforeValue,
       afterValue: event.afterValue,
       createdAt: () => 'clock_timestamp()',
     });

@@ -3,7 +3,6 @@ import {
   type ExecutionContext,
   HttpStatus,
   Injectable,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { AuthRequest } from '../../auth/auth-request.interface.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
@@ -35,12 +34,6 @@ export class GeographyAdminGuard implements CanActivate {
       );
     }
 
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      // Enable writes once the coverage changes and their audit records are atomic.
-      throw new ServiceUnavailableException(
-        'Central geography auditing is unavailable',
-      );
-    }
     return true;
   }
 }

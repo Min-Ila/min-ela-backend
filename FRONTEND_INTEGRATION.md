@@ -17,7 +17,7 @@
 | `POST /v1/locations/resolve` | عام. أرسل `latitude` و`longitude` كرقمين حتى ست منازل عشرية. يعيد المنطقة والمحافظة و`isCovered` استناداً إلى الحدود المحلية، من دون حفظ عنوان. الحد الافتراضي لكل دقيقة 30 طلباً لكل IP و600 إجمالاً. يعيد `429` مع `Retry-After` عند بلوغ الحد. |
 | `/v1/addresses` و`/v1/addresses/{id}` | حساب عميل نشط من تطبيق واتصال مؤهلين، وصلاحية `addresses.*` بالنطاق `OWN`. تُستخدم UUID للعناوين ويعيد طلب عنوان عميل آخر `404`. |
 | `GET /v1/services` و`GET /v1/services/{serviceId}` و`GET /v1/services/{serviceId}/packages` و`GET /v1/packages/{packageId}` | عامة. تعرض الخدمات والباقات النشطة بمعرّفات رقمية. تحتاج قاعدة جديدة إلى بيانات Catalog ونشر السجلات المعتمدة قبل ظهورها. |
-| `/v1/admin/governorates` و`/v1/admin/areas` و`/v1/admin/delivery-zones` | عقود إدارية مغلقة حتى توافر حساب `ADMIN` نشط من تطبيق Staff واتصال مؤهلين وصلاحية `ALL` وAdmin MFA موثّق. تتطلب الكتابة تكامل التدقيق المركزي أيضاً. |
+| `/v1/admin/governorates` و`/v1/admin/areas` و`/v1/admin/delivery-zones` | عقود إدارية تتطلب حساب `ADMIN` نشطاً من تطبيق Staff واتصال مؤهلين وصلاحية `ALL` وAdmin MFA موثّقاً من الخادم. تبقى مغلقة في الإنتاج إلى حين دعم إثبات Admin MFA. تُحفظ تغييرات الكتابة وسجلات التدقيق معاً. |
 | `/v1/admin/services` و`/v1/admin/service-components` و`/v1/admin/packages` و`/v1/admin/files` ومساراتها الفرعية | عقود إدارية معروضة في OpenAPI ومغلقة حالياً بانتظار Staff IAM وAdmin MFA الموثّق من الخادم. تتطلب الكتابة تكامل التدقيق أيضاً. صلاحية تعديل مكوّنات الخدمات مؤجلة في المصفوفة. |
 
 تحدد وثيقة OpenAPI طرق HTTP ومعرّفات المسارات وأجسام الطلب والاستجابة. مثال رفع الصورة يستخدم `multipart/form-data` مع الحقول `file` و`purpose` و`mimeType` و`sizeBytes`، ويدعم `checksum` اختيارياً. [OpenAPI](openapi.json) · [أكواد الأخطاء](API_ERROR_CODES.md)

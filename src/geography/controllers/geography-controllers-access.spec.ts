@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { HttpStatus } from "@nestjs/common";
+import { HttpStatus, InternalServerErrorException } from "@nestjs/common";
+import type { Response } from "express";
 
 import { BusinessException } from "../../common/exceptions/business.exception.js";
 import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
@@ -29,6 +30,9 @@ describe("Geography controller permissions", () => {
   };
 
   const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const requestId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const response = { getHeader: vi.fn() };
+  const httpResponse = response as unknown as Response;
 
   const addressId = "11111111-1111-4111-8111-111111111111";
 
@@ -99,6 +103,7 @@ describe("Geography controller permissions", () => {
 
     access.requireAdmin.mockResolvedValue(userId);
     access.requireCustomer.mockResolvedValue(userId);
+    response.getHeader.mockReturnValue(requestId);
   });
 
   const cases = [
@@ -118,8 +123,10 @@ describe("Geography controller permissions", () => {
           identity,
           { id: 1 },
           { isActive: true },
+          httpResponse,
         ),
       action: governoratesService.changeStatus,
+      audited: true,
     },
     {
       name: "GET delivery zones",
@@ -132,8 +139,10 @@ describe("Geography controller permissions", () => {
       name: "POST delivery zone",
       mode: "requireAdmin",
       permission: P.DELIVERY_ZONES_CREATE.code,
-      invoke: () => zonesController.create(identity, { name: "دمشق الكبرى" }),
+      invoke: () =>
+        zonesController.create(identity, { name: "دمشق الكبرى" }, httpResponse),
       action: deliveryZonesService.create,
+      audited: true,
     },
     {
       name: "PATCH delivery zone status",
@@ -144,8 +153,10 @@ describe("Geography controller permissions", () => {
           identity,
           { id: 1 },
           { isServiceable: true },
+          httpResponse,
         ),
       action: deliveryZonesService.changeStatus,
+      audited: true,
     },
     {
       name: "GET admin areas",
@@ -159,11 +170,16 @@ describe("Geography controller permissions", () => {
       mode: "requireAdmin",
       permission: P.AREAS_UPDATE.code,
       invoke: () =>
-        areasController.assignDeliveryZone(identity, {
-          areaIds: ["1"],
-          deliveryZoneId: 1,
-        }),
+        areasController.assignDeliveryZone(
+          identity,
+          {
+            areaIds: ["1"],
+            deliveryZoneId: 1,
+          },
+          httpResponse,
+        ),
       action: areasService.assignDeliveryZone,
+      audited: true,
     },
     {
       name: "GET addresses",
@@ -216,7 +232,36 @@ describe("Geography controller permissions", () => {
     if (testCase.mode === "requireCustomer") {
       expect(testCase.action.mock.calls[0]?.[0]).toBe(userId);
     }
+    if ("audited" in testCase) {
+      expect(response.getHeader).toHaveBeenCalledWith("x-request-id");
+      expect(testCase.action.mock.calls[0]?.at(-1)).toEqual({
+        actorId: userId,
+        requestId,
+      });
+    }
   });
+
+  describe.each(cases.filter((testCase) => "audited" in testCase))(
+    "$name request ID validation",
+    ({ invoke, action }) => {
+      it.each([
+        { name: "missing", header: undefined },
+        { name: "malformed", header: "undefined" },
+        { name: "numeric", header: 123 },
+        { name: "multi-valued", header: [requestId, requestId] },
+      ])(
+        "rejects a $name server request ID before the write",
+        async ({ header }) => {
+          response.getHeader.mockReturnValue(header);
+
+          await expect(invoke()).rejects.toBeInstanceOf(
+            InternalServerErrorException,
+          );
+          expect(action).not.toHaveBeenCalled();
+        },
+      );
+    },
+  );
 
   it.each(cases)(
     "$name does not execute when access is denied",

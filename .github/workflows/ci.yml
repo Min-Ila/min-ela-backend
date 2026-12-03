@@ -43,7 +43,7 @@ jobs:
       - run: npm test
       - name: Provision isolated test databases
         run: |
-          for database in min_ela_iam_test min_ela_warehouse_test min_ela_auth_upgrade_test min_ela_develop_upgrade_test; do
+          for database in min_ela_iam_test min_ela_geography_audit_test min_ela_warehouse_test min_ela_auth_upgrade_test min_ela_develop_upgrade_test; do
             docker exec ${{ job.services.postgres.id }} createdb -U min_ela_test "$database"
           done
       - run: npm run test:e2e
