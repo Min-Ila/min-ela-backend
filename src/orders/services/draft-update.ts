@@ -11,12 +11,17 @@ import { OrderStopEntity } from '../entities/order-stop.entity.js';
 import { OrderTransportDetailsEntity } from '../entities/order-transport-details.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { TransportMode } from '../enums/transport-mode.enum.js';
+import {
+  mergeDraftStorage,
+  projectDraftStorage,
+} from '../validators/draft-storage.js';
+import type { DraftStorageResponseDto } from '../dto/draft-storage.dto.js';
 import { validateDraftPatch } from '../validators/draft-rules.js';
 import type {
   EvaluatedDraftRequirements,
   DraftRuleState,
 } from '../validators/draft-rules.types.js';
-import { normalizeWindow, readDraftConfig } from './draft-request-config.js';
+import { readDraftConfig } from './draft-request-config.js';
 import {
   getStopPlan,
   planDraftStops,
@@ -36,6 +41,7 @@ export interface DraftUpdateResult {
   order: OrderEntity;
   changed: boolean;
   requirements: EvaluatedDraftRequirements;
+  temporaryStorage: DraftStorageResponseDto;
 }
 
 export function versionConflict(): BusinessException {
@@ -62,6 +68,22 @@ export async function updateDraftAggregate(
 ): Promise<DraftUpdateResult> {
   const packageId =
     patch.packageId === undefined ? order.packageId : patch.packageId;
+  // The order is already owner/version checked and locked by OrdersService.
+  // A selected package is immutable, including attempts to clear it with null.
+  if (order.packageId !== null && packageId !== order.packageId) {
+    throw new BusinessException(
+      'PACKAGE_LOCKED',
+      'The selected package cannot be changed. Restart the draft to choose another package.',
+      HttpStatus.CONFLICT,
+      [
+        {
+          code: 'PACKAGE_LOCKED',
+          field: 'packageId',
+          message: 'Restart the draft to choose another package.',
+        },
+      ],
+    );
+  }
   const packageChanging = packageId !== order.packageId;
   const previousPolicy = await catalog.resolveDraftPolicy(
     order.serviceId,
@@ -98,8 +120,8 @@ export async function updateDraftAggregate(
 
   const stopRepo = manager.getRepository(OrderStopEntity);
   const stops = await stopRepo.find({ where: { orderId: order.id } });
-  // An explicit switch cannot silently discard or remap already-saved stop data.
-  // Scope reconciliation awaits the actual Catalog/Workflow contract.
+  // First package selection must not discard or remap already-saved stop data.
+  // Subsequent package changes have already been rejected above.
   if (packageChanging) {
     const oldPlan = getStopPlan(previousPolicy);
     const newPlan = getStopPlan(policy);
@@ -183,15 +205,23 @@ export async function updateDraftAggregate(
     else delete config.extraComponentCodes;
   }
   if (patch.temporaryStorage !== undefined) {
-    if (patch.temporaryStorage.requested) {
-      config.temporaryStorage = {
-        requested: true,
-        ...(patch.temporaryStorage.period
-          ? { period: normalizeWindow(patch.temporaryStorage.period) }
-          : {}),
-      };
-    } else delete config.temporaryStorage;
+    const storage = mergeDraftStorage(
+      config.temporaryStorage,
+      patch.temporaryStorage,
+    );
+    if (storage) {
+      config.temporaryStorage = storage;
+      // Legacy windows remain version 1 until the user chooses date-based storage.
+      if (
+        !storage.period &&
+        !isDeepStrictEqual(storage, currentConfig.temporaryStorage)
+      )
+        config.schema_version = 2;
+    } else {
+      delete config.temporaryStorage;
+    }
   }
+  const temporaryStorage = projectDraftStorage(config.temporaryStorage);
 
   const stopChanges = await planDraftStops(
     order.id,
@@ -269,7 +299,8 @@ export async function updateDraftAggregate(
 
   // Empty/no-op patches preserve version and timestamps, including stale data
   // that was only reported for review. The parent version was already checked.
-  if (!changed) return { order, changed: false, requirements };
+  if (!changed)
+    return { order, changed: false, requirements, temporaryStorage };
   if (order.version >= 2147483647) {
     throw new BusinessException(
       'ORDER_VERSION_LIMIT',
@@ -332,5 +363,5 @@ export async function updateDraftAggregate(
     customerId: customer.id,
   });
   if (!saved) throw new Error('Updated order could not be loaded');
-  return { order: saved, changed: true, requirements };
+  return { order: saved, changed: true, requirements, temporaryStorage };
 }

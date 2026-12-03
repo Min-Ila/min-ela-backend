@@ -7,7 +7,7 @@ import {
   DraftReadinessIssueDto,
   DraftSubmissionValidationReportDto,
 } from './draft-readiness-response.dto.js';
-import { DraftStorageDto } from './draft-storage.dto.js';
+import { DraftStorageResponseDto } from './draft-storage.dto.js';
 import { DraftTimeWindowDto } from './draft-time-window.dto.js';
 import { DraftWindowsDto } from './draft-windows.dto.js';
 import { OrderSummaryResponseDto } from './order-summary-response.dto.js';
@@ -156,8 +156,8 @@ export class DraftDetailsResponseDto extends OrderSummaryResponseDto {
   @ApiProperty({ type: [String] })
   extraComponentCodes!: string[];
 
-  @ApiProperty({ type: DraftStorageDto })
-  temporaryStorage!: DraftStorageDto;
+  @ApiProperty({ type: DraftStorageResponseDto })
+  temporaryStorage!: DraftStorageResponseDto;
 
   @ApiProperty({
     type: DraftLocalRequirementsResponseDto,

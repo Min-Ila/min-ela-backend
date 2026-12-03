@@ -49,6 +49,12 @@ const summary = {
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-01T10:00:00.000Z',
 };
+const noStorage = {
+  requested: false,
+  storageStartDate: null,
+  storageEndDate: null,
+  storageDays: null,
+};
 const requirements = {
   missingFields: ['packageId'],
   issues: [],
@@ -234,7 +240,7 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
       tripCount: null,
       inspectionRequested: null,
       extraComponentCodes: [],
-      temporaryStorage: { requested: false },
+      temporaryStorage: noStorage,
       requirements,
     };
     service.getDraftDetails
@@ -273,6 +279,7 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
         changed: true,
         order: { ...summary, version: 2 },
         requirements,
+        temporaryStorage: noStorage,
       })
       .mockRejectedValueOnce(
         new BusinessException(
@@ -299,6 +306,7 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
       changed: true,
       order: { ...summary, version: 2 },
       requirements,
+      temporaryStorage: noStorage,
     });
     expect(service.updateDraft).toHaveBeenCalledWith(identity, ORDER, patch);
     const conflict = await request(server)

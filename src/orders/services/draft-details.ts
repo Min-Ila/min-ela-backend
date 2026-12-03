@@ -19,6 +19,7 @@ import type {
   DraftAddressField,
   DraftRuleState,
 } from '../validators/draft-rules.types.js';
+import { projectDraftStorage } from '../validators/draft-storage.js';
 import { readDraftConfig } from './draft-request-config.js';
 import { reviewDraftRequirements } from './draft-requirements.js';
 import { getStopPlan, inspectDraftStops } from './draft-stops.js';
@@ -197,7 +198,7 @@ export async function readDraftDetails(
     tripCount: draftTripCount,
     inspectionRequested: config.inspectionRequested ?? null,
     extraComponentCodes: config.extraComponentCodes ?? [],
-    temporaryStorage: config.temporaryStorage ?? { requested: false },
+    temporaryStorage: projectDraftStorage(config.temporaryStorage),
     requirements,
   };
 }

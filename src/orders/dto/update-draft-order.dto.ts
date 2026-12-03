@@ -29,7 +29,10 @@ import { DraftWindowsDto } from './draft-windows.dto.js';
  * eligibility and persisted-state checks happen in the Orders service.
  */
 export class UpdateDraftOrderDto extends DraftVersionDto {
-  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 1, maximum: 2147483647 })
+  @ApiPropertyOptional({
+    type: Number, nullable: true, minimum: 1, maximum: 2147483647,
+    description: 'First package selection only. Once selected, changing or clearing it requires restarting the draft.',
+  })
   @IsOptional()
   @IsInt()
   @Min(1)

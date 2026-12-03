@@ -239,9 +239,19 @@ describe('Saved draft details', () => {
         boxReturnPickup: { contactName: null },
       },
       inspectionRequested: null,
-      temporaryStorage: { requested: true, period: returning },
+      temporaryStorage: {
+        requested: true,
+        period: returning,
+        storageStartDate: null,
+        storageEndDate: null,
+        storageDays: null,
+      },
       requirements: {
-        missingFields: ['addresses.boxReturnAddressId'],
+        missingFields: [
+          'addresses.boxReturnAddressId',
+          'temporaryStorage.storageStartDate',
+          'temporaryStorage.storageEndDate',
+        ],
         issues: [],
       },
     });
@@ -252,7 +262,7 @@ describe('Saved draft details', () => {
     expect(result.requirements).not.toHaveProperty('readyForNextAction');
     expect(result.requirements.validation).toMatchObject({
       localChecksPassed: false,
-      blockingSections: ['ADDRESSES'],
+      blockingSections: ['ADDRESSES', 'EXTRAS'],
       issues: expect.arrayContaining([
         expect.objectContaining({
           field: 'addresses.boxReturnAddressId',

@@ -134,7 +134,7 @@ describe('Orders draft DTOs', () => {
     expect(await errorsFor(UpdateDraftOrderDto, {
       expectedVersion: 1,
       extraComponentCodes: ['PACKING'],
-      temporaryStorage: { requested: true, period: { startAt: START, endAt: END } },
+      temporaryStorage: { requested: true, storageStartDate: '2026-12-10', storageEndDate: '2026-12-13' },
     })).toHaveLength(0);
     expect(await errorsFor(UpdateDraftOrderDto, {
       expectedVersion: 1, temporaryStorage: { requested: true },
@@ -143,6 +143,25 @@ describe('Orders draft DTOs', () => {
       expect((await errorsFor(UpdateDraftOrderDto, {
         expectedVersion: 1, extraComponentCodes: codes,
       })).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('accepts partial calendar dates and rejects timestamps, impossible dates, old period and client duration', async () => {
+    for (const temporaryStorage of [
+      { requested: true, storageStartDate: '2028-02-29' },
+      { requested: true, storageEndDate: null },
+      { requested: false },
+    ]) {
+      expect(await errorsFor(UpdateDraftOrderDto, { expectedVersion: 1, temporaryStorage })).toHaveLength(0);
+    }
+    for (const temporaryStorage of [
+      { requested: true, storageStartDate: '2026-02-30' },
+      { requested: true, storageStartDate: START },
+      { requested: true, storageStartDate: 20261210 },
+      { requested: true, storageDays: 3 },
+      { requested: true, period: { startAt: START, endAt: END } },
+    ]) {
+      expect((await errorsFor(UpdateDraftOrderDto, { expectedVersion: 1, temporaryStorage })).length).toBeGreaterThan(0);
     }
   });
 

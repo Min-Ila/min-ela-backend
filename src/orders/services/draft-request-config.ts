@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isStorageDate } from '../validators/draft-storage.js';
 
 const timestamp = z
   .string()
@@ -18,44 +19,56 @@ const contact = z.strictObject({
     .nullable()
     .optional(),
 });
-const schema = z.strictObject({
-  schema_version: z.literal(1),
-  inspectionRequested: z.boolean().optional(),
-  extraComponentCodes: z
-    .array(
-      z
-        .string()
-        .max(50)
-        .regex(/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/),
-    )
-    .refine(
-      (codes) =>
-        new Set(codes).size === codes.length &&
-        !codes.includes('TEMPORARY_STORAGE'),
-    )
-    .optional(),
-  temporaryStorage: z
-    .strictObject({
-      requested: z.literal(true),
-      period: window.optional(),
-    })
-    .optional(),
-  pendingWindows: z
-    .strictObject({
-      boxDelivery: window.optional(),
-      moving: window.optional(),
-      boxReturn: window.optional(),
-    })
-    .optional(),
-  pendingContacts: z
-    .strictObject({
-      boxDelivery: contact.optional(),
-      pickup: contact.optional(),
-      dropoff: contact.optional(),
-      boxReturnPickup: contact.optional(),
-    })
-    .optional(),
-});
+const schema = z
+  .strictObject({
+    schema_version: z.union([z.literal(1), z.literal(2)]),
+    inspectionRequested: z.boolean().optional(),
+    extraComponentCodes: z
+      .array(
+        z
+          .string()
+          .max(50)
+          .regex(/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/),
+      )
+      .refine(
+        (codes) =>
+          new Set(codes).size === codes.length &&
+          !codes.includes('TEMPORARY_STORAGE'),
+      )
+      .optional(),
+    temporaryStorage: z
+      .strictObject({
+        requested: z.literal(true),
+        // Version 1 retains its exact original time window.
+        period: window.optional(),
+        storageStartDate: z.string().refine(isStorageDate).optional(),
+        storageEndDate: z.string().refine(isStorageDate).optional(),
+      })
+      .optional(),
+    pendingWindows: z
+      .strictObject({
+        boxDelivery: window.optional(),
+        moving: window.optional(),
+        boxReturn: window.optional(),
+      })
+      .optional(),
+    pendingContacts: z
+      .strictObject({
+        boxDelivery: contact.optional(),
+        pickup: contact.optional(),
+        dropoff: contact.optional(),
+        boxReturnPickup: contact.optional(),
+      })
+      .optional(),
+  })
+  .refine((config) => {
+    const storage = config.temporaryStorage;
+    if (!storage) return true;
+    return config.schema_version === 1
+      ? storage.storageStartDate === undefined &&
+          storage.storageEndDate === undefined
+      : storage.period === undefined;
+  });
 
 export type DraftRequestConfig = z.infer<typeof schema>;
 

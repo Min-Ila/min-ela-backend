@@ -1,6 +1,7 @@
 import type { DraftAddressesDto } from '../dto/draft-addresses.dto.js';
 import type { DraftContactsDto } from '../dto/draft-contacts.dto.js';
 import type { DraftWindowsDto } from '../dto/draft-windows.dto.js';
+import type { DraftStorageState } from './draft-storage.js';
 import type { UpdateDraftOrderDto } from '../dto/update-draft-order.dto.js';
 import type {
   DraftReadinessIssueDto,
@@ -51,8 +52,8 @@ export type DraftRuleState = Pick<
   | 'boxQuantity'
   | 'inspectionRequested'
   | 'extraComponentCodes'
-  | 'temporaryStorage'
 > & {
+  temporaryStorage?: DraftStorageState;
   /** Backend-owned persisted value; never supplied by the customer. */
   tripCount?: number | null;
   windows?: DraftWindowsState;

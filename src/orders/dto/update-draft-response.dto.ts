@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 import { DraftLocalRequirementsResponseDto } from './draft-details-response.dto.js';
+import { DraftStorageResponseDto } from './draft-storage.dto.js';
 import { OrderSummaryResponseDto } from './order-summary-response.dto.js';
 
 export class UpdateDraftResponseDto {
@@ -14,4 +15,7 @@ export class UpdateDraftResponseDto {
 
   @ApiProperty({ type: DraftLocalRequirementsResponseDto })
   requirements!: DraftLocalRequirementsResponseDto;
+
+  @ApiProperty({ type: DraftStorageResponseDto })
+  temporaryStorage!: DraftStorageResponseDto;
 }

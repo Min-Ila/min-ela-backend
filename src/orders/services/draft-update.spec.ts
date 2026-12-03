@@ -507,6 +507,92 @@ describe('Draft aggregate update', () => {
     );
   });
 
+  it('allows the initial package selection, but rejects replacing or clearing the chosen package before any write', async () => {
+    const ctx = setup('FULL_MOVING');
+    ctx.catalog.resolveDraftPolicy.mockResolvedValue({
+      kind: 'FULL_MOVING',
+      serviceActive: true,
+      packageActive: true,
+      fullMovingScope: {
+        phases: ['moving'],
+        contacts: ['pickup', 'dropoff'],
+        allowsBoxQuantityUpdate: false,
+        allowedExtraComponentCodes: [],
+      },
+    });
+    await ctx.service.updateDraft(identity, ORDER, {
+      expectedVersion: 1,
+      packageId: 4,
+    });
+    expect(ctx.query.set).toHaveBeenCalledWith(
+      expect.objectContaining({ packageId: 4 }),
+    );
+    ctx.query.execute.mockClear();
+    ctx.catalog.resolveDraftPolicy.mockClear();
+    ctx.orders.findOne.mockResolvedValue({ ...ctx.order, packageId: 4 });
+    for (const packageId of [5, null]) {
+      await expect(
+        ctx.service.updateDraft(identity, ORDER, {
+          expectedVersion: 1,
+          packageId,
+        }),
+      ).rejects.toMatchObject({ code: 'PACKAGE_LOCKED', status: 409 });
+    }
+    expect(ctx.query.execute).not.toHaveBeenCalled();
+    expect(ctx.catalog.resolveDraftPolicy).not.toHaveBeenCalled();
+    const unchanged = await ctx.service.updateDraft(identity, ORDER, {
+      expectedVersion: 1,
+      packageId: 4,
+    });
+    expect(unchanged.changed).toBe(false);
+    expect(ctx.query.execute).not.toHaveBeenCalled();
+  });
+
+  it('saves one storage date, merges the other and returns backend duration without persisting it', async () => {
+    const ctx = setup();
+    const first = await ctx.service.updateDraft(identity, ORDER, {
+      expectedVersion: 1,
+      temporaryStorage: { requested: true, storageStartDate: '2026-12-10' },
+    });
+    expect(first.temporaryStorage).toEqual({
+      requested: true,
+      storageStartDate: '2026-12-10',
+      storageEndDate: null,
+      storageDays: null,
+    });
+    expect(first.requirements.missingFields).toContain(
+      'temporaryStorage.storageEndDate',
+    );
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      requestConfig: {
+        schema_version: 2,
+        temporaryStorage: { requested: true, storageStartDate: '2026-12-10' },
+      },
+    });
+    const second = await ctx.service.updateDraft(identity, ORDER, {
+      expectedVersion: 1,
+      temporaryStorage: { requested: true, storageEndDate: '2026-12-13' },
+    });
+    expect(second.temporaryStorage).toEqual({
+      requested: true,
+      storageStartDate: '2026-12-10',
+      storageEndDate: '2026-12-13',
+      storageDays: 3,
+    });
+    expect(ctx.query.setParameter).toHaveBeenLastCalledWith(
+      'draftConfig',
+      JSON.stringify({
+        schema_version: 2,
+        temporaryStorage: {
+          requested: true,
+          storageStartDate: '2026-12-10',
+          storageEndDate: '2026-12-13',
+        },
+      }),
+    );
+  });
+
   it('preserves a valid Full Moving property edit when the package becomes ineligible', async () => {
     const ctx = setup('FULL_MOVING');
     ctx.orders.findOne.mockResolvedValue({ ...ctx.order, packageId: 4 });

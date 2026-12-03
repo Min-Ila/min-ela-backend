@@ -1,4 +1,7 @@
-
+import {
+  checkStorageRequirements,
+  validateStoragePatch,
+} from './draft-storage.js';
 import type { DraftContactsDto } from '../dto/draft-contacts.dto.js';
 import type { UpdateDraftOrderDto } from '../dto/update-draft-order.dto.js';
 import type {
@@ -255,29 +258,14 @@ export function validateDraftPatch(
   }
   issues.push(...phaseOrderIssues(mergedWindows, rules.phases, changed));
 
-  const storage = patch.temporaryStorage;
-  if (storage) {
-    if (!storage.requested && storage.period != null) {
-      issues.push(
-        issue(
-          'STORAGE_PERIOD_NOT_ALLOWED',
-          'temporaryStorage.period',
-          'A storage period requires a storage request.',
-        ),
-      );
-    } else if (
-      storage.requested &&
-      storage.period &&
-      past(storage.period, now)
-    ) {
-      issues.push(
-        issue(
-          'WINDOW_IN_PAST',
-          'temporaryStorage.period',
-          'A newly selected storage window cannot start in the past.',
-        ),
-      );
-    }
+  if (patch.temporaryStorage) {
+    issues.push(
+      ...validateStoragePatch(
+        current.temporaryStorage,
+        patch.temporaryStorage,
+        now,
+      ),
+    );
   }
   return issues;
 }
@@ -333,10 +321,7 @@ export function checkDraftRequirements(
           'A Single Trip draft must have tripCount equal to 1.',
         ),
       );
-    } else if (
-      state.inspectionRequested === true &&
-      state.tripCount !== null
-    ) {
+    } else if (state.inspectionRequested === true && state.tripCount !== null) {
       issues.push(
         issue(
           'INSPECTION_TRIP_COUNT_MISMATCH',
@@ -370,18 +355,8 @@ export function checkDraftRequirements(
     issues.push(...extraIssues(state.extraComponentCodes, rules));
   }
 
-  if (state.temporaryStorage?.requested) {
-    const period = state.temporaryStorage.period;
-    if (!period) missingFields.push('temporaryStorage.period');
-    else if (past(period, now)) {
-      issues.push(
-        issue(
-          'WINDOW_IN_PAST',
-          'temporaryStorage.period',
-          'Choose a new future storage period.',
-        ),
-      );
-    }
-  }
+  const storage = checkStorageRequirements(state.temporaryStorage, now);
+  missingFields.push(...storage.missingFields);
+  issues.push(...storage.issues);
   return { missingFields, issues };
 }

@@ -226,18 +226,26 @@ describe('Orders draft business rules', () => {
           empty,
           {
             expectedVersion: 1,
-            temporaryStorage: { requested: false, period: returning },
+            temporaryStorage: {
+              requested: false,
+              storageStartDate: '2026-12-11',
+            },
           },
           NOW,
         ),
-      ).toMatchObject([{ code: 'STORAGE_PERIOD_NOT_ALLOWED' }]);
+      ).toMatchObject([{ code: 'STORAGE_DATE_NOT_ALLOWED' }]);
       expect(
         checkDraftRequirements(
           kind,
           { ...empty, temporaryStorage: { requested: true } },
           NOW,
         ).missingFields,
-      ).toContain('temporaryStorage.period');
+      ).toEqual(
+        expect.arrayContaining([
+          'temporaryStorage.storageStartDate',
+          'temporaryStorage.storageEndDate',
+        ]),
+      );
     }
   });
 

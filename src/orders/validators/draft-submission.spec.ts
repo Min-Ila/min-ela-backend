@@ -49,7 +49,7 @@ describe('local submission validation', () => {
         }),
         expect.objectContaining({
           code: 'REQUIRED_FIELD',
-          field: 'temporaryStorage.period',
+          field: 'temporaryStorage.storageStartDate',
           section: 'EXTRAS',
         }),
         expect.objectContaining({

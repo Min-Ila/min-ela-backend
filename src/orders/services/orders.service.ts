@@ -24,6 +24,7 @@ import {
   deleteDraftAggregate,
   draftAuditReference,
 } from './draft-deletion.js';
+import type { DraftStorageResponseDto } from '../dto/draft-storage.dto.js';
 import type { EvaluatedDraftRequirements } from '../validators/draft-rules.types.js';
 import { ORDER_GEOGRAPHY_PORT } from './order-geography.port.js';
 import type { OrderGeographyPort } from './order-geography.port.js';
@@ -307,6 +308,7 @@ export class OrdersService {
     changed: boolean;
     order: OrderSummaryResponseDto;
     requirements: EvaluatedDraftRequirements;
+    temporaryStorage: DraftStorageResponseDto;
   }> {
     const customer = await this.requireCustomer(
       identity,
@@ -343,6 +345,7 @@ export class OrdersService {
         changed: result.changed,
         order: this.toSummary(result.order),
         requirements: result.requirements,
+        temporaryStorage: result.temporaryStorage,
       };
     });
   }

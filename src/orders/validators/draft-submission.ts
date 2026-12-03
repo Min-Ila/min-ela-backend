@@ -55,7 +55,10 @@ const INPUT_CODES = new Set([
   'WINDOWS_OUT_OF_ORDER',
   'WINDOW_IN_PAST',
   'EXTRA_NOT_ALLOWED',
-  'STORAGE_PERIOD_NOT_ALLOWED',
+  'STORAGE_DATE_NOT_ALLOWED',
+  'STORAGE_START_IN_PAST',
+  'STORAGE_END_NOT_FUTURE',
+  'STORAGE_DATES_OUT_OF_ORDER',
   'ADDRESS_MAPPING_REVIEW_REQUIRED',
   'BOX_QUANTITY_REVIEW_REQUIRED',
 ]);
@@ -78,8 +81,10 @@ function missingMessage(field: string): string {
       return 'Choose Single Trip or request an inspection.';
     case 'propertyDetails':
       return 'Enter the property area or room count.';
-    case 'temporaryStorage.period':
-      return 'Choose the requested storage period.';
+    case 'temporaryStorage.storageStartDate':
+      return 'Choose the storage start date.';
+    case 'temporaryStorage.storageEndDate':
+      return 'Choose the storage end date.';
     default:
       return 'Complete the required field.';
   }
