@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, QueryFailedError, Repository } from "typeorm";
+import type { EntityManager } from "typeorm";
 import { isUUID } from "class-validator";
 
 import { BusinessException } from "../../common/exceptions/business.exception.js";
@@ -53,6 +54,46 @@ export class AddressesService {
     const address = await this.findOwned(this.addressRepository, userId, id);
 
     return this.toView(address);
+  }
+
+  /**
+   * Internal read for Orders. A saved address alone does not imply coverage.
+   * Use the caller's transaction, never a separate repository transaction.
+   */
+  async resolveOwnedCoveredAddressForOrder(
+    userId: string,
+    id: string,
+    manager: EntityManager,
+  ): Promise<AddressView & { deliveryZoneId: number; isCovered: true }> {
+    this.assertUserId(userId);
+    this.assertAddressId(id);
+
+    if (!manager.queryRunner?.isTransactionActive) {
+      throw new Error("An active Geography transaction is required");
+    }
+
+    const repository = manager.getRepository(Address);
+    const address = await repository.findOne({
+      where: { id, userId },
+      lock: { mode: "pessimistic_read" },
+    });
+    if (!address) throw this.notFound();
+
+    const location = await this.areasService.requireCoveredLocation(
+      address.areaId,
+      address.latitude,
+      address.longitude,
+      manager,
+    );
+
+    // The address and the area, governorate and zone are already locked.
+    // Reuse the existing view mapping; no external routing call.
+    const withRelations = await this.findOwned(repository, userId, id);
+    return {
+      ...this.toView(withRelations),
+      deliveryZoneId: location.deliveryZoneId,
+      isCovered: true,
+    };
   }
 
   // Create a new address.

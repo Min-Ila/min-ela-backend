@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, In, Repository } from "typeorm";
+import type { EntityManager } from "typeorm";
 
 import { BusinessException } from "../../common/exceptions/business.exception.js";
 
@@ -150,7 +151,12 @@ export class AreasService {
   }
 
   // Validate coordinates against the selected area.
-  async validateLocation(areaId: string, latitude: number, longitude: number) {
+  async validateLocation(
+    areaId: string,
+    latitude: number,
+    longitude: number,
+    manager?: EntityManager,
+  ) {
     if (
       typeof areaId !== "string" ||
       !/^[1-9]\d{0,18}$/.test(areaId) ||
@@ -163,13 +169,15 @@ export class AreasService {
       );
     }
 
-    const area = await this.areaRepository.findOne({
-      where: { id: areaId },
-      relations: {
-        governorate: true,
-        deliveryZone: true,
-      },
-    });
+    const area = manager
+      ? await this.loadLockedArea(areaId, manager)
+      : await this.areaRepository.findOne({
+          where: { id: areaId },
+          relations: {
+            governorate: true,
+            deliveryZone: true,
+          },
+        });
 
     if (!area) {
       throw new BusinessException(
@@ -192,8 +200,11 @@ export class AreasService {
     areaId: string,
     latitude: number,
     longitude: number,
+    manager?: EntityManager,
   ) {
-    const location = await this.validateLocation(areaId, latitude, longitude);
+    const location = manager
+      ? await this.validateLocation(areaId, latitude, longitude, manager)
+      : await this.validateLocation(areaId, latitude, longitude);
 
     if (!location.isCovered || location.deliveryZoneId === null) {
       throw new BusinessException(
@@ -209,6 +220,45 @@ export class AreasService {
       isCovered: true as const,
     };
   }
+  /** Lock each geographic fact separately; PostgreSQL cannot lock the
+   * nullable side of an outer join. Keep locks until the caller commits. */
+  private async loadLockedArea(
+    areaId: string,
+    manager: EntityManager,
+  ): Promise<Area | null> {
+    if (!manager.queryRunner?.isTransactionActive) {
+      throw new Error("An active Geography transaction is required");
+    }
+    const lock = { mode: "pessimistic_read" as const };
+    const area = await manager.getRepository(Area).findOne({
+      where: { id: areaId },
+      lock,
+    });
+    if (!area) return null;
+
+    const governorate = await manager.getRepository(Governorate).findOne({
+      where: { id: area.governorateId },
+      lock,
+    });
+    if (!governorate) {
+      throw new Error("Area governorate relation is missing");
+    }
+    area.governorate = governorate;
+
+    area.deliveryZone =
+      area.deliveryZoneId === null
+        ? null
+        : await manager.getRepository(DeliveryZone).findOne({
+            where: { id: area.deliveryZoneId },
+            lock,
+          });
+
+    if (area.deliveryZoneId !== null && !area.deliveryZone) {
+      throw new Error("Area delivery zone relation is missing");
+    }
+    return area;
+  }
+
   async resolveLocation(
     dto: ResolveLocationDto,
   ): Promise<ResolvedLocationView> {
