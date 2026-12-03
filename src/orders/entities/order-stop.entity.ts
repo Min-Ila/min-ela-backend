@@ -6,7 +6,7 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   Unique,
   UpdateDateColumn,
 } from 'typeorm';
@@ -39,7 +39,7 @@ import { OrderEntity } from './order.entity.js';
 )
 @Check('CHK_order_stops_updated_at', '"updated_at" >= "created_at"')
 export class OrderStopEntity {
-  @PrimaryColumn({ type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   @Column({ name: 'order_id', type: 'uuid' })
