@@ -21,6 +21,7 @@ import { ServiceComponentsService } from './service-components.service.js';
 import { ServicesService } from './services.service.js';
 
 describe('ServicesService', () => {
+  const requestId = 'c38d2826-ca08-4d94-8b78-43f3630b50eb';
   const authorizeFileOperation =
     vi.fn<FilesService['authorizeFileOperation']>();
   const lockReadyCatalogCover = vi.fn<FilesService['lockReadyCatalogCover']>();
@@ -149,7 +150,7 @@ describe('ServicesService', () => {
       imageFileId: 'old-file',
     });
     await expect(
-      services.updateService(service.id, { imageFileId }, actor),
+      services.updateService(service.id, { imageFileId }, actor, undefined, requestId),
     ).resolves.toMatchObject({ imageFileId });
     expect(authorizeFileOperation).toHaveBeenCalledExactlyOnceWith(
       actor,
@@ -164,6 +165,8 @@ describe('ServicesService', () => {
     expect(recordImageAudit).toHaveBeenCalledWith(
       transactionManager,
       expect.objectContaining({
+        requestId,
+        actorId: actor.userId,
         before: { imageFileId: 'old-file' },
         after: { imageFileId },
       }),
@@ -263,6 +266,31 @@ describe('ServicesService', () => {
   });
 
   describe('updateService', () => {
+    it('rejects the transaction and leaves the service untouched if audit fails', async () => {
+      const actor = { userId: 'admin', mfaVerified: true };
+      const failure = new Error('Audit insert failed');
+      const record = vi.fn().mockRejectedValue(failure);
+      transactionFindOne.mockResolvedValue(service);
+
+      await expect(
+        services.updateService(service.id, { nameEn: 'New name' }, actor, {
+          actor,
+          requestId,
+          record,
+        }),
+      ).rejects.toBe(failure);
+      expect(transaction).toHaveBeenCalledOnce();
+      expect(record).toHaveBeenCalledExactlyOnceWith(transactionManager, {
+        entity: 'service',
+        entityId: service.id,
+        actorId: actor.userId,
+        requestId,
+        before: { nameEn: service.nameEn },
+        after: { nameEn: 'New name' },
+      });
+      expect(update).not.toHaveBeenCalled();
+    });
+
     it('audits deactivation and blocks reactivation without Pricing', async () => {
       const actor = { userId: 'admin', mfaVerified: true };
       const record = vi.fn();
@@ -278,6 +306,7 @@ describe('ServicesService', () => {
       await expect(
         services.updateService(service.id, { isActive: false }, actor, {
           actor,
+          requestId,
           record,
         }),
       ).resolves.toMatchObject({ isActive: false });
@@ -285,6 +314,7 @@ describe('ServicesService', () => {
         entity: 'service',
         entityId: service.id,
         actorId: actor.userId,
+        requestId,
         before: { isActive: true },
         after: { isActive: false },
       });
@@ -292,6 +322,7 @@ describe('ServicesService', () => {
       await expect(
         services.updateService(service.id, { isActive: true }, actor, {
           actor,
+          requestId,
           record,
         }),
       ).rejects.toMatchObject({ status: 503 });

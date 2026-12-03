@@ -122,11 +122,16 @@ export class PackagesService {
     patch: UpdatePackageDto,
     actor?: VerifiedFileActor,
     adminWrite?: CatalogAdminWrite,
+    imageRequestId?: string,
   ): Promise<PackageAdminResponseDto> {
     const imageEdit =
       patch.imageFileId === undefined
         ? undefined
-        : await this.images.authorizeEdit(coverPurpose, actor);
+        : await this.images.authorizeEdit(
+            coverPurpose,
+            actor,
+            adminWrite?.requestId ?? imageRequestId,
+          );
     const reason =
       patch.imageFileId === undefined
         ? undefined
@@ -187,6 +192,7 @@ export class PackagesService {
             purpose: coverPurpose,
             entityId: packageId,
             actorId: imageEdit.actor.userId,
+            requestId: imageEdit.requestId,
             before: { imageFileId: item.imageFileId },
             after: { imageFileId: patch.imageFileId },
             reason,

@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  InternalServerErrorException,
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -19,6 +20,7 @@ type CatalogImageEdit = {
   purpose: CatalogImagePurpose;
   entityId: number;
   actorId: string;
+  requestId: string;
   before: { imageFileId: string | null };
   after: { imageFileId: string | null };
   reason?: string;
@@ -27,12 +29,13 @@ type CatalogImageEdit = {
 /** Implemented by the central audit integration using the supplied transaction. */
 export interface CatalogImageAudit {
   record(manager: EntityManager, edit: CatalogImageEdit): Promise<void>;
-  recordCatalogChange?: (
+  recordCatalogChange: (
     manager: EntityManager,
     change: {
       entity: 'service' | 'service_component' | 'package';
       entityId: number;
       actorId: string;
+      requestId: string;
       before: object;
       after: object;
       reason?: string;
@@ -40,12 +43,11 @@ export interface CatalogImageAudit {
   ) => Promise<void>;
 }
 
-export type RecordCatalogChange = NonNullable<
-  CatalogImageAudit['recordCatalogChange']
->;
+export type RecordCatalogChange = CatalogImageAudit['recordCatalogChange'];
 
 export interface CatalogAdminWrite {
   actor: VerifiedFileActor;
+  requestId: string;
   record: RecordCatalogChange;
 }
 
@@ -63,6 +65,7 @@ export async function auditCatalogChanges<T extends object>(
     entity,
     entityId,
     actorId: write.actor.userId,
+    requestId: write.requestId,
     before: Object.fromEntries(keys.map((key) => [key, current[key]])),
     after: changes,
     ...(reason !== undefined && { reason }),
@@ -78,16 +81,27 @@ export class CatalogImagesService {
     private readonly audit?: CatalogImageAudit,
   ) {}
 
-  requireAdminWrite(actor: VerifiedFileActor): CatalogAdminWrite {
+  requireAdminWrite(
+    actor: VerifiedFileActor,
+    requestId: string,
+  ): CatalogAdminWrite {
     if (!this.audit?.recordCatalogChange) {
       throw new ServiceUnavailableException(
         'Central catalog auditing is unavailable',
       );
     }
-    return { actor, record: this.audit.recordCatalogChange.bind(this.audit) };
+    return {
+      actor,
+      requestId,
+      record: this.audit.recordCatalogChange.bind(this.audit),
+    };
   }
 
-  async authorizeEdit(purpose: CatalogImagePurpose, actor?: VerifiedFileActor) {
+  async authorizeEdit(
+    purpose: CatalogImagePurpose,
+    actor?: VerifiedFileActor,
+    requestId?: string,
+  ) {
     if (!actor)
       throw new ForbiddenException('Authorized catalog actor is required');
     await this.files.authorizeFileOperation(
@@ -101,7 +115,10 @@ export class CatalogImagesService {
         'Catalog image auditing is unavailable',
       );
     }
-    return { actor, audit: this.audit };
+    if (!requestId) {
+      throw new InternalServerErrorException('Missing server request ID');
+    }
+    return { actor, requestId, audit: this.audit };
   }
 
   async lockReplacement(
