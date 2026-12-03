@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Res,
   UseGuards,
 } from "@nestjs/common";
 
@@ -18,10 +19,12 @@ import {
   ApiBearerAuth,
   ApiUnauthorizedResponse,
   ApiForbiddenResponse,
-  ApiServiceUnavailableResponse,
+  ApiInternalServerErrorResponse,
 } from "@nestjs/swagger";
+import type { Response } from "express";
 
 import { RequirePermission } from "../../auth/access-policy.js";
+import { requireServerRequestId } from "../../common/require-server-request-id.js";
 import { PermissionScope } from "../../roles/permission-scope.enum.js";
 import { CurrentIdentity } from "../../auth/current-identity.decorator.js";
 import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
@@ -69,8 +72,8 @@ export class DeliveryZonesController {
   }
 
   @Post()
-  @ApiServiceUnavailableResponse({
-    description: "Central geography auditing is unavailable",
+  @ApiInternalServerErrorResponse({
+    description: "The zone and its audit record could not be committed",
   })
   @RequirePermission(P.DELIVERY_ZONES_CREATE.code, [PermissionScope.ALL])
   @ApiCreatedResponse({ type: AdminDeliveryZoneView })
@@ -81,18 +84,23 @@ export class DeliveryZonesController {
   async create(
     @CurrentIdentity() identity: JwtIdentity,
     @Body() dto: CreateDeliveryZoneDto,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<AdminDeliveryZoneView> {
-    await this.geographyAccessService.requireAdmin(
+    const actorId = await this.geographyAccessService.requireAdmin(
       identity,
       P.DELIVERY_ZONES_CREATE.code,
     );
 
-    return this.deliveryZonesService.create(dto);
+    return this.deliveryZonesService.create(dto, {
+      actorId,
+      requestId: requireServerRequestId(response),
+    });
   }
 
   @Patch(":id/status")
-  @ApiServiceUnavailableResponse({
-    description: "Central geography auditing is unavailable",
+  @ApiInternalServerErrorResponse({
+    description:
+      "The status change and its audit record could not be committed",
   })
   @RequirePermission(P.DELIVERY_ZONES_UPDATE.code, [PermissionScope.ALL])
   @ApiOkResponse({ type: AdminDeliveryZoneView })
@@ -104,12 +112,16 @@ export class DeliveryZonesController {
     @CurrentIdentity() identity: JwtIdentity,
     @Param() params: DeliveryZoneIdParamDto,
     @Body() dto: UpdateDeliveryZoneStatusDto,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<AdminDeliveryZoneView> {
-    await this.geographyAccessService.requireAdmin(
+    const actorId = await this.geographyAccessService.requireAdmin(
       identity,
       P.DELIVERY_ZONES_UPDATE.code,
     );
 
-    return this.deliveryZonesService.changeStatus(params.id, dto);
+    return this.deliveryZonesService.changeStatus(params.id, dto, {
+      actorId,
+      requestId: requireServerRequestId(response),
+    });
   }
 }

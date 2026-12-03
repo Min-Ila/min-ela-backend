@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, In, Repository } from "typeorm";
 import type { EntityManager } from "typeorm";
 
+import { AuditService, type AuditContext } from "../../audit/audit.service.js";
 import { BusinessException } from "../../common/exceptions/business.exception.js";
 
 import { Area } from "../entities/area.entity.js";
@@ -31,6 +32,7 @@ export class AreasService {
     private readonly dataSource: DataSource,
     private readonly coverageService: CoverageService,
     private readonly geographicValidator: GeographicValidator,
+    private readonly audit: AuditService,
   ) {}
 
   // Get all areas belonging to a governorate.
@@ -82,6 +84,7 @@ export class AreasService {
   // Assign or unassign multiple areas to a delivery zone.
   async assignDeliveryZone(
     dto: AssignAreasToDeliveryZoneDto,
+    context: AuditContext,
   ): Promise<AdminAreaView[]> {
     return this.dataSource.transaction(async (manager) => {
       const areaRepository = manager.getRepository(Area);
@@ -102,7 +105,7 @@ export class AreasService {
         }
       }
 
-      // Lock the selected areas during assignment.
+      // Lock areas in numeric ID order, even when requests supply different orders.
       const areas = await areaRepository.find({
         where: { id: In(dto.areaIds) },
         order: { id: "ASC" },
@@ -123,16 +126,26 @@ export class AreasService {
         );
       }
 
-      // Avoid unnecessary updates.
-      const changedIds = areas
-        .filter((area) => area.deliveryZoneId !== dto.deliveryZoneId)
-        .map((area) => area.id);
+      const changedAreas = areas.filter(
+        (area) => area.deliveryZoneId !== dto.deliveryZoneId,
+      );
 
-      if (changedIds.length > 0) {
+      if (changedAreas.length > 0) {
         await areaRepository.update(
-          { id: In(changedIds) },
+          { id: In(changedAreas.map((area) => area.id)) },
           { deliveryZoneId: dto.deliveryZoneId },
         );
+
+        for (const area of changedAreas) {
+          await this.audit.append(manager, {
+            ...context,
+            action: "AREA_DELIVERY_ZONE_ASSIGNMENT_CHANGED",
+            entityType: "area",
+            entityId: area.id,
+            beforeValue: { deliveryZoneId: area.deliveryZoneId },
+            afterValue: { deliveryZoneId: dto.deliveryZoneId },
+          });
+        }
       }
 
       const updatedAreas = await areaRepository.find({

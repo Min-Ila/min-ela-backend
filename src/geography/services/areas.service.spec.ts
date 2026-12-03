@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DataSource, EntityManager, In, Repository } from "typeorm";
 
+import { AuditService } from "../../audit/audit.service.js";
 import { Area } from "../entities/area.entity.js";
 import { Governorate } from "../entities/governorate.entity.js";
 import { DeliveryZone } from "../entities/delivery-zone.entity.js";
@@ -11,6 +12,9 @@ import { CoverageService } from "./coverage.service.js";
 
 describe("AreasService", () => {
   let service: AreasService;
+  const audit = new AuditService();
+  const append = vi.spyOn(audit, "append");
+  const context = { actorId: "local-admin", requestId: "request-1" };
 
   const areaRepository = {
     find: vi.fn(),
@@ -69,6 +73,7 @@ describe("AreasService", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    append.mockResolvedValue(undefined);
 
     transaction.mockImplementation(async (work) => work(manager));
 
@@ -78,6 +83,7 @@ describe("AreasService", () => {
       { transaction } as unknown as DataSource,
       new CoverageService(),
       geographicValidator as unknown as GeographicValidator,
+      audit,
     );
   });
 
@@ -116,10 +122,13 @@ describe("AreasService", () => {
       .mockResolvedValueOnce([makeArea("1", null), makeArea("2", 7)])
       .mockResolvedValueOnce([makeArea("1", 7), makeArea("2", 7)]);
 
-    const result = await service.assignDeliveryZone({
-      areaIds: ["1", "2"],
-      deliveryZoneId: 7,
-    });
+    const result = await service.assignDeliveryZone(
+      {
+        areaIds: ["1", "2"],
+        deliveryZoneId: 7,
+      },
+      context,
+    );
 
     expect(transaction).toHaveBeenCalledTimes(1);
 
@@ -127,6 +136,7 @@ describe("AreasService", () => {
       1,
       expect.objectContaining({
         lock: { mode: "pessimistic_write" },
+        order: { id: "ASC" },
       }),
     );
 
@@ -139,22 +149,34 @@ describe("AreasService", () => {
 
     expect(result).toHaveLength(2);
     expect(result.every((area) => area.isCovered)).toBe(true);
+    expect(append).toHaveBeenCalledExactlyOnceWith(manager, {
+      ...context,
+      action: "AREA_DELIVERY_ZONE_ASSIGNMENT_CHANGED",
+      entityType: "area",
+      entityId: "1",
+      beforeValue: { deliveryZoneId: null },
+      afterValue: { deliveryZoneId: 7 },
+    });
   });
 
   it("rejects an unknown delivery zone before updating", async () => {
     zoneRepository.existsBy.mockResolvedValue(false);
 
     await expect(
-      service.assignDeliveryZone({
-        areaIds: ["1"],
-        deliveryZoneId: 999,
-      }),
+      service.assignDeliveryZone(
+        {
+          areaIds: ["1"],
+          deliveryZoneId: 999,
+        },
+        context,
+      ),
     ).rejects.toMatchObject({
       code: "DELIVERY_ZONE_NOT_FOUND",
     });
 
     expect(areaRepository.find).not.toHaveBeenCalled();
     expect(areaRepository.update).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
   });
 
   it("rejects the entire assignment if an area is missing", async () => {
@@ -163,16 +185,20 @@ describe("AreasService", () => {
     areaRepository.find.mockResolvedValue([makeArea("1", null)]);
 
     await expect(
-      service.assignDeliveryZone({
-        areaIds: ["1", "999"],
-        deliveryZoneId: 7,
-      }),
+      service.assignDeliveryZone(
+        {
+          areaIds: ["1", "999"],
+          deliveryZoneId: 7,
+        },
+        context,
+      ),
     ).rejects.toMatchObject({
       code: "AREAS_NOT_FOUND",
       details: [{ areaIds: ["999"] }],
     });
 
     expect(areaRepository.update).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
   });
 
   it("does not update an unchanged assignment", async () => {
@@ -180,12 +206,16 @@ describe("AreasService", () => {
 
     areaRepository.find.mockResolvedValue([makeArea("1", 7)]);
 
-    await service.assignDeliveryZone({
-      areaIds: ["1"],
-      deliveryZoneId: 7,
-    });
+    await service.assignDeliveryZone(
+      {
+        areaIds: ["1"],
+        deliveryZoneId: 7,
+      },
+      context,
+    );
 
     expect(areaRepository.update).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
   });
 
   it("removes a zone assignment without deleting the area", async () => {
@@ -193,10 +223,13 @@ describe("AreasService", () => {
       .mockResolvedValueOnce([makeArea("1", 7)])
       .mockResolvedValueOnce([makeArea("1", null)]);
 
-    const result = await service.assignDeliveryZone({
-      areaIds: ["1"],
-      deliveryZoneId: null,
-    });
+    const result = await service.assignDeliveryZone(
+      {
+        areaIds: ["1"],
+        deliveryZoneId: null,
+      },
+      context,
+    );
 
     expect(zoneRepository.existsBy).not.toHaveBeenCalled();
 
@@ -209,6 +242,14 @@ describe("AreasService", () => {
       id: "1",
       deliveryZoneId: null,
       isCovered: false,
+    });
+    expect(append).toHaveBeenCalledExactlyOnceWith(manager, {
+      ...context,
+      action: "AREA_DELIVERY_ZONE_ASSIGNMENT_CHANGED",
+      entityType: "area",
+      entityId: "1",
+      beforeValue: { deliveryZoneId: 7 },
+      afterValue: { deliveryZoneId: null },
     });
   });
 

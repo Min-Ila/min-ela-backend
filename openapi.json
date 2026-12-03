@@ -3854,8 +3854,8 @@
           "404": {
             "description": "GOVERNORATE_NOT_FOUND"
           },
-          "503": {
-            "description": "Central geography auditing is unavailable"
+          "500": {
+            "description": "The status change and its audit record could not be committed"
           }
         },
         "security": [
@@ -3934,8 +3934,8 @@
           "409": {
             "description": "DELIVERY_ZONE_NAME_ALREADY_EXISTS"
           },
-          "503": {
-            "description": "Central geography auditing is unavailable"
+          "500": {
+            "description": "The zone and its audit record could not be committed"
           }
         },
         "security": [
@@ -3993,8 +3993,8 @@
           "404": {
             "description": "DELIVERY_ZONE_NOT_FOUND"
           },
-          "503": {
-            "description": "Central geography auditing is unavailable"
+          "500": {
+            "description": "The status change and its audit record could not be committed"
           }
         },
         "security": [
@@ -4116,8 +4116,8 @@
           "404": {
             "description": "AREAS_NOT_FOUND or DELIVERY_ZONE_NOT_FOUND"
           },
-          "503": {
-            "description": "Central geography auditing is unavailable"
+          "500": {
+            "description": "The assignments and their audit records could not be committed"
           }
         },
         "security": [

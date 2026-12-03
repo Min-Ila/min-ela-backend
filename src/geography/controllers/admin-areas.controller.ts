@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Patch, Res, UseGuards } from "@nestjs/common";
 
 import {
   ApiTags,
@@ -8,10 +8,12 @@ import {
   ApiBearerAuth,
   ApiUnauthorizedResponse,
   ApiForbiddenResponse,
-  ApiServiceUnavailableResponse,
+  ApiInternalServerErrorResponse,
 } from "@nestjs/swagger";
+import type { Response } from "express";
 
 import { RequirePermission } from "../../auth/access-policy.js";
+import { requireServerRequestId } from "../../common/require-server-request-id.js";
 import { PermissionScope } from "../../roles/permission-scope.enum.js";
 import { CurrentIdentity } from "../../auth/current-identity.decorator.js";
 import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
@@ -54,8 +56,9 @@ export class AdminAreasController {
   }
 
   @Patch("delivery-zone")
-  @ApiServiceUnavailableResponse({
-    description: "Central geography auditing is unavailable",
+  @ApiInternalServerErrorResponse({
+    description:
+      "The assignments and their audit records could not be committed",
   })
   @RequirePermission(P.AREAS_UPDATE.code, [PermissionScope.ALL])
   @ApiOkResponse({
@@ -69,12 +72,16 @@ export class AdminAreasController {
   async assignDeliveryZone(
     @CurrentIdentity() identity: JwtIdentity,
     @Body() dto: AssignAreasToDeliveryZoneDto,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<AdminAreaView[]> {
-    await this.geographyAccessService.requireAdmin(
+    const actorId = await this.geographyAccessService.requireAdmin(
       identity,
       P.AREAS_UPDATE.code,
     );
 
-    return this.areasService.assignDeliveryZone(dto);
+    return this.areasService.assignDeliveryZone(dto, {
+      actorId,
+      requestId: requireServerRequestId(response),
+    });
   }
 }
