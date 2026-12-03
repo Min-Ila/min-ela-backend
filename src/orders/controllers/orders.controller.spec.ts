@@ -49,7 +49,30 @@ const summary = {
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-01T10:00:00.000Z',
 };
-const requirements = { missingFields: ['packageId'], issues: [] };
+const requirements = {
+  missingFields: ['packageId'],
+  issues: [],
+  validation: {
+    localChecksPassed: false,
+    blockingSections: ['SERVICE'],
+    issues: [
+      {
+        code: 'REQUIRED_FIELD',
+        field: 'packageId',
+        message: 'Choose a package.',
+        severity: 'BLOCKING',
+        category: 'INPUT',
+        section: 'SERVICE',
+      },
+    ],
+    pendingChecks: [
+      'CATALOG_RECHECK',
+      'GEOGRAPHY_COVERAGE',
+      'OPERATIONAL_AVAILABILITY',
+      'WORKFLOW_PREREQUISITES',
+    ],
+  },
+};
 const service = {
   createDraft: vi.fn(),
   listOrders: vi.fn(),
@@ -257,6 +280,14 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
           'Refresh the draft',
           409,
         ),
+      )
+      .mockRejectedValueOnce(
+        new BusinessException(
+          'DRAFT_VALIDATION_FAILED',
+          'Invalid draft changes',
+          422,
+          [{ code: 'FIELD_NOT_APPLICABLE', field: 'boxQuantity', message: 'This field is not applicable.' }],
+        ),
       );
     const patch = { expectedVersion: 1, boxQuantity: 4 };
     const success = await request(server)
@@ -283,6 +314,14 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
       },
     });
     expect(conflict.headers['x-request-id']).toBeTruthy();
+    const invalid = await request(server)
+      .patch(`/v1/orders/${ORDER}`)
+      .set('Authorization', 'Bearer verified')
+      .send(patch);
+    expect(invalid.status).toBe(422);
+    expect(invalid.body.error.details).toEqual([
+      { code: 'FIELD_NOT_APPLICABLE', field: 'boxQuantity', message: 'This field is not applicable.' },
+    ]);
   });
 
   it('requires a delete version and sends no response body on success', async () => {
@@ -326,7 +365,9 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
     expect(doc.paths['/v1/orders']?.post?.security).toEqual([{ bearer: [] }]);
     expect(doc.paths['/v1/orders']?.get).toBeDefined();
     expect(doc.paths['/v1/orders/{orderId}']?.get).toBeDefined();
-    expect(doc.paths['/v1/orders/{orderId}']?.patch).toBeDefined();
+    expect(doc.paths['/v1/orders/{orderId}']?.patch?.responses).toHaveProperty(
+      '422',
+    );
     expect(doc.paths['/v1/orders/{orderId}']?.delete?.responses).toHaveProperty(
       '204',
     );

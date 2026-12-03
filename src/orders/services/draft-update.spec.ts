@@ -224,6 +224,45 @@ describe('Draft aggregate update', () => {
     expect(result.requirements.missingFields).toContain(
       'addresses.boxDeliveryAddressId',
     );
+    expect(result.requirements.validation).toMatchObject({
+      localChecksPassed: false,
+      issues: expect.arrayContaining([
+        expect.objectContaining({
+          code: 'REQUIRED_FIELD',
+          field: 'addresses.boxDeliveryAddressId',
+          severity: 'BLOCKING',
+        }),
+      ]),
+    });
+  });
+
+  it('returns all detected invalid patch business fields as 422 before writing', async () => {
+    const ctx = setup();
+    await expect(
+      ctx.service.updateDraft(identity, ORDER, {
+        expectedVersion: 1,
+        inspectionRequested: true,
+        windows: { moving },
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'DRAFT_VALIDATION_FAILED',
+      details: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'inspectionRequested',
+          code: 'FIELD_NOT_APPLICABLE',
+          message: expect.any(String),
+        }),
+        expect.objectContaining({
+          field: 'windows.moving',
+          code: 'FIELD_NOT_APPLICABLE',
+          message: expect.any(String),
+        }),
+      ]),
+    });
+    expect(ctx.query.execute).not.toHaveBeenCalled();
+    expect(ctx.stops.save).not.toHaveBeenCalled();
+    expect(ctx.boxes.save).not.toHaveBeenCalled();
   });
 
   it('materializes a pending window/contact on address selection and removes pending JSON', async () => {

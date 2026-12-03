@@ -198,13 +198,6 @@ export async function readDraftDetails(
     inspectionRequested: config.inspectionRequested ?? null,
     extraComponentCodes: config.extraComponentCodes ?? [],
     temporaryStorage: config.temporaryStorage ?? { requested: false },
-    requirements: {
-      missingFields: requirements.missingFields,
-      issues: requirements.issues.map(({ code, field, message }) => ({
-        code,
-        field,
-        message,
-      })),
-    },
+    requirements,
   };
 }

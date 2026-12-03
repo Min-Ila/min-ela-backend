@@ -13,7 +13,7 @@ import { OrderStatus } from '../enums/order-status.enum.js';
 import { TransportMode } from '../enums/transport-mode.enum.js';
 import { validateDraftPatch } from '../validators/draft-rules.js';
 import type {
-  DraftRequirements,
+  EvaluatedDraftRequirements,
   DraftRuleState,
 } from '../validators/draft-rules.types.js';
 import { normalizeWindow, readDraftConfig } from './draft-request-config.js';
@@ -35,7 +35,7 @@ interface DraftCustomer {
 export interface DraftUpdateResult {
   order: OrderEntity;
   changed: boolean;
-  requirements: DraftRequirements;
+  requirements: EvaluatedDraftRequirements;
 }
 
 export function versionConflict(): BusinessException {
@@ -73,8 +73,14 @@ export async function updateDraftAggregate(
     throw new BusinessException(
       'DRAFT_VALIDATION_FAILED',
       'This service does not use packages',
-      HttpStatus.BAD_REQUEST,
-      [{ code: 'FIELD_NOT_APPLICABLE', field: 'packageId' }],
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      [
+        {
+          code: 'FIELD_NOT_APPLICABLE',
+          field: 'packageId',
+          message: 'This service does not use packages.',
+        },
+      ],
     );
   }
   const policy = packageChanging
@@ -163,7 +169,7 @@ export async function updateDraftAggregate(
     throw new BusinessException(
       'DRAFT_VALIDATION_FAILED',
       'Invalid draft changes',
-      HttpStatus.BAD_REQUEST,
+      HttpStatus.UNPROCESSABLE_ENTITY,
       invalid.map(({ code, field, message }) => ({ code, field, message })),
     );
   }

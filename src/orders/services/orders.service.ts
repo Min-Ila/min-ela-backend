@@ -24,7 +24,7 @@ import {
   deleteDraftAggregate,
   draftAuditReference,
 } from './draft-deletion.js';
-import type { DraftRequirements } from '../validators/draft-rules.types.js';
+import type { EvaluatedDraftRequirements } from '../validators/draft-rules.types.js';
 import { ORDER_GEOGRAPHY_PORT } from './order-geography.port.js';
 import type { OrderGeographyPort } from './order-geography.port.js';
 import { updateDraftAggregate, versionConflict } from './draft-update.js';
@@ -306,7 +306,7 @@ export class OrdersService {
   ): Promise<{
     changed: boolean;
     order: OrderSummaryResponseDto;
-    requirements: DraftRequirements;
+    requirements: EvaluatedDraftRequirements;
   }> {
     const customer = await this.requireCustomer(
       identity,

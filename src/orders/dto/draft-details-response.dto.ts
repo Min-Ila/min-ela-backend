@@ -3,7 +3,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import { DraftContactsDto } from './draft-contacts.dto.js';
 import { DraftPropertyDetailsDto } from './draft-property-details.dto.js';
-import { DraftReadinessIssueDto } from './draft-readiness-response.dto.js';
+import {
+  DraftReadinessIssueDto,
+  DraftSubmissionValidationReportDto,
+} from './draft-readiness-response.dto.js';
 import { DraftStorageDto } from './draft-storage.dto.js';
 import { DraftTimeWindowDto } from './draft-time-window.dto.js';
 import { DraftWindowsDto } from './draft-windows.dto.js';
@@ -112,6 +115,9 @@ export class DraftLocalRequirementsResponseDto {
 
   @ApiProperty({ type: [DraftReadinessIssueDto] })
   issues!: DraftReadinessIssueDto[];
+
+  @ApiProperty({ type: DraftSubmissionValidationReportDto })
+  validation!: DraftSubmissionValidationReportDto;
 }
 
 /** Saved editable selection, not a quotation, reservation or final order. */

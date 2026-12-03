@@ -250,6 +250,17 @@ describe('Saved draft details', () => {
     expect(result).not.toHaveProperty('internalNotes');
     expect(result).not.toHaveProperty('requestConfig');
     expect(result.requirements).not.toHaveProperty('readyForNextAction');
+    expect(result.requirements.validation).toMatchObject({
+      localChecksPassed: false,
+      blockingSections: ['ADDRESSES'],
+      issues: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'addresses.boxReturnAddressId',
+          code: 'REQUIRED_FIELD',
+          severity: 'BLOCKING',
+        }),
+      ]),
+    });
     expect(JSON.stringify(result)).not.toContain('privateField');
   });
 
@@ -270,7 +281,15 @@ describe('Saved draft details', () => {
       boxReturn: returning,
     });
     expect(result.stops).toHaveLength(4);
-    expect(result.requirements).toEqual({ missingFields: [], issues: [] });
+    expect(result.requirements).toMatchObject({
+      missingFields: [],
+      issues: [],
+      validation: {
+        localChecksPassed: true,
+        blockingSections: [],
+        issues: [expect.objectContaining({ severity: 'WARNING' })],
+      },
+    });
   });
 
   it('returns the backend-derived Single Trip count and reports stale persisted counts', async () => {

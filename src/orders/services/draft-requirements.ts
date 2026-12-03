@@ -1,8 +1,9 @@
 import type { EntityManager } from 'typeorm';
 import { checkDraftRequirements } from '../validators/draft-rules.js';
+import { evaluateDraftSubmission } from '../validators/draft-submission.js';
 import type {
   DraftIssue,
-  DraftRequirements,
+  EvaluatedDraftRequirements,
   DraftRuleState,
 } from '../validators/draft-rules.types.js';
 import type {
@@ -19,7 +20,7 @@ export async function reviewDraftRequirements(
   stopIssues: DraftIssue[],
   originSnapshot: Record<string, unknown> | null,
   now: Date,
-): Promise<DraftRequirements> {
+): Promise<EvaluatedDraftRequirements> {
   const issues: DraftIssue[] = [...stopIssues];
   if (!policy.serviceActive)
     issues.push({
@@ -60,6 +61,20 @@ export async function reviewDraftRequirements(
     now,
     policy.fullMovingScope,
   );
-  requirements.issues.push(...issues);
-  return requirements;
+  // Project issue fields at the shared read/save boundary. Do not expose
+  // additional properties accidentally returned by an integration.
+  const result = {
+    missingFields: requirements.missingFields,
+    issues: [...requirements.issues, ...issues].map(
+      ({ code, field, message }) => ({
+        code,
+        field,
+        message,
+      }),
+    ),
+  };
+  return {
+    ...result,
+    validation: evaluateDraftSubmission(result, policy.kind, state),
+  };
 }

@@ -26,6 +26,7 @@ import {
   ApiParam,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 
@@ -62,7 +63,7 @@ import { OrdersService } from '../services/orders.service.js';
 })
 @ApiBadRequestResponse({
   type: OrderApiErrorResponseDto,
-  description: 'Invalid request input or business validation',
+  description: 'Invalid request input',
 })
 @UseGuards(JwtAuthGuard)
 @Controller({ path: 'orders', version: '1' })
@@ -162,6 +163,11 @@ export class OrdersController {
   @ApiConflictResponse({
     type: OrderApiErrorResponseDto,
     description: 'Stale version, non-DRAFT or domain conflict',
+  })
+  @ApiUnprocessableEntityResponse({
+    type: OrderApiErrorResponseDto,
+    description:
+      'Draft input violates a business rule; the saved draft is unchanged',
   })
   async updateDraft(
     @CurrentIdentity() identity: JwtIdentity,
