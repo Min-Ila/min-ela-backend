@@ -22,6 +22,7 @@ import { CreateServicesTable1796163669796 } from '../../src/database/migrations/
 import { CreatePackagesTable1796163669797 } from '../../src/database/migrations/1796163669797-CreatePackagesTable.js';
 import { CreateWarehouses1796219017809 } from '../../src/database/migrations/1796219017809-CreateWarehouses.js';
 import { CreateOrders1796256000000 } from '../../src/database/migrations/1796256000000-CreateOrders.js';
+import { CreatePricingTables1796256000001 } from '../../src/database/migrations/1796256000001-CreatePricingTables.js';
 import { Address } from '../../src/geography/entities/address.entity.js';
 import { Area } from '../../src/geography/entities/area.entity.js';
 import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
@@ -32,6 +33,8 @@ import { Package } from '../../src/modules/catalog/entities/package.entity.js';
 import { ServiceComponent } from '../../src/modules/catalog/entities/service-component.entity.js';
 import { Service } from '../../src/modules/catalog/entities/service.entity.js';
 import { FileEntity } from '../../src/modules/files/entities/file.entity.js';
+import { PriceRate } from '../../src/modules/pricing/entities/price-rate.entity.js';
+import { TaxRate } from '../../src/modules/pricing/entities/tax-rate.entity.js';
 import { OrderEntity } from '../../src/orders/entities/order.entity.js';
 import { OrderBoxDetailsEntity } from '../../src/orders/entities/order-box-details.entity.js';
 import { OrderPropertyDetailsEntity } from '../../src/orders/entities/order-property-details.entity.js';
@@ -63,6 +66,7 @@ export const migrations = [
   CreatePackagesTable1796163669797,
   CreateWarehouses1796219017809,
   CreateOrders1796256000000,
+  CreatePricingTables1796256000001,
 ];
 
 export const authMigrations = [
@@ -79,7 +83,8 @@ export const developMigrations = migrations.filter(
   (migration) =>
     migration !== CreateIdempotencyKeys1796071285072 &&
     migration !== CreateAuditLogs1796071285073 &&
-    migration !== CreateOrders1796256000000,
+    migration !== CreateOrders1796256000000 &&
+    migration !== CreatePricingTables1796256000001,
 );
 
 type TestDatabase =
@@ -132,6 +137,8 @@ export async function connectEmptyTestDatabase(
       Service,
       ServiceComponent,
       FileEntity,
+      PriceRate,
+      TaxRate,
       OrderEntity,
       OrderBoxDetailsEntity,
       OrderPropertyDetailsEntity,

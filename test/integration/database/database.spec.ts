@@ -16,6 +16,10 @@ import { seedServiceComponents } from '../../../src/database/seeds/service-compo
 import { seedServices } from '../../../src/database/seeds/services.seed.js';
 import { IdempotencyKeyEntity } from '../../../src/idempotency/idempotency-key.entity.js';
 import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
+import { DeliveryZone } from '../../../src/geography/entities/delivery-zone.entity.js';
+import { PriceRate } from '../../../src/modules/pricing/entities/price-rate.entity.js';
+import { TaxRate } from '../../../src/modules/pricing/entities/tax-rate.entity.js';
+import { PRICING_UNITS } from '../../../src/modules/pricing/rate-registry.js';
 import { CatalogAuditAdapter } from '../../../src/modules/catalog/catalog-audit.adapter.js';
 import { ServiceComponentCode } from '../../../src/modules/catalog/constants/service-component-code.js';
 import { ServiceComponent } from '../../../src/modules/catalog/entities/service-component.entity.js';
@@ -107,6 +111,343 @@ describe.skipIf(testPort === undefined)(
       expect(await repository.findOneByOrFail({ id: component.id })).toEqual(
         component,
       );
+    });
+
+    describe('Pricing persistence', () => {
+      const start = '2026-01-01T00:00:00Z';
+      const boundary = '2026-02-01T00:00:00Z';
+      let serviceId: number;
+      let packageId: number;
+      let componentId: number;
+      let zoneId: number;
+      let otherZoneId: number;
+
+      beforeAll(async () => {
+        await db.transaction(async (manager) => {
+          await seedServiceComponents(manager);
+          await seedServices(manager);
+          await seedPackages(manager);
+          serviceId = (
+            await manager.findOneByOrFail(Service, { slug: 'full-moving' })
+          ).id;
+          packageId = (
+            await manager.findOneByOrFail(Package, {
+              serviceId,
+              code: 'OFFICE',
+            })
+          ).id;
+          componentId = (
+            await manager.findOneByOrFail(ServiceComponent, {
+              code: ServiceComponentCode.ASSEMBLY,
+            })
+          ).id;
+          const zones = await manager.save(DeliveryZone, [
+            { name: 'Pricing test zone' },
+            { name: 'Pricing second test zone' },
+          ]);
+          [zoneId, otherZoneId] = zones.map(({ id }) => id);
+        });
+      });
+
+      function insertRate(
+        type: string,
+        overrides: Partial<{
+          amount: string;
+          currency: string;
+          unit: string;
+          from: string;
+          to: string | null;
+          componentId: number;
+          serviceId: number;
+          packageId: number;
+          zoneId: number;
+        }> = {},
+      ): Promise<{ id: string }[]> {
+        const rate = {
+          amount: '12.3456',
+          currency: 'SYP',
+          unit: 'PER_UNIT',
+          from: start,
+          to: null,
+          ...overrides,
+        };
+        return db.query(
+          `INSERT INTO price_rates
+          (rate_type, amount, currency_code, pricing_unit, effective_from,
+           effective_to, component_id, service_id, package_id, delivery_zone_id)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+          [
+            type,
+            rate.amount,
+            rate.currency,
+            rate.unit,
+            rate.from,
+            rate.to,
+            rate.componentId,
+            rate.serviceId,
+            rate.packageId,
+            rate.zoneId,
+          ],
+        );
+      }
+
+      function insertTax(
+        code: string,
+        percent: string,
+        from = start,
+        to: string | null = null,
+        name = 'Test tax',
+      ): Promise<{ id: string }[]> {
+        return db.query(
+          `INSERT INTO tax_rates (code, name, rate_percent, effective_from, effective_to)
+           VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+          [code, name, percent, from, to],
+        );
+      }
+
+      it('matches the ERD column lists, numeric precision, enum and index structure', async () => {
+        const runner = db.createQueryRunner();
+        const tables = await runner
+          .getTables(['price_rates', 'tax_rates'])
+          .finally(() => runner.release());
+        const price = tables.find(({ name }) => name === 'price_rates');
+        const tax = tables.find(({ name }) => name === 'tax_rates');
+        expect(price?.columns.map(({ name }) => name)).toEqual([
+          'id',
+          'rate_type',
+          'component_id',
+          'service_id',
+          'package_id',
+          'delivery_zone_id',
+          'amount',
+          'currency_code',
+          'pricing_unit',
+          'effective_from',
+          'effective_to',
+          'created_at',
+          'updated_at',
+        ]);
+        expect(tax?.columns.map(({ name }) => name)).toEqual([
+          'id',
+          'code',
+          'name',
+          'rate_percent',
+          'effective_from',
+          'effective_to',
+          'created_at',
+          'updated_at',
+        ]);
+        expect(price?.findColumnByName('amount')).toMatchObject({
+          type: 'numeric',
+          precision: 19,
+          scale: 4,
+        });
+        expect(tax?.findColumnByName('rate_percent')).toMatchObject({
+          type: 'numeric',
+          precision: 7,
+          scale: 4,
+        });
+        expect(price?.findColumnByName('pricing_unit')?.enum).toEqual([
+          ...PRICING_UNITS,
+        ]);
+        expect(price?.indices.map(({ name }) => name).sort()).toEqual([
+          'IDX_price_rates_component_id',
+          'IDX_price_rates_delivery_zone_id',
+          'IDX_price_rates_lookup',
+          'IDX_price_rates_package_id',
+          'IDX_price_rates_service_id',
+        ]);
+        expect(price?.exclusions.map(({ name }) => name)).toEqual([
+          'EX_price_rates_effective_period',
+        ]);
+        expect(tax?.exclusions.map(({ name }) => name)).toEqual([
+          'EX_tax_rates_effective_period',
+        ]);
+        expect(
+          price?.foreignKeys
+            .map((fk) => [
+              fk.columnNames[0],
+              fk.referencedTableName,
+              fk.referencedColumnNames[0],
+              fk.onDelete,
+              fk.onUpdate,
+            ])
+            .sort(),
+        ).toEqual([
+          ['component_id', 'service_components', 'id', 'RESTRICT', 'RESTRICT'],
+          ['delivery_zone_id', 'delivery_zones', 'id', 'RESTRICT', 'RESTRICT'],
+          ['package_id', 'packages', 'id', 'RESTRICT', 'RESTRICT'],
+          ['service_id', 'services', 'id', 'RESTRICT', 'RESTRICT'],
+        ]);
+      });
+
+      it('accepts independent scopes, components and zones, with exact decimal hydration', async () => {
+        const [zero] = await insertRate('TRANSPORT_DISTANCE', { amount: '0' });
+        await insertRate('TRANSPORT_DISTANCE', { serviceId });
+        await insertRate('TRANSPORT_DISTANCE', { packageId });
+        await insertRate('TRANSPORT_DISTANCE', { componentId });
+        await insertRate('TRANSPORT_DISTANCE', { zoneId });
+        await insertRate('TRANSPORT_DISTANCE', { zoneId: otherZoneId });
+        expect(
+          await db.getRepository(PriceRate).findOneByOrFail({ id: zero.id }),
+        ).toMatchObject({
+          amount: '0.0000',
+          currencyCode: 'SYP',
+          effectiveTo: null,
+        });
+      });
+
+      it('rejects invalid rate scope, optional IDs and foreign keys', async () => {
+        await expect(
+          insertRate('BOX_DAMAGE', { serviceId, packageId }),
+        ).rejects.toMatchObject({ code: '23514' });
+        for (const id of [
+          'serviceId',
+          'packageId',
+          'componentId',
+          'zoneId',
+        ] as const) {
+          await expect(
+            insertRate('BOX_DAMAGE', { [id]: 0 }),
+          ).rejects.toMatchObject({ code: '23514' });
+          await expect(
+            insertRate('BOX_DAMAGE', { [id]: 2_147_483_647 }),
+          ).rejects.toMatchObject({ code: '23503' });
+        }
+      });
+
+      it('rejects invalid rate values and periods', async () => {
+        for (const amount of ['-0.0001', 'NaN']) {
+          await expect(
+            insertRate('BOX_DEPOSIT', { amount }),
+          ).rejects.toMatchObject({ code: '23514' });
+        }
+        // PostgreSQL rejects infinities at the NUMERIC precision/scale boundary.
+        for (const amount of ['Infinity', '-Infinity']) {
+          await expect(
+            insertRate('BOX_DEPOSIT', { amount }),
+          ).rejects.toMatchObject({ code: '22003' });
+        }
+        await expect(
+          insertRate('BOX_DEPOSIT', { currency: 'USD' }),
+        ).rejects.toMatchObject({ code: '23514' });
+        await expect(insertRate('box-deposit')).rejects.toMatchObject({
+          code: '23514',
+        });
+        await expect(
+          insertRate('BOX_DEPOSIT', { from: 'invalid' }),
+        ).rejects.toMatchObject({ code: '22007' });
+        for (const period of [
+          { from: '-infinity' },
+          { to: 'infinity' },
+          { to: start },
+          { from: boundary, to: start },
+        ]) {
+          await expect(insertRate('BOX_DEPOSIT', period)).rejects.toMatchObject(
+            { code: '23514' },
+          );
+        }
+      });
+
+      it('excludes normalized overlapping keys across units and accepts adjacency and open ends', async () => {
+        await insertRate('TRANSPORT_MINIMUM', {
+          to: boundary,
+          unit: 'PER_TRIP',
+        });
+        await expect(
+          insertRate('TRANSPORT_MINIMUM', { unit: 'FIXED' }),
+        ).rejects.toMatchObject({ code: '23P01' });
+        await insertRate('TRANSPORT_MINIMUM', {
+          from: boundary,
+          unit: 'PER_TRIP',
+        });
+        await expect(
+          insertRate('TRANSPORT_MINIMUM', { from: '2027-01-01T00:00:00Z' }),
+        ).rejects.toMatchObject({ code: '23P01' });
+      });
+
+      it('requires PACKAGE_BASE to be package-only, fixed and componentless', async () => {
+        for (const invalid of [
+          { unit: 'FIXED' },
+          { serviceId, unit: 'FIXED' },
+          { packageId, unit: 'PER_TRIP' },
+          { packageId, componentId, unit: 'FIXED' },
+        ]) {
+          await expect(
+            insertRate('PACKAGE_BASE', invalid),
+          ).rejects.toMatchObject({ code: '23514' });
+        }
+        await insertRate('PACKAGE_BASE', { packageId, unit: 'FIXED' });
+      });
+
+      it('enforces tax ranges, required text, valid periods and tax-code history', async () => {
+        for (const percent of ['-0.0001', '100.0001', 'NaN']) {
+          await expect(insertTax('TEST_TAX', percent)).rejects.toMatchObject({
+            code: '23514',
+          });
+        }
+        await expect(insertTax('TEST_TAX', 'Infinity')).rejects.toMatchObject({
+          code: '22003',
+        });
+        await expect(insertTax('   ', '0')).rejects.toMatchObject({
+          code: '23514',
+        });
+        await expect(
+          insertTax('TEST_TAX', '0', start, null, '  '),
+        ).rejects.toMatchObject({ code: '23514' });
+        await expect(
+          insertTax('TEST_TAX', '0', '-infinity'),
+        ).rejects.toMatchObject({ code: '23514' });
+        await expect(
+          insertTax('TEST_TAX', '0', start, 'infinity'),
+        ).rejects.toMatchObject({ code: '23514' });
+        await expect(
+          insertTax('TEST_TAX', '0', start, start),
+        ).rejects.toMatchObject({ code: '23514' });
+        const [old] = await insertTax('TEST_TAX', '0', start, boundary);
+        const [current] = await insertTax('TEST_TAX', '100', boundary);
+        await insertTax('OTHER_TAX', '0');
+        await expect(insertTax('TEST_TAX', '50')).rejects.toMatchObject({
+          code: '23P01',
+        });
+        const taxes = db.getRepository(TaxRate);
+        expect((await taxes.findOneByOrFail({ id: old.id })).ratePercent).toBe(
+          '0.0000',
+        );
+        expect(
+          (await taxes.findOneByOrFail({ id: current.id })).ratePercent,
+        ).toBe('100.0000');
+      });
+
+      it('rolls back and reapplies pricing while preserving unrelated schema and btree_gist', async () => {
+        const unrelated = () =>
+          db.query(
+            `SELECT oid, relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
+           AND relkind = 'r' AND relname NOT IN ('price_rates','tax_rates') ORDER BY relname`,
+          );
+        const before = await unrelated();
+        await db.undoLastMigration();
+        expect(
+          await db.query(
+            `SELECT to_regclass('price_rates') AS price, to_regclass('tax_rates') AS tax,
+             to_regtype('pricing_unit_enum') AS unit,
+             EXISTS (SELECT FROM pg_extension WHERE extname = 'btree_gist') AS extension`,
+          ),
+        ).toEqual([{ price: null, tax: null, unit: null, extension: true }]);
+        expect(await unrelated()).toEqual(before);
+        expect((await db.runMigrations()).map(({ name }) => name)).toEqual([
+          'CreatePricingTables1796256000001',
+        ]);
+        expect(await unrelated()).toEqual(before);
+        expect(await db.getRepository(PriceRate).count()).toBe(0);
+        expect(await db.getRepository(TaxRate).count()).toBe(0);
+        const { upQueries } = await db.driver.createSchemaBuilder().log();
+        expect(
+          upQueries.filter(({ query }) =>
+            /\b(?:price_rates|tax_rates|pricing_unit_enum)\b/.test(query),
+          ),
+        ).toEqual([]);
+      });
     });
 
     it('holds both catalog row locks until the caller commits', async () => {
@@ -216,10 +557,12 @@ describe.skipIf(testPort === undefined)(
         'orders',
         'packages',
         'permissions',
+        'price_rates',
         'role_permissions',
         'roles',
         'service_components',
         'services',
+        'tax_rates',
         'users',
         'warehouses',
       ]);
