@@ -1,0 +1,386 @@
+import 'reflect-metadata';
+
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import request from 'supertest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+import { JwtAuthGuard } from '../../auth/jwt-auth.guard.js';
+import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
+import type { JwtVerificationService } from '../../auth/jwt-verification.service.js';
+import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { configureApp } from '../../config/configure-app.js';
+import { ConfigService } from '@nestjs/config';
+import { OrderStatus } from '../enums/order-status.enum.js';
+import { OrdersService } from '../services/orders.service.js';
+import { OrdersController } from './orders.controller.js';
+
+// Keep the real JwtAuthGuard and CurrentIdentity. Isolate only the external
+// JWT verifier and the business service; no Auth0 network or database access.
+vi.mock('../../auth/jwt-verification.service.js', () => ({
+  JwtVerificationService: class JwtVerificationService {},
+}));
+
+const ORDER = '00000000-0000-4000-8000-000000000002';
+const NEW = '00000000-0000-4000-8000-000000000003';
+const identity: JwtIdentity = {
+  auth0Id: 'auth0|customer',
+  clientId: 'client',
+  issuedAt: 1,
+  expiresAt: 2,
+  tokenBinding: 'a'.repeat(64),
+};
+const summary = {
+  id: ORDER,
+  orderNumber: 'ORD-000007',
+  serviceId: 3,
+  packageId: null,
+  status: OrderStatus.DRAFT,
+  version: 1,
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-01T10:00:00.000Z',
+};
+const noStorage = {
+  requested: false,
+  storageStartDate: null,
+  storageEndDate: null,
+  storageDays: null,
+};
+const requirements = {
+  missingFields: ['packageId'],
+  issues: [],
+  validation: {
+    localChecksPassed: false,
+    blockingSections: ['SERVICE'],
+    issues: [
+      {
+        code: 'REQUIRED_FIELD',
+        field: 'packageId',
+        message: 'Choose a package.',
+        severity: 'BLOCKING',
+        category: 'INPUT',
+        section: 'SERVICE',
+      },
+    ],
+    pendingChecks: [
+      'CATALOG_RECHECK',
+      'GEOGRAPHY_COVERAGE',
+      'OPERATIONAL_AVAILABILITY',
+      'WORKFLOW_PREREQUISITES',
+    ],
+  },
+};
+const service = {
+  createDraft: vi.fn(),
+  listOrders: vi.fn(),
+  getDraftDetails: vi.fn(),
+  updateDraft: vi.fn(),
+  deleteDraft: vi.fn(),
+  restartDraft: vi.fn(),
+};
+const verifyAccessToken = vi.fn();
+const testConfig: Record<string, unknown> = {
+  NODE_ENV: 'test',
+  CORS_ALLOWED_ORIGINS: [],
+  CORS_ALLOW_CREDENTIALS: false,
+  TRUSTED_PROXY_ADDRESSES: [],
+  HTTP_BODY_LIMIT_BYTES: 1024 * 1024,
+  SWAGGER_ENABLED: false,
+};
+
+describe('Orders HTTP contract (isolated controller, real application pipe/filter)', () => {
+  let app: NestExpressApplication;
+  let server: Parameters<typeof request>[0];
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [OrdersController],
+     providers: [
+  { provide: OrdersService, useValue: service },
+  {
+    provide: ConfigService,
+    useValue: {
+      get: (key: string) => testConfig[key],
+      getOrThrow: (key: string) => {
+        const value = testConfig[key];
+
+        if (value === undefined || value === null) {
+          throw new Error(`Missing test config: ${key}`);
+        }
+
+        return value;
+      },
+    },
+  },
+],
+
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(
+        new JwtAuthGuard({
+          verifyAccessToken,
+        } as unknown as JwtVerificationService),
+      )
+      .compile();
+
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+    server = app.getHttpServer() as Parameters<typeof request>[0];
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    verifyAccessToken.mockResolvedValue(identity);
+  });
+
+  it('protects routes before invoking the service', async () => {
+    const response = await request(server)
+      .post('/v1/orders')
+      .send({ serviceId: 3 });
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({
+      error: { code: 'ACCESS_TOKEN_REQUIRED' },
+    });
+    expect(service.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('returns 201 with Location for creation and 200 for resuming the same draft', async () => {
+    service.createDraft
+      .mockResolvedValueOnce({ created: true, order: summary })
+      .mockResolvedValueOnce({ created: false, order: summary });
+    const first = await request(server)
+      .post('/v1/orders')
+      .set('Authorization', 'Bearer verified')
+      .send({ serviceId: 3 });
+    expect(first.status).toBe(201);
+    expect(first.headers.location).toBe(`/v1/orders/${ORDER}`);
+    expect(first.body).toEqual({ created: true, order: summary });
+    const second = await request(server)
+      .post('/v1/orders')
+      .set('Authorization', 'Bearer verified')
+      .send({ serviceId: 3 });
+    expect(second.status).toBe(200);
+    expect(second.headers.location).toBeUndefined();
+    expect(second.body).toEqual({ created: false, order: summary });
+    expect(service.createDraft).toHaveBeenCalledWith(identity, {
+      serviceId: 3,
+    });
+  });
+
+  it('rejects spoofed identity, string body IDs and invalid UUIDs before service calls', async () => {
+    for (const body of [
+      { serviceId: 3, customerId: NEW },
+      { serviceId: '3' },
+      {},
+    ]) {
+      const response = await request(server)
+        .post('/v1/orders')
+        .set('Authorization', 'Bearer verified')
+        .send(body);
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({
+        error: { code: 'VALIDATION_ERROR' },
+      });
+    }
+    const invalid = await request(server)
+      .get('/v1/orders/not-a-uuid')
+      .set('Authorization', 'Bearer verified');
+    expect(invalid.status).toBe(400);
+    expect(service.createDraft).not.toHaveBeenCalled();
+    expect(service.getDraftDetails).not.toHaveBeenCalled();
+  });
+
+  it('uses the existing list with typed filters and default pagination to find a draft', async () => {
+    const page = {
+      items: [summary],
+      total: 1,
+      page: 1,
+      limit: 20,
+      totalPages: 1,
+    };
+    service.listOrders.mockResolvedValue(page);
+    const response = await request(server)
+      .get('/v1/orders?serviceId=3&status=DRAFT')
+      .set('Authorization', 'Bearer verified');
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(page);
+    expect(service.listOrders).toHaveBeenCalledWith(identity, {
+      serviceId: 3,
+      status: 'DRAFT',
+      page: 1,
+      limit: 20,
+    });
+    expect(service.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('loads the owner-scoped draft and keeps not-found and non-DRAFT errors distinct', async () => {
+    const details = {
+      ...summary,
+      customerNotes: null,
+      addresses: {},
+      stops: [],
+      windows: {},
+      contacts: {},
+      boxQuantity: null,
+      propertyDetails: null,
+      tripCount: null,
+      inspectionRequested: null,
+      extraComponentCodes: [],
+      temporaryStorage: noStorage,
+      requirements,
+    };
+    service.getDraftDetails
+      .mockResolvedValueOnce(details)
+      .mockRejectedValueOnce(
+        new BusinessException('ORDER_NOT_FOUND', 'Order was not found', 404),
+      )
+      .mockRejectedValueOnce(
+        new BusinessException(
+          'ORDER_NOT_DRAFT',
+          'Only a draft can be resumed',
+          409,
+        ),
+      );
+    const getDraft = () =>
+      request(server)
+        .get(`/v1/orders/${ORDER}`)
+        .set('Authorization', 'Bearer verified');
+    const success = await getDraft();
+    expect(success.status).toBe(200);
+    expect(success.body).toEqual(details);
+    expect(service.getDraftDetails).toHaveBeenCalledWith(identity, ORDER);
+    const missing = await getDraft();
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ error: { code: 'ORDER_NOT_FOUND' } });
+    const progressed = await getDraft();
+    expect(progressed.status).toBe(409);
+    expect(progressed.body).toMatchObject({
+      error: { code: 'ORDER_NOT_DRAFT' },
+    });
+  });
+
+  it('forwards partial updates and preserves the existing safe conflict envelope', async () => {
+    service.updateDraft
+      .mockResolvedValueOnce({
+        changed: true,
+        order: { ...summary, version: 2 },
+        requirements,
+        temporaryStorage: noStorage,
+      })
+      .mockRejectedValueOnce(
+        new BusinessException(
+          'ORDER_VERSION_CONFLICT',
+          'Refresh the draft',
+          409,
+        ),
+      )
+      .mockRejectedValueOnce(
+        new BusinessException(
+          'DRAFT_VALIDATION_FAILED',
+          'Invalid draft changes',
+          422,
+          [{ code: 'FIELD_NOT_APPLICABLE', field: 'boxQuantity', message: 'This field is not applicable.' }],
+        ),
+      );
+    const patch = { expectedVersion: 1, boxQuantity: 4 };
+    const success = await request(server)
+      .patch(`/v1/orders/${ORDER}`)
+      .set('Authorization', 'Bearer verified')
+      .send(patch);
+    expect(success.status).toBe(200);
+    expect(success.body).toEqual({
+      changed: true,
+      order: { ...summary, version: 2 },
+      requirements,
+      temporaryStorage: noStorage,
+    });
+    expect(service.updateDraft).toHaveBeenCalledWith(identity, ORDER, patch);
+    const conflict = await request(server)
+      .patch(`/v1/orders/${ORDER}`)
+      .set('Authorization', 'Bearer verified')
+      .send(patch);
+    expect(conflict.status).toBe(409);
+    expect(conflict.body).toEqual({
+      error: {
+        code: 'ORDER_VERSION_CONFLICT',
+        message: 'Refresh the draft',
+        details: [],
+      },
+    });
+    expect(conflict.headers['x-request-id']).toBeTruthy();
+    const invalid = await request(server)
+      .patch(`/v1/orders/${ORDER}`)
+      .set('Authorization', 'Bearer verified')
+      .send(patch);
+    expect(invalid.status).toBe(422);
+    expect(invalid.body.error.details).toEqual([
+      { code: 'FIELD_NOT_APPLICABLE', field: 'boxQuantity', message: 'This field is not applicable.' },
+    ]);
+  });
+
+  it('requires a delete version and sends no response body on success', async () => {
+    const invalid = await request(server)
+      .delete(`/v1/orders/${ORDER}`)
+      .set('Authorization', 'Bearer verified');
+    expect(invalid.status).toBe(400);
+    expect(service.deleteDraft).not.toHaveBeenCalled();
+    const response = await request(server)
+      .delete(`/v1/orders/${ORDER}?expectedVersion=1`)
+      .set('Authorization', 'Bearer verified');
+    expect(response.status).toBe(204);
+    expect(response.text).toBe('');
+    expect(service.deleteDraft).toHaveBeenCalledWith(identity, ORDER, {
+      expectedVersion: 1,
+    });
+  });
+
+  it('restarts using the explicit version only and returns the replacement Location', async () => {
+    const replacement = { ...summary, id: NEW, orderNumber: 'ORD-000008' };
+    service.restartDraft.mockResolvedValue(replacement);
+    const response = await request(server)
+      .post(`/v1/orders/${ORDER}/restart`)
+      .set('Authorization', 'Bearer verified')
+      .send({ expectedVersion: 1 });
+    expect(response.status).toBe(201);
+    expect(response.headers.location).toBe(`/v1/orders/${NEW}`);
+    expect(response.body).toEqual(replacement);
+    expect(service.restartDraft).toHaveBeenCalledWith(identity, ORDER, {
+      expectedVersion: 1,
+    });
+  });
+
+  it('documents all six candidate operations, bearer auth and both create statuses in Swagger', () => {
+    const doc = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().addBearerAuth().build(),
+    );
+    expect(doc.paths['/v1/orders']?.post?.responses).toHaveProperty('201');
+    expect(doc.paths['/v1/orders']?.post?.responses).toHaveProperty('200');
+    expect(doc.paths['/v1/orders']?.post?.security).toEqual([{ bearer: [] }]);
+    expect(doc.paths['/v1/orders']?.get).toBeDefined();
+    expect(doc.paths['/v1/orders/{orderId}']?.get).toBeDefined();
+    expect(doc.paths['/v1/orders/{orderId}']?.patch?.responses).toHaveProperty(
+      '422',
+    );
+    expect(doc.paths['/v1/orders/{orderId}']?.delete?.responses).toHaveProperty(
+      '204',
+    );
+    expect(
+      doc.paths['/v1/orders/{orderId}/restart']?.post?.responses,
+    ).toHaveProperty('201');
+  });
+});
