@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Min-Ela API v1",
-    "description": "Frontend handoff for 60 versioned API operations, including gated admin contracts. Email sync has two request examples. Keep customer and staff access tokens and fixture values in a private local environment. Customer quote routes cover CUS-016/017/018/020; automatic issuance is currently blocked until Finance supplies approved tax treatment.",
+    "description": "Frontend handoff for 61 versioned API operations, including gated admin contracts. Email sync has two request examples. Keep customer and staff access tokens and fixture values in a private local environment. Customer quote routes cover CUS-016/017/018/020; development uses a temporary zero-tax policy; production issuance remains blocked until Finance supplies approved tax treatment.",
     "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -2633,6 +2633,21 @@
           "response": []
         },
         {
+          "name": "Get my order timeline",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/timeline",
+            "description": "Requires orders.read OWN. Returns chronological order events for the customer's own order without internal audit data."
+          },
+          "response": []
+        },
+        {
           "name": "Save box rental draft step",
           "request": {
             "method": "PATCH",
@@ -2734,7 +2749,7 @@
               }
             ],
             "url": "{{baseUrl}}/v1/orders/{{orderId}}/quotes",
-            "description": "CUS-016. Requires an owned order and its current version. Current automatic calculation supports Furniture Moving Single Trip without add-ons. The development tax policy is UNKNOWN, so issuance currently returns QUOTE_TAX_POLICY_REQUIRED until Finance configures tax treatment. Save response.id as quoteId and response.baseOrderVersion as the current orderVersion.",
+            "description": "CUS-016. Requires an owned order and its current version. Current automatic calculation supports Furniture Moving Single Trip without add-ons. Development uses a temporary zero-tax policy (NON_TAXABLE); production issuance remains blocked until Finance supplies approved tax treatment. Save response.id as quoteId and response.baseOrderVersion as the current orderVersion.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",

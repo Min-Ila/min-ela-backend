@@ -1,7 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 
-import { BusinessException } from '../../common/exceptions/business.exception.js';
 import {
   DEVELOPMENT_DEFAULT_TAX_CLASSIFICATION,
   DEVELOPMENT_QUOTE_TTL_MINUTES,

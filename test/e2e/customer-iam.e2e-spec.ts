@@ -1208,6 +1208,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'GET /v1/orders',
         'POST /v1/orders',
         'GET /v1/orders/{orderId}',
+        'GET /v1/orders/{orderId}/timeline',
         'PATCH /v1/orders/{orderId}',
         'DELETE /v1/orders/{orderId}',
         'POST /v1/orders/{orderId}/restart',
