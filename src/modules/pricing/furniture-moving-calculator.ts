@@ -1,6 +1,12 @@
 import { ElevatorType } from '../../geography/constants/address.enums.js';
 import type { RouteResult } from '../../geography/services/routing.service.js';
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
+import {
+  formatDecimal,
+  fourDecimalDigits,
+  readRoadMeters,
+  roundMoney,
+} from './calculation-decimals.js';
 import { getCommercialRateRule } from './commercial-rate-rules.js';
 import { isRateAmount, MAX_PRICING_REFERENCE_ID } from './rate-input-rules.js';
 import { RATE_REGISTRY, SUPPORTED_CURRENCY } from './rate-registry.js';
@@ -140,35 +146,6 @@ function getFloorFacts(
   };
 }
 
-function getMeters(meters: number | undefined) {
-  if (typeof meters !== 'number' || !Number.isFinite(meters) || meters < 0) {
-    throw new FurnitureMovingCalculationError(
-      'DISTANCE_INVALID',
-      'A confirmed nonnegative road distance is required',
-    );
-  }
-
-  // Expand the decimal representation of the Geography measurement before doing money arithmetic.
-  const [mantissa, exponent = '0'] = String(meters).split('e');
-  const [whole, fraction = ''] = mantissa.split('.');
-  const scale = fraction.length - Number(exponent);
-  const digits = BigInt(whole + fraction);
-  return {
-    digits: digits * 10n ** BigInt(Math.max(0, -scale)),
-    scale: Math.max(0, scale),
-  };
-}
-
-function formatDecimal(digits: bigint, scale: number, fixed = false): string {
-  if (scale === 0) return digits.toString();
-  const padded = digits.toString().padStart(scale + 1, '0');
-  const whole = padded.slice(0, -scale);
-  const fraction = padded.slice(-scale);
-  if (fixed) return whole + '.' + fraction;
-  const significantFraction = fraction.replace(/0+$/, '');
-  return significantFraction ? whole + '.' + significantFraction : whole;
-}
-
 function validateTariff(
   type: TariffType,
   resolved: ResolvedRate,
@@ -206,11 +183,6 @@ function validateTariff(
   }
 }
 
-function fourDecimalDigits(amount: string): bigint {
-  const [whole, fraction = ''] = amount.split('.');
-  return BigInt(whole + fraction.padEnd(4, '0'));
-}
-
 export function calculateFurnitureMoving(
   input: FurnitureMovingInput,
 ): FurnitureMovingResult {
@@ -228,7 +200,13 @@ export function calculateFurnitureMoving(
   }
 
   const tripCount = getTripCount(trips);
-  const meters = getMeters(route?.distanceMeters);
+  const meters = readRoadMeters(route?.distanceMeters);
+  if (!meters) {
+    throw new FurnitureMovingCalculationError(
+      'DISTANCE_INVALID',
+      'A confirmed nonnegative road distance is required',
+    );
+  }
   const origin = getFloorFacts(input.origin, 'Origin');
   const destination = getFloorFacts(input.destination, 'Destination');
   for (const type of tariffTypes) {
@@ -285,13 +263,8 @@ export function calculateFurnitureMoving(
     );
   }
 
-  const roundingFactor = 10n ** BigInt(amountScale - 2);
-  const roundedCents = (subtotalDigits + roundingFactor / 2n) / roundingFactor;
-  // Retain exact intermediate precision while keeping amounts within the 15 integer digits of NUMERIC(19,4).
-  if (
-    subtotalDigits >= 10n ** BigInt(15 + amountScale) ||
-    roundedCents >= 10n ** 17n
-  ) {
+  const subtotal = roundMoney(subtotalDigits, amountScale);
+  if (subtotal === undefined) {
     throw new FurnitureMovingCalculationError(
       'AMOUNT_OVERFLOW',
       'Furniture Moving subtotal exceeds monetary range',
@@ -310,6 +283,6 @@ export function calculateFurnitureMoving(
     destination,
     charges,
     exactSubtotal: formatDecimal(subtotalDigits, amountScale),
-    subtotal: formatDecimal(roundedCents, 2, true),
+    subtotal,
   };
 }
