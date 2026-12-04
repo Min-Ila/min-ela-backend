@@ -3,6 +3,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   JoinColumn,
   ManyToOne,
@@ -19,6 +20,11 @@ import { UserEntity } from '../../users/user.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 
 @Entity('orders')
+@ForeignKey('QuoteEntity', ['acceptedQuoteId', 'id'], ['id', 'orderId'], {
+  name: 'FK_orders_accepted_quote',
+  onDelete: 'RESTRICT',
+  onUpdate: 'RESTRICT',
+})
 @Index('UQ_orders_customer_service_draft', ['customerId', 'serviceId'], {
   unique: true,
   where: `"status" = 'DRAFT'`,
