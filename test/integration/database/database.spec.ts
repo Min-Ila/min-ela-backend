@@ -20,6 +20,13 @@ import { DeliveryZone } from '../../../src/geography/entities/delivery-zone.enti
 import { PriceRate } from '../../../src/modules/pricing/entities/price-rate.entity.js';
 import { TaxRate } from '../../../src/modules/pricing/entities/tax-rate.entity.js';
 import { PRICING_UNITS } from '../../../src/modules/pricing/rate-registry.js';
+import { QuoteEntity } from '../../../src/modules/quotes/entities/quote.entity.js';
+import { QuoteLineEntity } from '../../../src/modules/quotes/entities/quote-line.entity.js';
+import {
+  QuoteLineSource,
+  QuoteLineType,
+  QuoteType,
+} from '../../../src/modules/quotes/quote.enums.js';
 import { OrdersService } from '../../../src/orders/services/orders.service.js';
 import { OrdersCatalogAdapter } from '../../../src/orders/adapters/catalog.adapter.js';
 import { OrdersAuditAdapter } from '../../../src/orders/adapters/audit.adapter.js';
@@ -569,6 +576,8 @@ describe.skipIf(testPort === undefined)(
         'packages',
         'permissions',
         'price_rates',
+        'quote_lines',
+        'quotes',
         'role_permissions',
         'roles',
         'service_components',
@@ -909,6 +918,7 @@ describe.skipIf(testPort === undefined)(
     });
 
     it('runs customer draft commands atomically with real audit, RBAC, idempotency and reference protection', async () => {
+      await db.transaction(seedServices);
       const account = await db.getRepository(UserEntity).save(user());
       const other = await db.getRepository(UserEntity).save(user());
       const audit = new AuditService();
@@ -1097,27 +1107,67 @@ describe.skipIf(testPort === undefined)(
           );
         }
 
-        // Minimal future Quotes reference in this isolated test database only.
-        await db.query(
-          'CREATE TABLE quotes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid NOT NULL REFERENCES orders(id) ON DELETE RESTRICT)',
+        // Use a separate draft because a real issued quote cannot be removed
+        // to make the protected draft disposable again.
+        const { order: protectedDraft } = await orders.createDraft(
+          otherIdentity,
+          { serviceId: service.id },
+          req(),
+          req(),
         );
-        try {
-          await db.query('INSERT INTO quotes(order_id) VALUES ($1)', [id]);
-          await expect(
-            orders.deleteDraft(
-              identity,
-              id,
-              { expectedVersion: 2 },
-              req(),
-              keys.delete,
-            ),
-          ).rejects.toMatchObject({ code: 'DRAFT_HAS_PROTECTED_REFERENCES' });
-          expect(await db.getRepository(OrderEntity).existsBy({ id })).toBe(
-            true,
-          );
-        } finally {
-          await db.query('DROP TABLE quotes');
-        }
+        await db.transaction(async (manager) => {
+          const quoteId = randomUUID();
+          const amount = '100.0000';
+          await manager.insert(QuoteEntity, {
+            id: quoteId,
+            orderId: protectedDraft.id,
+            quoteNo: 1,
+            serviceId: service.id,
+            baseOrderVersion: protectedDraft.version,
+            quoteType: QuoteType.FINAL,
+            requestSnapshot: { schema_version: 1 },
+            requestHash: 'a'.repeat(64),
+            componentsSnapshot: { schema_version: 1 },
+            pricingEngineVersion: 'reference-protection-fixture',
+            currencyCode: 'SYP',
+            subtotal: amount,
+            surchargeTotal: '0',
+            discountTotal: '0',
+            taxTotal: '0',
+            serviceTotal: amount,
+            depositTotal: '0',
+            grandTotal: amount,
+            expiresAt: new Date('2099-01-01T00:00:00Z'),
+          });
+          await manager.insert(QuoteLineEntity, {
+            quoteId,
+            lineNo: 1,
+            lineType: QuoteLineType.BASE,
+            sourceType: QuoteLineSource.CODE,
+            descriptionSnapshot: 'Reference protection fixture',
+            lineTotal: amount,
+            calculationSnapshot: { schema_version: 1 },
+          });
+        });
+        await expect(
+          orders.deleteDraft(
+            otherIdentity,
+            protectedDraft.id,
+            { expectedVersion: protectedDraft.version },
+            req(),
+            req(),
+          ),
+        ).rejects.toMatchObject({ code: 'DRAFT_HAS_PROTECTED_REFERENCES' });
+        expect(
+          await db
+            .getRepository(OrderEntity)
+            .existsBy({ id: protectedDraft.id }),
+        ).toBe(true);
+        expect(
+          await db
+            .getRepository(QuoteEntity)
+            .existsBy({ orderId: protectedDraft.id }),
+        ).toBe(true);
         expect(await auditCount()).toBe(2);
         const replacement = await orders.restartDraft(
           identity,
