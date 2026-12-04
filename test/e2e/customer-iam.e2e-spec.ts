@@ -1205,6 +1205,12 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'POST /v1/addresses',
         'PATCH /v1/addresses/{id}',
         'DELETE /v1/addresses/{id}',
+        'GET /v1/orders',
+        'POST /v1/orders',
+        'GET /v1/orders/{orderId}',
+        'PATCH /v1/orders/{orderId}',
+        'DELETE /v1/orders/{orderId}',
+        'POST /v1/orders/{orderId}/restart',
         'GET /v1/admin/areas',
         'PATCH /v1/admin/areas/delivery-zone',
         'GET /v1/admin/governorates',
@@ -1263,6 +1269,23 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         expect(document.paths[path].get).toMatchObject({ responses: codes });
       }
 
+      for (const [method, path] of [
+        ['post', '/v1/orders'],
+        ['patch', '/v1/orders/{orderId}'],
+        ['delete', '/v1/orders/{orderId}'],
+        ['post', '/v1/orders/{orderId}/restart'],
+      ] as const) {
+        expect(document.paths[path][method]).toMatchObject({
+          parameters: expect.arrayContaining([
+            expect.objectContaining({
+              name: 'Idempotency-Key',
+              in: 'header',
+              required: true,
+            }),
+          ]),
+        });
+      }
+
       const collection = JSON.parse(
         await readHandoff('postman_collection.json'),
       ) as {
@@ -1277,6 +1300,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       );
       const postmanPath = (url: string) =>
         url
+          .split('?')[0]
           .replace(/^\{\{baseUrl\}\}/, '')
           .replace(
             /\{\{(?:addressId|governorateId|deliveryZoneId)\}\}/g,

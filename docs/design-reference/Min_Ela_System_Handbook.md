@@ -109,7 +109,7 @@
 | New — execution ownership | الأولويات فقط؛ الفريق يختار المسؤوليات دون تعيين D1/D2/D3 مسبقاً |
 | RC4 | services.name_en/slug وservice_components.name_en محفوظة؛ refunds.CANCELLED موجودة؛ تفاصيل القيود والتوفيق موثقة في ERD كخيارات هندسية للمراجعة |
 
-تُوثّق أدلة إعادة التحقق المحلي وقبول الاختبارات السابقة من مالك المشروع في [دليل الاختبارات](../test/README.md#evidence-for-end-transitional-mode). يتطلب تفعيل Auth0 في بيئة النشر أدلة من المستأجر المستهدف وفق [دليل التفعيل](../README.md#contact-management-and-auth0-rollout).
+تُوثّق أدلة إعادة التحقق المحلي وقبول الاختبارات السابقة من مالك المشروع في [دليل الاختبارات](../../test/README.md#evidence-for-end-transitional-mode). يتطلب تفعيل Auth0 في بيئة النشر أدلة من المستأجر المستهدف وفق [دليل التفعيل](../../README.md#contact-management-and-auth0-rollout).
 
 تفاصيل تنفيذ IAM-14 وشروط تفعيل المسارات الاجتماعية موثقة في [IAM Decision Register](IAM_Decision_Register.md).
 

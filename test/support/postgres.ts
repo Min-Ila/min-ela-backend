@@ -23,6 +23,7 @@ import { CreatePackagesTable1796163669797 } from '../../src/database/migrations/
 import { CreateWarehouses1796219017809 } from '../../src/database/migrations/1796219017809-CreateWarehouses.js';
 import { CreateOrders1796256000000 } from '../../src/database/migrations/1796256000000-CreateOrders.js';
 import { CreatePricingTables1796256000001 } from '../../src/database/migrations/1796256000001-CreatePricingTables.js';
+import { GrantOrderDraftDelete1796342400000 } from '../../src/database/migrations/1796342400000-GrantOrderDraftDelete.js';
 import { Address } from '../../src/geography/entities/address.entity.js';
 import { Area } from '../../src/geography/entities/area.entity.js';
 import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
@@ -67,6 +68,7 @@ export const migrations = [
   CreateWarehouses1796219017809,
   CreateOrders1796256000000,
   CreatePricingTables1796256000001,
+  GrantOrderDraftDelete1796342400000,
 ];
 
 export const authMigrations = [
@@ -84,7 +86,8 @@ export const developMigrations = migrations.filter(
     migration !== CreateIdempotencyKeys1796071285072 &&
     migration !== CreateAuditLogs1796071285073 &&
     migration !== CreateOrders1796256000000 &&
-    migration !== CreatePricingTables1796256000001,
+    migration !== CreatePricingTables1796256000001 &&
+    migration !== GrantOrderDraftDelete1796342400000,
 );
 
 type TestDatabase =

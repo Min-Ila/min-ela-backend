@@ -13,7 +13,7 @@ Also run `npx --no-install tsc --noEmit`, `npm run lint`, and `npm run build`. U
 
 Redis defaults to `redis://127.0.0.1:6379/15`. Prefer a disposable Redis instance. Set `OTP_TEST_REDIS_URL` to override the port; the test only accepts loopback Redis on database 15. OTP keys use a random test namespace and cleanup only scans and removes that namespace. The HTTP limiter uses a random tag namespace and its counters expire.
 
-Start a fresh local test PostgreSQL server separate from development. Use empty databases owned and accessed by `min_ela_test`. The fixtures require an explicit loopback port other than 5432 and verify the database, owner and empty catalog before applying migrations. The integration suite checks all 18 migrations, foreign keys, concurrent uniqueness, TypeORM schema drift and the warehouse identity constraints. Two upgrade cases first apply the migration lists from the merge parents, insert fixture data and then apply the pending merged migrations.
+Start a fresh local test PostgreSQL server separate from development. Use empty databases owned and accessed by `min_ela_test`. The fixtures require an explicit loopback port other than 5432 and verify the database, owner and empty catalog before applying migrations. The integration suite checks all 19 migrations, foreign keys, concurrent uniqueness, TypeORM schema drift and the warehouse identity constraints. Two upgrade cases first apply the migration lists from the merge parents, insert fixture data and then apply the pending merged migrations.
 
 The following PowerShell commands start disposable Docker services.
 
@@ -32,7 +32,7 @@ npm run test:e2e
 docker stop min-ela-test-redis min-ela-test-postgres
 ```
 
-With `POSTGRES_TEST_PORT` unset, Vitest skips the PostgreSQL cases and the database-backed HTTP suite. CI supplies the fresh databases and Redis. The database suite verifies that the test migration and entity lists match the source tree. The HTTP suite exercises the merged Nest application, checks all 45 operations in the live OpenAPI document and Postman collection, and tests public access, address ownership, staff eligibility and the Admin MFA gates. It also checks IAM transaction and cleanup failures. It uses new Redis namespaces per run and removes only its own operation and OTP keys. HTTP rate keys expire on their own.
+With `POSTGRES_TEST_PORT` unset, Vitest skips the PostgreSQL cases and the database-backed HTTP suite. CI supplies the fresh databases and Redis. The database suite verifies that the test migration and entity lists match the source tree. The HTTP suite exercises the merged Nest application, checks all 51 operations in the live OpenAPI document and Postman collection, and tests public access, address ownership, staff eligibility and the Admin MFA gates. It also checks IAM transaction and cleanup failures. It uses new Redis namespaces per run and removes only its own operation and OTP keys. HTTP rate keys expire on their own.
 
 Contact tests exercise disabled flags, signed claim parsing, password regression, Google and Apple phone changes, Google email authority and freshness, token and operation binding, conflicting and concurrent confirmations, transaction rollback, ambiguous commit handling and dependency failures. OTP integration uses real Redis and fake SMS. It checks purpose isolation, the 300-second challenge and the 600-second social proof limit and earlier token deadline. The tests exercise the reserved recovery OTP purpose at the service layer. Phone Recovery is a Post-MVP workflow.
 

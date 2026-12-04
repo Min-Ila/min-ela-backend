@@ -17,8 +17,14 @@ import { OrderTransportDetailsEntity } from '../entities/order-transport-details
 import { OrderStatusHistoryEntity } from '../entities/order-status-history.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { ORDER_DRAFT_DELETE_PERMISSION } from './order-draft-deletion.port.js';
+import { IdempotencyService } from '../../idempotency/idempotency.service.js';
+import {
+  IdempotencyStatus,
+  type IdempotencyKeyEntity,
+} from '../../idempotency/idempotency-key.entity.js';
 import { OrdersService } from './orders.service.js';
 
+const REQUEST_ID = '00000000-0000-4000-8000-000000000099';
 const CUSTOMER = '00000000-0000-4000-8000-000000000001';
 const OLD = '00000000-0000-4000-8000-000000000002';
 const NEW = '00000000-0000-4000-8000-000000000003';
@@ -110,8 +116,18 @@ function setup() {
   };
   const protection = {
     assertNoProtectedReferences: vi.fn().mockResolvedValue(undefined),
-    appendDraftDeletionAudit: vi.fn().mockResolvedValue(undefined),
   };
+  const audit = { appendDraftAudit: vi.fn().mockResolvedValue(undefined) };
+  const idempotency = new IdempotencyService();
+  vi.spyOn(idempotency, 'begin').mockImplementation(
+    async (_manager, request) =>
+      ({
+        id: 'request',
+        requestHash: request.requestHash,
+        status: IdempotencyStatus.IN_PROGRESS,
+      }) as IdempotencyKeyEntity,
+  );
+  vi.spyOn(idempotency, 'complete').mockResolvedValue(undefined);
   const service = new OrdersService(
     dataSource as unknown as DataSource,
     users as unknown as UsersService,
@@ -122,6 +138,8 @@ function setup() {
       projectDraftAddressSnapshot: vi.fn(),
     },
     protection,
+    audit,
+    idempotency,
   );
   return {
     order,
@@ -133,6 +151,7 @@ function setup() {
     roles,
     catalog,
     protection,
+    audit,
     service,
   };
 }
@@ -142,7 +161,13 @@ describe('Draft discard and restart', () => {
     const discard = setup();
     discard.roles.getPermissionScope.mockResolvedValue(null);
     await expect(
-      discard.service.deleteDraft(identity, OLD, expected),
+      discard.service.deleteDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'ORDER_ACCESS_DENIED' });
     expect(discard.roles.getPermissionScope).toHaveBeenCalledWith(
       5,
@@ -155,7 +180,13 @@ describe('Draft discard and restart', () => {
       .mockResolvedValueOnce(PermissionScope.OWN)
       .mockResolvedValueOnce(null);
     await expect(
-      restart.service.restartDraft(identity, OLD, expected),
+      restart.service.restartDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'ORDER_ACCESS_DENIED' });
     expect(restart.roles.getPermissionScope).toHaveBeenNthCalledWith(
       1,
@@ -183,7 +214,13 @@ describe('Draft discard and restart', () => {
               : { ...ctx.order, version: 5 },
         );
       await expect(
-        ctx.service.deleteDraft(identity, OLD, expected),
+        ctx.service.deleteDraft(
+          identity,
+          OLD,
+          expected,
+          REQUEST_ID,
+          'draft-test-key',
+        ),
       ).rejects.toMatchObject({
         code:
           scenario === 'absent'
@@ -210,14 +247,26 @@ describe('Draft discard and restart', () => {
       .mockReset()
       .mockResolvedValue({ ...lifecycle.order, acceptedQuoteId: NEW });
     await expect(
-      lifecycle.service.deleteDraft(identity, OLD, expected),
+      lifecycle.service.deleteDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'DRAFT_HAS_PROTECTED_REFERENCES' });
     expect(lifecycle.orders.delete).not.toHaveBeenCalled();
 
     const historic = setup();
     historic.history.existsBy.mockResolvedValue(true);
     await expect(
-      historic.service.deleteDraft(identity, OLD, expected),
+      historic.service.deleteDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'DRAFT_HAS_PROTECTED_REFERENCES' });
     expect(
       historic.protection.assertNoProtectedReferences,
@@ -230,19 +279,31 @@ describe('Draft discard and restart', () => {
       protectedReference,
     );
     await expect(
-      external.service.deleteDraft(identity, OLD, expected),
+      external.service.deleteDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toBe(protectedReference);
     expect(external.orders.delete).not.toHaveBeenCalled();
     external.children.forEach((repo) =>
       expect(repo.delete).not.toHaveBeenCalled(),
     );
-    expect(external.protection.appendDraftDeletionAudit).not.toHaveBeenCalled();
+    expect(external.audit.appendDraftAudit).not.toHaveBeenCalled();
   });
 
   it('discards only owned draft rows and writes redacted audit without requiring an active service', async () => {
     const ctx = setup();
     await expect(
-      ctx.service.deleteDraft(identity, OLD, expected),
+      ctx.service.deleteDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).resolves.toBeUndefined();
     expect(ctx.dataSource.transaction).toHaveBeenCalledTimes(1);
     expect(ctx.history.existsBy).toHaveBeenCalledWith({ orderId: OLD });
@@ -263,12 +324,11 @@ describe('Draft discard and restart', () => {
       status: OrderStatus.DRAFT,
       version: 4,
     });
-    expect(
-      ctx.protection.appendDraftDeletionAudit,
-    ).toHaveBeenCalledExactlyOnceWith(
+    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledExactlyOnceWith(
       {
         action: 'DRAFT_DELETED',
         actorId: CUSTOMER,
+        requestId: REQUEST_ID,
         before: {
           id: OLD,
           orderNumber: 'ORD-000007',
@@ -282,7 +342,7 @@ describe('Draft discard and restart', () => {
       ctx.manager,
     );
     expect(
-      ctx.protection.appendDraftDeletionAudit.mock.invocationCallOrder[0],
+      ctx.audit.appendDraftAudit.mock.invocationCallOrder[0],
     ).toBeGreaterThan(parentDelete);
     expect(ctx.catalog.assertServiceCanStartDraft).not.toHaveBeenCalled();
     expect(ctx.orders.insert).not.toHaveBeenCalled();
@@ -293,7 +353,13 @@ describe('Draft discard and restart', () => {
     const inactive = new Error('service inactive');
     ctx.catalog.assertServiceCanStartDraft.mockRejectedValue(inactive);
     await expect(
-      ctx.service.restartDraft(identity, OLD, expected),
+      ctx.service.restartDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toBe(inactive);
     expect(ctx.catalog.assertServiceCanStartDraft).toHaveBeenCalledWith(
       3,
@@ -305,7 +371,13 @@ describe('Draft discard and restart', () => {
 
   it('restarts with a fresh ID, number and config, in the same transaction', async () => {
     const ctx = setup();
-    const result = await ctx.service.restartDraft(identity, OLD, expected);
+    const result = await ctx.service.restartDraft(
+      identity,
+      OLD,
+      expected,
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(ctx.dataSource.transaction).toHaveBeenCalledTimes(1);
     expect(ctx.orders.insert).toHaveBeenCalledExactlyOnceWith({
       orderNumber: 'ORD-000008',
@@ -323,12 +395,11 @@ describe('Draft discard and restart', () => {
     expect(ctx.orders.delete.mock.invocationCallOrder[0]).toBeGreaterThan(
       ctx.catalog.assertServiceCanStartDraft.mock.invocationCallOrder[0]!,
     );
-    expect(
-      ctx.protection.appendDraftDeletionAudit,
-    ).toHaveBeenCalledExactlyOnceWith(
+    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledExactlyOnceWith(
       {
         action: 'DRAFT_RESTARTED',
         actorId: CUSTOMER,
+        requestId: REQUEST_ID,
         before: {
           id: OLD,
           orderNumber: 'ORD-000007',
@@ -365,19 +436,27 @@ describe('Draft discard and restart', () => {
     const unavailable = new Error('database unavailable');
     insertFailure.orders.insert.mockRejectedValue(unavailable);
     await expect(
-      insertFailure.service.restartDraft(identity, OLD, expected),
+      insertFailure.service.restartDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toBe(unavailable);
     expect(insertFailure.orders.delete).toHaveBeenCalledTimes(1);
-    expect(
-      insertFailure.protection.appendDraftDeletionAudit,
-    ).not.toHaveBeenCalled();
+    expect(insertFailure.audit.appendDraftAudit).not.toHaveBeenCalled();
 
     const auditFailure = setup();
-    auditFailure.protection.appendDraftDeletionAudit.mockRejectedValue(
-      unavailable,
-    );
+    auditFailure.audit.appendDraftAudit.mockRejectedValue(unavailable);
     await expect(
-      auditFailure.service.restartDraft(identity, OLD, expected),
+      auditFailure.service.restartDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toBe(unavailable);
     expect(auditFailure.orders.insert).toHaveBeenCalledTimes(1);
     expect(auditFailure.dataSource.transaction).toHaveBeenCalledTimes(1);
@@ -393,16 +472,28 @@ describe('Draft discard and restart', () => {
       ),
     );
     await expect(
-      fk.service.deleteDraft(identity, OLD, expected),
+      fk.service.deleteDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'DRAFT_HAS_PROTECTED_REFERENCES' });
-    expect(fk.protection.appendDraftDeletionAudit).not.toHaveBeenCalled();
+    expect(fk.audit.appendDraftAudit).not.toHaveBeenCalled();
 
     const cas = setup();
     cas.orders.delete.mockResolvedValue({ affected: 0 });
     await expect(
-      cas.service.deleteDraft(identity, OLD, expected),
+      cas.service.deleteDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
-    expect(cas.protection.appendDraftDeletionAudit).not.toHaveBeenCalled();
+    expect(cas.audit.appendDraftAudit).not.toHaveBeenCalled();
 
     const duplicate = setup();
     duplicate.orders.insert.mockRejectedValue(
@@ -416,11 +507,15 @@ describe('Draft discard and restart', () => {
       ),
     );
     await expect(
-      duplicate.service.restartDraft(identity, OLD, expected),
+      duplicate.service.restartDraft(
+        identity,
+        OLD,
+        expected,
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'DRAFT_CONFLICT' });
-    expect(
-      duplicate.protection.appendDraftDeletionAudit,
-    ).not.toHaveBeenCalled();
+    expect(duplicate.audit.appendDraftAudit).not.toHaveBeenCalled();
     expect(duplicate.orders.findOne).toHaveBeenCalledTimes(1);
   });
 });

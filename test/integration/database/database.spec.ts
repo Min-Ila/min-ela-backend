@@ -20,6 +20,12 @@ import { DeliveryZone } from '../../../src/geography/entities/delivery-zone.enti
 import { PriceRate } from '../../../src/modules/pricing/entities/price-rate.entity.js';
 import { TaxRate } from '../../../src/modules/pricing/entities/tax-rate.entity.js';
 import { PRICING_UNITS } from '../../../src/modules/pricing/rate-registry.js';
+import { OrdersService } from '../../../src/orders/services/orders.service.js';
+import { OrdersCatalogAdapter } from '../../../src/orders/adapters/catalog.adapter.js';
+import { OrdersAuditAdapter } from '../../../src/orders/adapters/audit.adapter.js';
+import { OrdersDraftDeletionAdapter } from '../../../src/orders/adapters/draft-deletion.adapter.js';
+import { OrderEntity } from '../../../src/orders/entities/order.entity.js';
+import { OrderBoxDetailsEntity } from '../../../src/orders/entities/order-box-details.entity.js';
 import { CatalogAuditAdapter } from '../../../src/modules/catalog/catalog-audit.adapter.js';
 import { ServiceComponentCode } from '../../../src/modules/catalog/constants/service-component-code.js';
 import { ServiceComponent } from '../../../src/modules/catalog/entities/service-component.entity.js';
@@ -426,6 +432,8 @@ describe.skipIf(testPort === undefined)(
            AND relkind = 'r' AND relname NOT IN ('price_rates','tax_rates') ORDER BY relname`,
           );
         const before = await unrelated();
+        // The Orders permission migration follows Pricing in the merged history.
+        await db.undoLastMigration();
         await db.undoLastMigration();
         expect(
           await db.query(
@@ -437,6 +445,7 @@ describe.skipIf(testPort === undefined)(
         expect(await unrelated()).toEqual(before);
         expect((await db.runMigrations()).map(({ name }) => name)).toEqual([
           'CreatePricingTables1796256000001',
+          'GrantOrderDraftDelete1796342400000',
         ]);
         expect(await unrelated()).toEqual(before);
         expect(await db.getRepository(PriceRate).count()).toBe(0);
@@ -895,6 +904,287 @@ describe.skipIf(testPort === undefined)(
           service.recordProofConsumption(manager, proofId),
         ),
       ).rejects.toMatchObject({ code: 'PHONE_VERIFICATION_ALREADY_USED' });
+    });
+
+    it('runs customer draft commands atomically with real audit, RBAC, idempotency and reference protection', async () => {
+      const account = await db.getRepository(UserEntity).save(user());
+      const other = await db.getRepository(UserEntity).save(user());
+      const audit = new AuditService();
+      const roles = new RolesService(
+        db.getRepository(RoleEntity),
+        db.getRepository(RolePermissionEntity),
+      );
+      const catalog = new OrdersCatalogAdapter(new CatalogReader(db.manager));
+      const idem = new IdempotencyService();
+      const noAddress = () => {
+        throw new Error('This test does not select addresses');
+      };
+      const orders = new OrdersService(
+        db,
+        new UsersService(db.getRepository(UserEntity), audit),
+        roles,
+        catalog,
+        {
+          resolveOwnedCoveredAddress: noAddress,
+          projectDraftAddressSnapshot: noAddress,
+        },
+        new OrdersDraftDeletionAdapter(),
+        new OrdersAuditAdapter(audit),
+        idem,
+      );
+      const asIdentity = (entity: UserEntity) => ({
+        auth0Id: entity.auth0Id,
+        clientId: 'test',
+        issuedAt: 1,
+        expiresAt: 2,
+        tokenBinding: 'a'.repeat(64),
+      });
+      const identity = asIdentity(account);
+      const otherIdentity = asIdentity(other);
+      const service = await db
+        .getRepository(Service)
+        .findOneByOrFail({ slug: 'box-rental' });
+      await db.getRepository(Service).update(service.id, { isActive: true });
+      const req = () => randomUUID();
+      const keys = {
+        create: req(),
+        update: req(),
+        restart: req(),
+        delete: req(),
+        fail: req(),
+      };
+      const auditCount = () =>
+        db
+          .getRepository(AuditLogEntity)
+          .countBy({ actorId: account.id, entityType: 'order' });
+
+      try {
+        await expect(
+          orders.createDraft(
+            identity,
+            { serviceId: service.id },
+            req(),
+            undefined,
+          ),
+        ).rejects.toMatchObject({ code: 'INVALID_IDEMPOTENCY_KEY' });
+        const [first, replay] = await Promise.all([
+          orders.createDraft(
+            identity,
+            { serviceId: service.id },
+            req(),
+            keys.create,
+          ),
+          orders.createDraft(
+            identity,
+            { serviceId: service.id },
+            req(),
+            keys.create,
+          ),
+        ]);
+        expect(first.created).toBe(true);
+        expect(replay).toEqual(first);
+        const id = first.order.id;
+        expect(await auditCount()).toBe(1);
+        await expect(
+          orders.createDraft(
+            identity,
+            { serviceId: service.id + 1 },
+            req(),
+            keys.create,
+          ),
+        ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_CONFLICT' });
+        expect(
+          await orders.createDraft(
+            identity,
+            { serviceId: service.id },
+            req(),
+            req(),
+          ),
+        ).toMatchObject({ created: false, order: first.order });
+        await expect(
+          orders.getDraftDetails(otherIdentity, id),
+        ).rejects.toMatchObject({ code: 'ORDER_NOT_FOUND' });
+        await expect(
+          orders.deleteDraft(
+            otherIdentity,
+            id,
+            { expectedVersion: 1 },
+            req(),
+            keys.delete,
+          ),
+        ).rejects.toMatchObject({ code: 'ORDER_NOT_FOUND' });
+
+        const patch = {
+          expectedVersion: 1,
+          boxQuantity: 4,
+          customerNotes: 'test private note',
+        };
+        const updated = await orders.updateDraft(
+          identity,
+          id,
+          patch,
+          req(),
+          keys.update,
+        );
+        expect(updated.order.version).toBe(2);
+        await expect(
+          orders.updateDraft(
+            identity,
+            id,
+            {
+              customerNotes: 'test private note',
+              boxQuantity: 4,
+              expectedVersion: 1,
+            },
+            req(),
+            keys.update,
+          ),
+        ).resolves.toEqual(updated);
+        await expect(
+          orders.updateDraft(
+            identity,
+            id,
+            { ...patch, boxQuantity: 5 },
+            req(),
+            keys.update,
+          ),
+        ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_CONFLICT' });
+        // Simulate a persistence failure in the shared audit sink, not just a mocked transaction.
+        const badRequest = req();
+        await db.query(`CREATE FUNCTION test_reject_order_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.request_id = '${badRequest}' THEN RAISE EXCEPTION 'test audit rejection'; END IF; RETURN NEW; END $$;
+          CREATE TRIGGER test_reject_order_audit BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION test_reject_order_audit();`);
+        try {
+          await expect(
+            orders.updateDraft(
+              identity,
+              id,
+              { expectedVersion: 2, boxQuantity: 8 },
+              badRequest,
+              keys.fail,
+            ),
+          ).rejects.toThrow('test audit rejection');
+          expect(
+            (await db.getRepository(OrderEntity).findOneByOrFail({ id }))
+              .version,
+          ).toBe(2);
+          expect(
+            (
+              await db
+                .getRepository(OrderBoxDetailsEntity)
+                .findOneByOrFail({ orderId: id })
+            ).quantity,
+          ).toBe(4);
+          const failed = idem.identify(
+            identity.auth0Id,
+            'orders.draft.update',
+            keys.fail,
+            [],
+          );
+          expect(
+            await db
+              .getRepository(IdempotencyKeyEntity)
+              .existsBy({
+                actorKey: failed.actorKey,
+                scope: failed.scope,
+                requestKey: failed.requestKey,
+              }),
+          ).toBe(false);
+        } finally {
+          await db.query(
+            'DROP TRIGGER test_reject_order_audit ON audit_logs; DROP FUNCTION test_reject_order_audit();',
+          );
+        }
+
+        // Minimal future Quotes reference in this isolated test database only.
+        await db.query(
+          'CREATE TABLE quotes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid NOT NULL REFERENCES orders(id) ON DELETE RESTRICT)',
+        );
+        try {
+          await db.query('INSERT INTO quotes(order_id) VALUES ($1)', [id]);
+          await expect(
+            orders.deleteDraft(
+              identity,
+              id,
+              { expectedVersion: 2 },
+              req(),
+              keys.delete,
+            ),
+          ).rejects.toMatchObject({ code: 'DRAFT_HAS_PROTECTED_REFERENCES' });
+          expect(await db.getRepository(OrderEntity).existsBy({ id })).toBe(
+            true,
+          );
+        } finally {
+          await db.query('DROP TABLE quotes');
+        }
+        expect(await auditCount()).toBe(2);
+        const replacement = await orders.restartDraft(
+          identity,
+          id,
+          { expectedVersion: 2 },
+          req(),
+          keys.restart,
+        );
+        expect(replacement.id).not.toBe(id);
+        await expect(
+          orders.restartDraft(
+            identity,
+            id,
+            { expectedVersion: 2 },
+            req(),
+            keys.restart,
+          ),
+        ).resolves.toEqual(replacement);
+        await orders.deleteDraft(
+          identity,
+          replacement.id,
+          { expectedVersion: 1 },
+          req(),
+          keys.delete,
+        );
+        await expect(
+          orders.deleteDraft(
+            identity,
+            replacement.id,
+            { expectedVersion: 1 },
+            req(),
+            keys.delete,
+          ),
+        ).resolves.toBeUndefined();
+        expect(
+          await db
+            .getRepository(OrderEntity)
+            .countBy({ customerId: account.id }),
+        ).toBe(0);
+        expect(await auditCount()).toBe(4);
+        const storedAudits = await db
+          .getRepository(AuditLogEntity)
+          .findBy({ actorId: account.id, entityType: 'order' });
+        expect(JSON.stringify(storedAudits)).not.toContain('test private note');
+        const storedKeys = await db
+          .getRepository(IdempotencyKeyEntity)
+          .findBy({ userId: account.id });
+        expect(storedKeys.map((row) => row.responseStatus).sort()).toEqual([
+          200, 200, 201, 201, 204,
+        ]);
+        expect(JSON.stringify(storedKeys)).not.toContain('test private note');
+        // Verify new scopes participate in the existing bounded cleanup.
+        const expired = storedKeys.find(
+          (row) => row.scope === 'orders.draft.delete',
+        )!;
+        await db
+          .getRepository(IdempotencyKeyEntity)
+          .update(expired.id, { expiresAt: new Date(0) });
+        expect(await idem.cleanupExpiredRequests(db.manager, 10)).toBe(1);
+        expect(
+          await db
+            .getRepository(IdempotencyKeyEntity)
+            .existsBy({ id: expired.id }),
+        ).toBe(false);
+      } finally {
+        await db
+          .getRepository(Service)
+          .update(service.id, { isActive: service.isActive });
+      }
     });
   },
 );

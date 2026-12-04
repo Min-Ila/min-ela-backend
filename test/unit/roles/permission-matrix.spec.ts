@@ -225,6 +225,14 @@ describe('Permission Registry & Matrix', () => {
   // ==========================================
 
   describe('CUSTOMER', () => {
+    it('grants draft deletion only to the customer with OWN scope', () => {
+      for (const role of Object.values(RoleCode)) {
+        expect(getScope(role, P.ORDERS_DRAFT_DELETE.code)).toBe(
+          role === RoleCode.CUSTOMER ? PermissionScope.OWN : null,
+        );
+      }
+    });
+
     it('should manage only owned orders', () => {
       const codes = [
         P.ORDERS_READ.code,

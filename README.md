@@ -1,10 +1,57 @@
 # Min-Ela Backend
 
-Backend for Min-Ela, a moving and box-rental service. It uses a flat NestJS modular monolith, TypeScript ESM (NodeNext), PostgreSQL with TypeORM, Redis, Auth0, and MsgPlus. Local TypeScript imports use the emitted `.js` extension.
+Min-Ela is a moving and box-rental service. The backend gives customers a way to register, manage their accounts and addresses, check service coverage, and browse available services and packages. It also establishes shared authorization, audit, and persistence for future operational workflows.
+
+The implementation described here is based on `origin/develop` at `660147d`.
+
+## Technology stack
+
+| Area | Technology |
+|---|---|
+| Runtime and API | Node.js 24 LTS (24.15 or later, below 25), NestJS 12, Express, TypeScript ESM (NodeNext), REST and OpenAPI |
+| Persistence | PostgreSQL 18, TypeORM migrations, Redis and ioredis |
+| Identity and messaging | Auth0, jose for JWT verification, and MsgPlus for SMS delivery |
+| Media and geography | Cloudinary and sharp for images, Turf and bundled GeoJSON for coverage, and an OSRM routing adapter |
+| Verification | Vitest, Supertest, Oxlint and GitHub Actions |
+
+Local TypeScript imports use the emitted `.js` extension.
+
+## Current architecture
+
+The backend is a modular monolith. NestJS modules share providers through dependency injection and expose a versioned REST API under `/v1`. The frontend integration contract uses Auth0 Universal Login with PKCE and sends a bearer access token on protected API requests. The global access guard verifies JWTs with Auth0 public keys and checks local accounts and grants for the policies that require them.
+
+PostgreSQL stores durable application records, audit events and idempotency state. Redis handles short-lived OTP proofs, contact operation state and rate limits. The backend calls MsgPlus for OTP delivery and Cloudinary for catalog images. Geography resolves coverage with local GeoJSON. Its OSRM adapter is registered and exported, with no registered HTTP caller. See the [system architecture diagram](docs/architecture/system-architecture.svg).
+
+## Submission deliverables
+
+| Deliverable | Files | Scope |
+|---|---|---|
+| Project overview | [Project overview](docs/project-overview.md) | Project goals and integration baseline |
+| System architecture | [SVG](docs/architecture/system-architecture.svg), [Mermaid source](docs/architecture/system-architecture.mmd) | Runtime boundaries and external dependencies |
+| API contract | [OpenAPI](openapi.json), [Postman collection](postman_collection.json) | Canonical 45-operation contract for this baseline |
+| Swagger export | [Swagger JSON](swagger.json) | Separate export containing six unregistered Orders operations and metadata differences. Use the canonical OpenAPI file for the registered API. |
+| Data model | [Implemented ERD](docs/architecture/implemented-erd.svg), [PlantUML source](docs/architecture/implemented-erd.puml), [MVP design ERD](docs/architecture/erd_mvp.svg), [MVP design source](docs/design-reference/ERDMINELAFINAL.puml), [Migrations](src/database/migrations/) | The implemented ERD shows all 21 application tables, including the Orders schema with unregistered HTTP routes. The MVP ERD shows the broader design. |
+| Testing | [Backend test guide](test/README.md) | Suites, isolated services, and smoke diagnostics |
+| CI/CD | [CI/CD guide](docs/ci-cd.md), [GitHub Actions workflow](.github/workflows/ci.yml) | Automated checks and builds. Deployment is not automated. |
+| Performance | [Performance optimization](docs/performance-optimization.md) | Implemented optimizations and future recommendations |
+| Roles and permissions | [SVG](docs/architecture/role-permission-design.svg), [Mermaid source](docs/architecture/role-permission-design.mmd) | Seeded grants, guard flow and ownership enforcement |
+| AI tools | [AI tools disclosure](docs/ai-tools.md) | Team use and accountability |
+
+## Repository structure
+
+| Path | Contents |
+|---|---|
+| [`src/`](src/) | Application bootstrap, feature modules and shared providers |
+| [`src/modules/`](src/modules/) | Catalog and Files features |
+| [`src/database/`](src/database/) | TypeORM configuration, migrations and seeds |
+| [`test/`](test/) | Unit, integration, HTTP end-to-end and smoke diagnostics. Feature unit specs also live under `src/`. |
+| [`.github/workflows/`](.github/workflows/) | Backend CI configuration |
+| [`docs/`](docs/) | Submission documentation and diagrams |
+| [`docs/design-reference/`](docs/design-reference/) | Product design and engineering reference material |
 
 ## Frontend handoff
 
-The versioned API documents 45 operations across Customer IAM, health, Geography, Catalog, and Files. The handoff includes anonymous routes, customer operations, and admin contracts gated by staff access or Admin MFA. The social contact features start disabled pending live provider verification. [Frontend integration](FRONTEND_INTEGRATION.md) · [Auth0 setup](AUTH_FLOW.md) · [API errors](API_ERROR_CODES.md) · [OpenAPI](openapi.json) · [Postman](postman_collection.json) · [Provider verification](test/README.md#live-testing-social-contact-step-up)
+The versioned API documents 51 operations across Customer IAM, health, Geography, Catalog, Files, and Orders drafts. The handoff includes anonymous routes, customer operations, and admin contracts gated by staff access or Admin MFA. The social contact features start disabled pending live provider verification. [Frontend integration](FRONTEND_INTEGRATION.md) · [Orders draft API](FRONTEND_ORDERS_HANDOFF.md) · [Auth0 setup](AUTH_FLOW.md) · [API errors](API_ERROR_CODES.md) · [OpenAPI](openapi.json) · [Postman](postman_collection.json) · [Provider verification](test/README.md#live-testing-social-contact-step-up)
 
 ## Local setup
 
@@ -12,8 +59,8 @@ The versioned API documents 45 operations across Customer IAM, health, Geography
 2. Run `npm ci` in the repository root. Create an ignored local `.env` from [.env.example](.env.example) if needed. Keep actual credentials in that file or inject them through the deployment environment.
 3. Use a local PostgreSQL 18 instance and dedicated development database. Configure `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE`. For a disposable PostgreSQL instance, the example below binds its port to loopback. Start Redis with `docker compose up -d redis` or set `REDIS_URL` to an existing local instance.
 4. Configure Auth0 and MsgPlus for the target environment from [.env.example](.env.example), including the customer allowlists, API audience, signed claim namespace and a backend-only Management API client with `read:users`. Configure `OTP_HMAC_SECRET` with 32 random bytes in hex. Keep the same secret for an existing OTP namespace. Set an exact `CORS_ALLOWED_ORIGINS` list when the SPA uses a different origin from the development defaults.
-5. Verify the database target and run `npm run migration:show` followed by `npm run migration:run`. The 18 migrations create the schema and seed RBAC, governorates and areas. To load initial catalog services and components into that database, run `npm run build` then `node dist/database/seeds/seed.js`. The seed is safe to rerun and initializes new services as inactive. Run `npm run start:dev` and check `GET http://localhost:3000/v1/health/ready`.
-6. Configure `OSRM_BASE_URL` for road routing. Cloudinary values are optional for startup and all three are required for storage operations. [OSRM setup](docs/osrm-setup.md) · [Environment example](.env.example)
+5. Verify the database target and run `npm run migration:show` followed by `npm run migration:run`. The 19 migrations create the schema and seed RBAC, governorates and areas. To load initial catalog services, components and packages into that database, run `npm run build` then `node dist/database/seeds/seed.js`. The seed is safe to rerun and initializes new services and packages as inactive. Run `npm run start:dev` and check `GET http://localhost:3000/v1/health/ready`.
+6. Configure `OSRM_BASE_URL` when testing the routing adapter. Cloudinary values are optional for startup and all three are required for storage operations. [OSRM setup](docs/osrm-setup.md) · [Environment example](.env.example)
 
 For an optional local PostgreSQL container, use PowerShell 7 or supply the password through your local environment. Set `DB_PORT=15433`, `DB_USERNAME=postgres`, `DB_DATABASE=min_ela` and the matching `DB_PASSWORD` in the development `.env`.
 
@@ -54,20 +101,25 @@ The repository contains backend diagnostics. For browser sign-in testing, use th
 
 The REST API defaults to URI version 1. `GET /v1/health/live` reports process liveness. `GET /v1/health/ready` returns 200 after PostgreSQL and Redis respond within the one-second readiness budget, or a sanitized 503. Each dependency has at most one probe in flight. All responses carry an application-generated `X-Request-Id`. Error bodies follow the `{ error: { code, message, details } }` contract.
 
-## Module boundaries and access
+## Implemented modules and status
 
-- `AuthModule` verifies Auth0 access tokens and applies the global access guard. It obtains the current local user from `UsersModule` and the named grant from `RolesModule` on each protected request. `Auth0Module` wraps Management API user reads.
+- `AuthModule` verifies Auth0 access tokens and applies the global access guard. Account policies use the current local user from `UsersModule`. Permission policies additionally look up the named grant from `RolesModule`. `Auth0Module` wraps Management API user reads.
 - `UsersModule` owns shared self-account operations and contact management. `CustomerModule` owns registration and provisioning. Both use `AuditModule` for transactional user events and `IdempotencyModule` for request replay and durable phone proof consumption.
 - `RolesModule` and `PermissionsModule` own role grants and the permission catalog respectively. The three RBAC read contracts and grants exist. The admin controllers require verified MFA before registration, so the routes remain inactive. Permission definitions and grants are code-managed.
 - `OtpModule` owns phone verification. Its callers import it directly. It depends on `RedisModule` for storage and `SmsModule` for sending; both provide infrastructure. The Syrian phone normalizer is shared.
-- `GeographyModule` owns governorates, areas, delivery zones, customer addresses and OSRM routing. Governorate and area reads and rate-limited map-pin resolution are public. Address operations require an eligible customer with `OWN` and enforce ownership at the record level. Administrative Geography requires an eligible Staff application and connection, an active local `ADMIN` account, the operation's `ALL` grant and server-verified Admin MFA. Admin Geography writes commit with their central audit records. The production verifier supplies no Admin MFA attestation today, so these routes remain closed in production.
-- `CatalogModule` lists public active services and packages. `FilesModule` implements catalog image storage with Cloudinary. Admin Catalog and Files require verified Admin MFA in addition to staff eligibility and the `ALL` grant. Their writes also require the central audit integrations. The component-update grant is deferred in the current matrix.
+- `GeographyModule` provides public governorate and area reads, rate-limited map-pin resolution and customer addresses. Address operations require an eligible customer with `OWN` and enforce ownership at the record level. The registered OSRM adapter is dormant for HTTP requests.
+- `CatalogModule` lists active services and packages through public routes. `FilesModule` implements Cloudinary-backed catalog image storage and supplies cover URLs to Catalog.
+- Registered Admin Geography, Catalog and Files routes **fail closed**. They require eligible staff access, an active local `ADMIN` account, an `ALL` grant and server-verified MFA. The JWT verifier supplies no MFA attestation. The Catalog component-update grant is also absent from the current seed matrix.
 - `InventoryModule` registers the warehouse persistence model and has no HTTP routes.
 - `DatabaseModule` configures TypeORM. Runtime and migration CLI discover all entities and migrations through the shared configuration.
 
+**Preview and deferred work.** Orders entities and migrations exist, but `OrdersModule` and its routes are unregistered. Staff provisioning, server-side Admin MFA attestation, and broader booking and fulfillment workflows remain deferred. Social contact step-up and Google email sync are implemented behind flags that default off.
+
+### Route access policies
+
 Every controller method declares an access policy. Missing metadata demands authentication and then denies access. `@Public()` allows anonymous access. `@IdentityOnly()` authenticates a JWT and supports unprovisioned identities. `@ActiveAccount()` requires a current active local account. `@RequirePermission(code, scopes)` also requires the named grant and an explicitly supported scope. `@CurrentAccess()` reads the guard's trusted local user ID, Auth0 subject, role, permission and scope.
 
-`ALL` and `OWN` are enabled for endpoints that declare them. `GET /v1/me` projects the account already loaded by the guard. `PATCH /v1/me` filters and locks the row by the trusted local user ID, subject, role and active status in its transaction. `GET /v1/me/permissions` reads grants for the current role. `WAREHOUSE` and `ASSIGNED` require the corresponding resource predicates before activation. `TEAM` fails closed. See the [resource authorization contract](min-ela-docs/Backend_Engineering_Playbook.md#171-hybrid-authorization).
+`ALL` and `OWN` are enabled for endpoints that declare them. `GET /v1/me` projects the account already loaded by the guard. `PATCH /v1/me` filters and locks the row by the trusted local user ID, subject, role and active status in its transaction. `GET /v1/me/permissions` reads grants for the current role. `WAREHOUSE` and `ASSIGNED` require the corresponding resource predicates before activation. `TEAM` fails closed. See the [resource authorization contract](docs/design-reference/Backend_Engineering_Playbook.md#171-hybrid-authorization).
 
 Use `@RateLimit(policy)` on sensitive routes. It charges Redis buckets per IP and globally before JWT verification, then per verified subject. When a quota is exceeded the API returns 429 with `Retry-After`. The annotated route returns 503 when Redis is unavailable. These are engineering defaults per HTTP window, adjustable in `http-rate-limiter.ts`; the window is configurable via environment.
 
@@ -85,7 +137,7 @@ Location resolution uses the IP and global buckets only. It returns 429 with `Re
 
 Use separate customer and staff applications and connections in the same Auth0 tenant. In the Auth0 Dashboard, enable customer connections only for the intended customer applications and keep staff connections isolated. Configure the customer app to request an access token for `AUTH0_AUDIENCE` and enable the email verification flow. Set the actual customer application IDs in `AUTH0_CUSTOMER_CLIENT_IDS` as a subset of `AUTH0_ALLOWED_CLIENT_IDS`. Set the exact customer connection names in `AUTH0_CUSTOMER_CONNECTIONS`. Grant the backend Management API application `read:users` for the user lookup. [Auth0 Management API user lookup](https://tus.auth0.com/docs/api/management/v2/users/get-users-by-id)
 
-Registration combines the JWT client, fresh Auth0 account data and local account status. Customer eligibility requires exactly one provider identity whose provider and user ID match the verified subject, an allowlisted connection, and an unblocked Auth0 account. OTP and provisioning also require a verified email. Linked identities and local staff or inactive accounts are ineligible. The local customer account is first created by provisioning. See the [registration and self-account HTTP contract](min-ela-docs/Min_Ela_API_Specification_v1.md#31-customer-iam-contract).
+Registration combines the JWT client, fresh Auth0 account data and local account status. Customer eligibility requires exactly one provider identity whose provider and user ID match the verified subject, an allowlisted connection, and an unblocked Auth0 account. OTP and provisioning also require a verified email. Linked identities and local staff or inactive accounts are ineligible. The local customer account is first created by provisioning. See the [registration and self-account HTTP contract](docs/design-reference/Min_Ela_API_Specification_v1.md#31-customer-iam-contract).
 
 OTP shares its per-identity, per-canonical-phone and global sending limits across registration, normal phone change and the internal recovery purpose. Redis scripts enforce limits and evidence transitions atomically on standalone Redis. OTP challenges store an HMAC digest. An ambiguous SMS result keeps the original reservation and receives no automatic SMS retry.
 
@@ -104,7 +156,7 @@ Transactional audit writes use the caller's transaction. Creation records the ro
 
 ## Contact management and Auth0 rollout
 
-`POST /v1/me/contacts/sync` synchronizes the normalized, verified Auth0 email for the current account. An empty request returns `unchanged` when the address matches. Password customers still use recent Auth0 password evidence for an email mutation or phone change. Google and Apple customers can use the existing phone-change routes with Backend Step-up OTP after it is enabled. Enabled Google email sync begins at `POST /v1/me/contacts/email/send-otp` and completes through `POST /v1/me/contacts/sync` with `{ operationId, code }` and `Idempotency-Key`. A successful change returns `{ "status": "updated" }`. Use `GET /v1/me` for current values. [Contact API contract](min-ela-docs/Min_Ela_API_Specification_v1.md#32-contact-management)
+`POST /v1/me/contacts/sync` synchronizes the normalized, verified Auth0 email for the current account. An empty request returns `unchanged` when the address matches. Password customers still use recent Auth0 password evidence for an email mutation or phone change. Google and Apple customers can use the existing phone-change routes with Backend Step-up OTP after it is enabled. Enabled Google email sync begins at `POST /v1/me/contacts/email/send-otp` and completes through `POST /v1/me/contacts/sync` with `{ operationId, code }` and `Idempotency-Key`. A successful change returns `{ "status": "updated" }`. Use `GET /v1/me` for current values. [Contact API contract](docs/design-reference/Min_Ela_API_Specification_v1.md#32-contact-management)
 
 | Setting | Behavior |
 |---|---|
@@ -142,7 +194,7 @@ Auth0 profile ownership remains with the upstream provider. Keep identity keyed 
 
 An actual local email update records `USER_EMAIL_UPDATED` with PostgreSQL's clock after acquiring the account lock. Its timestamp starts the local 24-hour recovery protection period. Eligibility would begin at or after the most recent marker plus 24 hours, provided trusted provider history and required proof also qualify. A return to an earlier address writes a new marker. The record survives Redis loss and external idempotency cleanup. Auth0's current profile cannot reveal every unobserved provider email change or restoration. The approved PostgreSQL schema records observed changes and leaves unknown provider history unresolved.
 
-Phone Recovery, Account Linking, Staff Contact Management and Staff Account Recovery are deferred to Post-MVP. Lost-phone recovery still requires operation-bound proof delivered to the previously registered email, trustworthy provider history and approved security notifications. [IAM Decision Register](min-ela-docs/IAM_Decision_Register.md)
+Phone Recovery, Account Linking, Staff Contact Management and Staff Account Recovery are deferred to Post-MVP. Lost-phone recovery still requires operation-bound proof delivered to the previously registered email, trustworthy provider history and approved security notifications. [IAM Decision Register](docs/design-reference/IAM_Decision_Register.md)
 
 ### Bounded idempotency maintenance
 
