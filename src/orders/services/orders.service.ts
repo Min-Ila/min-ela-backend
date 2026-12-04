@@ -32,6 +32,8 @@ import type { OrderGeographyPort } from './order-geography.port.js';
 import { updateDraftAggregate, versionConflict } from './draft-update.js';
 import type { DraftDetailsResponseDto } from '../dto/draft-details-response.dto.js';
 import { readDraftDetails } from './draft-details.js';
+import { readProgressedOrderDetails } from './order-details.js';
+import type { OrderDetailsResponseDto } from '../dto/order-details-response.dto.js';
 import { toFurnitureMovingSingleTripFacts } from './furniture-moving-quote-facts.js';
 import type { FurnitureMovingSingleTripFacts } from './furniture-moving-quote-facts.js';
 import type { CreateDraftOrderDto } from '../dto/create-draft-order.dto.js';
@@ -236,6 +238,32 @@ export class OrdersService {
     identity: JwtIdentity,
     orderId: string,
   ): Promise<DraftDetailsResponseDto> {
+    return this.readCustomerOrderDetails(identity, orderId, true);
+  }
+
+  /** CUS-015: keep the existing DRAFT response; read saved lifecycle details otherwise. */
+  async getOrderDetails(
+    identity: JwtIdentity,
+    orderId: string,
+  ): Promise<DraftDetailsResponseDto | OrderDetailsResponseDto> {
+    return this.readCustomerOrderDetails(identity, orderId, false);
+  }
+
+  private readCustomerOrderDetails(
+    identity: JwtIdentity,
+    orderId: string,
+    draftOnly: true,
+  ): Promise<DraftDetailsResponseDto>;
+  private readCustomerOrderDetails(
+    identity: JwtIdentity,
+    orderId: string,
+    draftOnly: false,
+  ): Promise<DraftDetailsResponseDto | OrderDetailsResponseDto>;
+  private async readCustomerOrderDetails(
+    identity: JwtIdentity,
+    orderId: string,
+    draftOnly: boolean,
+  ): Promise<DraftDetailsResponseDto | OrderDetailsResponseDto> {
     const customer = await this.requireCustomer(
       identity,
       PermissionRegistry.ORDERS_READ.code,
@@ -252,7 +280,20 @@ export class OrdersService {
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
       const order = await manager.getRepository(OrderEntity).findOne({
         where: { id: orderId, customerId: customer.id },
-        select: { ...SUMMARY_SELECT, customerNotes: true, requestConfig: true },
+        select: {
+          ...SUMMARY_SELECT,
+          customerNotes: true,
+          requestConfig: true,
+          ...(!draftOnly
+            ? {
+                confirmedAt: true,
+                completedAt: true,
+                closedAt: true,
+                cancelledAt: true,
+                storageCompletedAt: true,
+              }
+            : {}),
+        },
       });
       if (!order)
         throw new BusinessException(
@@ -261,11 +302,19 @@ export class OrdersService {
           HttpStatus.NOT_FOUND,
         );
       if (order.status !== OrderStatus.DRAFT) {
-        throw new BusinessException(
-          'ORDER_NOT_DRAFT',
-          'Only a draft can be resumed',
-          HttpStatus.CONFLICT,
+        if (draftOnly) {
+          throw new BusinessException(
+            'ORDER_NOT_DRAFT',
+            'Only a draft can be resumed',
+            HttpStatus.CONFLICT,
+          );
+        }
+        const details = await readProgressedOrderDetails(
+          manager,
+          order,
+          this.geography,
         );
+        return { ...this.toSummary(order), ...details };
       }
       const details = await readDraftDetails(
         manager,

@@ -1,9 +1,21 @@
+import { isDeepStrictEqual } from 'node:util';
 import { HttpStatus } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { DataSource, EntityManager } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { RoutingService } from '../../geography/services/routing.service.js';
+import type { CatalogReader } from '../../modules/catalog/catalog-reader.js';
+import { ServiceSlug } from '../../modules/catalog/constants/service-components-by-slug.js';
+import { PricingRateCompatibility } from '../../modules/pricing/pricing-rate-compatibility.js';
+import { PricingRateReader } from '../../modules/pricing/pricing-rate-reader.js';
+import { PricingTaxRateReader } from '../../modules/pricing/pricing-tax-rate-reader.js';
+import { PricingService } from '../../modules/pricing/pricing.service.js';
+import { RATE_REGISTRY } from '../../modules/pricing/rate-registry.js';
+import type { RateType } from '../../modules/pricing/rate-registry.js';
+import type { RateCandidate } from '../../modules/pricing/rate-resolver.js';
 import { PermissionScope } from '../../roles/permission-scope.enum.js';
 import { RoleCode } from '../../roles/role-code.enum.js';
 import type { RolesService } from '../../roles/roles.service.js';
@@ -797,5 +809,357 @@ describe('Saved draft details', () => {
     await expect(ctx.facts()).rejects.toMatchObject({
       code: 'MANUAL_PRICE_REQUIRED',
     });
+  });
+});
+
+// Cross-module contract proof only: Quotes owns the production orchestration,
+// resource checks, tax policy, persistence and issuance. The mock database
+// and OSRM response are deterministic; no live route or real tariff is assumed.
+function setupFurniturePricingIntegration() {
+  const ctx = setupFurnitureQuote();
+  const dataSource = ctx.dataSource as unknown as DataSource;
+  const manager = ctx.manager as unknown as EntityManager;
+  ctx.manager.queryRunner.isTransactionActive = false;
+  ctx.dataSource.transaction.mockImplementation(async (isolation, work) => {
+    expect(isolation).toBe('REPEATABLE READ');
+    expect(ctx.manager.queryRunner.isTransactionActive).toBe(false);
+    ctx.manager.queryRunner.isTransactionActive = true;
+    try {
+      return await work(ctx.manager);
+    } finally {
+      ctx.manager.queryRunner.isTransactionActive = false;
+    }
+  });
+
+  const pricingCatalog = {
+    findServiceById: vi
+      .fn<CatalogReader['findServiceById']>()
+      .mockResolvedValue({
+        id: ctx.order.serviceId,
+        slug: ServiceSlug.FURNITURE_MOVING,
+        nameAr: '',
+        nameEn: '',
+        isActive: true,
+      }),
+  } as unknown as CatalogReader;
+
+  const amounts: Partial<Record<RateType, string>> = {
+    FURNITURE_TRIP_BASE: '1000.0000',
+    TRANSPORT_DISTANCE: '50.0000',
+    FLOOR_NONE: '500.0000',
+  };
+  const rateReader = new PricingRateReader();
+  const findCandidates = vi
+    .spyOn(rateReader, 'findCandidates')
+    .mockImplementation(async ({ rateTypes }, transactionManager) => {
+      expect(transactionManager).toBe(manager);
+      expect(ctx.manager.queryRunner.isTransactionActive).toBe(true);
+      return rateTypes.map((rateType): RateCandidate => {
+        const amount = amounts[rateType];
+        if (amount === undefined) {
+          throw new Error('Unexpected tariff requested by pricing');
+        }
+        return {
+          id: rateType + '-id',
+          rateType,
+          currencyCode: 'SYP',
+          amount,
+          pricingUnit: RATE_REGISTRY[rateType].units[0],
+          componentId: null,
+          packageId: null,
+          deliveryZoneId: null,
+          serviceId:
+            rateType === 'TRANSPORT_DISTANCE' ? null : ctx.order.serviceId,
+          effectiveFrom: new Date(0),
+          effectiveTo: null,
+        };
+      });
+    });
+  const pricing = new PricingService(
+    manager,
+    pricingCatalog,
+    rateReader,
+    new PricingRateCompatibility(pricingCatalog),
+    new PricingTaxRateReader(),
+  );
+  const calculate = vi.spyOn(pricing, 'calculate');
+  const routing = new RoutingService(
+    new ConfigService({ OSRM_BASE_URL: 'http://127.0.0.1:5000' }),
+  );
+
+  const successfulRoute = () =>
+    new Response(
+      JSON.stringify({
+        code: 'Ok',
+        routes: [{ distance: 10000, duration: 900 }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => {
+    expect(ctx.manager.queryRunner.isTransactionActive).toBe(false);
+    return successfulRoute();
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  // Representative future Quotes orchestration. Obtain a route outside
+  // the database transaction; revalidate and compare trusted facts before
+  // invoking the actual PricingService under the next transaction.
+  async function calculateSubtotal() {
+    const first = await dataSource.transaction('REPEATABLE READ', (tx) =>
+      ctx.service.getFurnitureMovingSingleTripFacts(identity, ORDER, 5, tx),
+    );
+    const route = await routing.getRoute(first.origin, first.destination);
+    return dataSource.transaction('REPEATABLE READ', async (tx) => {
+      const current = await ctx.service.getFurnitureMovingSingleTripFacts(
+        identity,
+        ORDER,
+        5,
+        tx,
+      );
+      if (!isDeepStrictEqual(first, current)) {
+        throw new BusinessException(
+          'ORDER_VERSION_CONFLICT',
+          'Order facts changed during routing. Refresh and try again.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      return pricing.calculate(
+        {
+          serviceSlug: current.serviceSlug,
+          serviceId: current.serviceId,
+          asOf: new Date(),
+          facts: {
+            trips: current.trips,
+            route: { distanceMeters: route.distanceMeters },
+            origin: {
+              floorNo: current.origin.floorNo,
+              elevatorType: current.origin.elevatorType,
+            },
+            destination: {
+              floorNo: current.destination.floorNo,
+              elevatorType: current.destination.elevatorType,
+            },
+          },
+        },
+        tx,
+      );
+    });
+  }
+
+  return {
+    ctx,
+    calculate,
+    calculateSubtotal,
+    fetchMock,
+    findCandidates,
+    successfulRoute,
+  };
+}
+
+describe('Furniture Moving routing and pricing contract', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('routes verified Single Trip facts and calculates the pre-tax subtotal with the actual pricing service', async () => {
+    const f = setupFurniturePricingIntegration();
+
+    const result = await f.calculateSubtotal();
+
+    expect(f.fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(f.fetchMock.mock.calls[0]![0])).toContain(
+      '36.3,33.5;36.3,33.6',
+    );
+    expect(f.ctx.dataSource.transaction).toHaveBeenCalledTimes(2);
+    expect(f.ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(4);
+    expect(f.calculate).toHaveBeenCalledTimes(1);
+    expect(f.findCandidates).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      serviceSlug: ServiceSlug.FURNITURE_MOVING,
+      breakdown: {
+        currencyCode: 'SYP',
+        tripCount: 1,
+        subtotal: '2500.00',
+        charges: expect.arrayContaining([
+          expect.objectContaining({ rateType: 'FURNITURE_TRIP_BASE' }),
+          expect.objectContaining({ rateType: 'TRANSPORT_DISTANCE' }),
+          expect.objectContaining({ rateType: 'FLOOR_NONE' }),
+        ]),
+      },
+    });
+    expect(result.rateSources).toHaveLength(3);
+    expect(f.ctx.order.status).toBe(OrderStatus.DRAFT);
+    expect(f.ctx.order.version).toBe(5);
+    expect(f.ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('does not calculate a price when the routing service cannot find a road route', async () => {
+    const f = setupFurniturePricingIntegration();
+    f.fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'NoRoute' }), { status: 200 }),
+    );
+
+    await expect(f.calculateSubtotal()).rejects.toMatchObject({
+      code: 'ROUTE_NOT_FOUND',
+    });
+    expect(f.calculate).not.toHaveBeenCalled();
+    expect(f.ctx.dataSource.transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a draft changed while the road route was being calculated', async () => {
+    const f = setupFurniturePricingIntegration();
+    f.fetchMock.mockImplementationOnce(async () => {
+      expect(f.ctx.manager.queryRunner.isTransactionActive).toBe(false);
+      f.ctx.order.version = 6;
+      return f.successfulRoute();
+    });
+
+    await expect(f.calculateSubtotal()).rejects.toMatchObject({
+      code: 'ORDER_VERSION_CONFLICT',
+    });
+    expect(f.calculate).not.toHaveBeenCalled();
+  });
+
+  it('does not substitute zero for missing approved tariffs', async () => {
+    const f = setupFurniturePricingIntegration();
+    f.findCandidates.mockResolvedValueOnce([]);
+
+    await expect(f.calculateSubtotal()).rejects.toMatchObject({
+      code: 'RATE_MISSING',
+    });
+    expect(f.ctx.order.status).toBe(OrderStatus.DRAFT);
+    expect(f.ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+});
+
+describe('Customer order detail after DRAFT (CUS-015)', () => {
+  it('keeps the existing draft response unchanged on the public read path', async () => {
+    const ctx = setupFurnitureQuote();
+    expect(await ctx.service.getOrderDetails(identity, ORDER)).toEqual(
+      await ctx.service.getDraftDetails(identity, ORDER),
+    );
+  });
+
+  it('reads actual saved trip count, stops and milestones without rechecking live draft eligibility', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.CONFIRMED,
+      requestConfig: { schema_version: 1, inspectionRequested: true },
+      confirmedAt: now,
+      completedAt: null,
+      warehouseId: 'staff-only',
+      acceptedQuoteId: 'not-a-quote-view',
+      storageCompletedBy: 'staff-only',
+    });
+    ctx.stops.find.mockResolvedValue([
+      stop(OrderStopType.PICKUP, 2, moving, null),
+      stop(OrderStopType.DROPOFF, 3, moving, DESTINATION_ADDRESS),
+    ]);
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: 3,
+    });
+    const result = await ctx.service.getOrderDetails(identity, ORDER);
+
+    expect(result).toMatchObject({
+      status: OrderStatus.CONFIRMED,
+      version: 5,
+      stops: [
+        {
+          stopType: OrderStopType.PICKUP,
+          addressId: null,
+          snapshot: addressView,
+        },
+        { stopType: OrderStopType.DROPOFF, addressId: DESTINATION_ADDRESS },
+      ],
+      requestDetails: { inspectionRequested: true, tripCount: 3 },
+      milestones: {
+        confirmedAt: now.toISOString(),
+        completedAt: null,
+        closedAt: null,
+        cancelledAt: null,
+        storageCompletedAt: null,
+      },
+      allowedActions: [],
+    });
+    expect(result).not.toHaveProperty('requirements');
+    expect(result).not.toHaveProperty('acceptedQuote');
+    expect(result).not.toHaveProperty('invoiceSummary');
+    expect(JSON.stringify(result)).not.toMatch(
+      /internalNotes|privateField|requestConfig|warehouseId|acceptedQuoteId|storageCompletedBy|staff-only/,
+    );
+    expect(ctx.dataSource.transaction).toHaveBeenCalledWith(
+      'REPEATABLE READ',
+      expect.any(Function),
+    );
+    expect(ctx.orders.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: ORDER, customerId: CUSTOMER } }),
+    );
+    expect(ctx.stops.find).toHaveBeenCalledWith({
+      where: { orderId: ORDER },
+      order: { sequenceNo: 'ASC', id: 'ASC' },
+    });
+    for (const repo of [ctx.boxes, ctx.property, ctx.transport]) {
+      expect(repo.findOneBy).toHaveBeenCalledWith({ orderId: ORDER });
+    }
+    expect(ctx.catalog.resolveDraftPolicy).not.toHaveBeenCalled();
+    expect(ctx.catalog.reviewPackageEligibility).not.toHaveBeenCalled();
+    expect(ctx.geography.resolveOwnedCoveredAddress).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it.each(
+    Object.values(OrderStatus).filter((status) => status !== OrderStatus.DRAFT),
+  )('returns a safe saved-request response for %s', async (status) => {
+    const ctx = setup('FURNITURE_MOVING');
+    ctx.orders.findOne.mockResolvedValue({ ...ctx.order, status });
+    const result = await ctx.service.getOrderDetails(identity, ORDER);
+    expect(result).toMatchObject({ status, stops: [], allowedActions: [] });
+    expect(result).not.toHaveProperty('requirements');
+    expect(ctx.catalog.resolveDraftPolicy).not.toHaveBeenCalled();
+  });
+
+  it('rejects foreign or forbidden reads before reading any order children', async () => {
+    const ctx = setup();
+    ctx.orders.findOne.mockResolvedValueOnce(null);
+    await expect(
+      ctx.service.getOrderDetails(identity, ORDER),
+    ).rejects.toMatchObject({
+      code: 'ORDER_NOT_FOUND',
+    });
+    ctx.roles.getPermissionScope.mockResolvedValueOnce(null);
+    await expect(
+      ctx.service.getOrderDetails(identity, ORDER),
+    ).rejects.toMatchObject({
+      code: 'ORDER_ACCESS_DENIED',
+    });
+    expect(ctx.orders.findOne).toHaveBeenCalledTimes(1);
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+    expect(ctx.transport.findOneBy).not.toHaveBeenCalled();
+    expect(ctx.geography.projectDraftAddressSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('fails closed instead of leaking invalid persisted address snapshots', async () => {
+    const ctx = setup();
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+    });
+    ctx.stops.find.mockResolvedValue([stop(OrderStopType.PICKUP, 2)]);
+    ctx.geography.projectDraftAddressSnapshot.mockReturnValue({
+      ...addressView,
+      latitude: 200,
+      privateField: 'never return',
+    });
+    await expect(
+      ctx.service.getOrderDetails(identity, ORDER),
+    ).rejects.toThrow();
   });
 });

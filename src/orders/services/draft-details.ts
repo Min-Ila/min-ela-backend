@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { EntityManager } from 'typeorm';
 
 import type {
@@ -22,6 +21,7 @@ import type {
 } from '../validators/draft-rules.types.js';
 import { projectDraftStorage } from '../validators/draft-storage.js';
 import { readDraftConfig } from './draft-request-config.js';
+import { projectSavedOrderAddress } from './order-address-view.js';
 import { reviewDraftRequirements } from './draft-requirements.js';
 import { reviewFurnitureMovingQuoteAddresses } from './furniture-moving-address-review.js';
 import { getStopPlan, inspectDraftStops } from './draft-stops.js';
@@ -46,24 +46,6 @@ const CONTACT_SLOT: Record<OrderStopType, keyof DraftContactsDto> = {
   [OrderStopType.DROPOFF]: 'dropoff',
   [OrderStopType.BOX_RETURN_PICKUP]: 'boxReturnPickup',
 };
-
-/** An allowlist, not the persisted address_snapshot schema. Unknown fields
- * from the adapter are stripped, and invalid field types fail closed.
- */
-const addressViewSchema = z.object({
-  label: z.string().min(1).max(50),
-  addressLine: z.string().min(1).max(500),
-  areaId: z.string().regex(/^[1-9][0-9]*$/),
-  areaName: z.string().optional(),
-  governorateName: z.string().optional(),
-  building: z.string().max(100).nullable(),
-  floorNo: z.number().int().min(-32768).max(32767),
-  elevatorType: z.string().min(1),
-  propertyType: z.string().min(1),
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-  accessNotes: z.string().nullable(),
-});
 
 /** Called only after an owned DRAFT is loaded. Normal reads preserve the
  * saved snapshot without resolving live addresses. Quote preparation also
@@ -131,9 +113,7 @@ export async function readDraftDetails(
   const contacts: DraftContactsDto = { ...config.pendingContacts };
   const views = new Map<OrderStopType, DraftAddressSelectionResponseDto>();
   const stopViews = stops.map((stop) => {
-    const snapshot = addressViewSchema.parse(
-      geography.projectDraftAddressSnapshot(stop.addressSnapshot),
-    );
+    const snapshot = projectSavedOrderAddress(geography, stop.addressSnapshot);
     const selection = { addressId: stop.addressId, snapshot };
     views.set(stop.stopType, selection);
     const key = CONTACT_SLOT[stop.stopType];
