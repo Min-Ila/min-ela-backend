@@ -1,40 +1,9 @@
-﻿import { Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import { CatalogReader } from '../catalog/catalog-reader.js';
-import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
+import { getCommercialRateRule } from './commercial-rate-rules.js';
 import { validateRateInputStructure } from './pricing-admin.dto.js';
-import type { RateScope, RateType } from './rate-registry.js';
-
-interface CommercialRule {
-  services: readonly string[];
-  scope: RateScope;
-}
-
-const boxServices = [ServiceSlug.BOX_RENTAL, ServiceSlug.BOX_RENTAL_MOVING];
-const furniture = [ServiceSlug.FURNITURE_MOVING];
-
-// Approved MVP administration policy. The generic resolver retains its broader vocabulary.
-const rules: Record<RateType, CommercialRule> = {
-  BOX_RENTAL_DAILY: { services: boxServices, scope: 'GENERAL' },
-  BOX_DEPOSIT: { services: boxServices, scope: 'GENERAL' },
-  BOX_DAMAGE: { services: boxServices, scope: 'GENERAL' },
-  BOX_LOSS: { services: boxServices, scope: 'GENERAL' },
-  TRANSPORT_DISTANCE: {
-    services: [...boxServices, ...furniture],
-    scope: 'GENERAL',
-  },
-  TRANSPORT_MINIMUM: { services: boxServices, scope: 'GENERAL' },
-  COMPANY_PACKING_PER_BOX: {
-    services: [ServiceSlug.BOX_RENTAL_MOVING],
-    scope: 'SERVICE',
-  },
-  FURNITURE_TRIP_BASE: { services: furniture, scope: 'SERVICE' },
-  FLOOR_NONE: { services: furniture, scope: 'SERVICE' },
-  FLOOR_PASSENGER: { services: furniture, scope: 'SERVICE' },
-  FLOOR_FREIGHT: { services: furniture, scope: 'SERVICE' },
-  PACKAGE_BASE: { services: [ServiceSlug.FULL_MOVING], scope: 'PACKAGE' },
-};
 
 type Code =
   | 'RATE_SERVICE_NOT_FOUND'
@@ -55,7 +24,10 @@ export class RateCompatibilityError extends Error {
   }
 }
 
-function assertServiceCompatible(rule: CommercialRule, slug: string): void {
+function assertServiceCompatible(
+  rule: ReturnType<typeof getCommercialRateRule>,
+  slug: string,
+): void {
   if (!rule.services.includes(slug)) {
     throw new RateCompatibilityError(
       'RATE_SERVICE_INCOMPATIBLE',
@@ -79,7 +51,7 @@ export class PricingRateCompatibility {
     consumingServiceId?: number,
   ) {
     const rate = validateRateInputStructure(input);
-    const rule = rules[rate.rateType];
+    const rule = getCommercialRateRule(rate.rateType);
     const scope =
       rate.packageId !== null
         ? 'PACKAGE'
