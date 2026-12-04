@@ -7,9 +7,11 @@ import {
 } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { Response } from 'express';
 
 import type { AuthRequest } from '../../../auth/auth-request.interface.js';
 import { RequirePermission } from '../../../auth/access-policy.js';
+import { requireServerRequestId } from '../../../common/require-server-request-id.js';
 import { PermissionScope } from '../../../roles/permission-scope.enum.js';
 import { FilesService } from '../../files/services/files.service.js';
 import type {
@@ -64,7 +66,10 @@ export class AdminCatalogGuard implements CanActivate {
     );
     request.catalogActor = actor;
     if (access.write)
-      request.catalogWrite = this.images.requireAdminWrite(actor);
+      request.catalogWrite = this.images.requireAdminWrite(
+        actor,
+        requireServerRequestId(context.switchToHttp().getResponse<Response>()),
+      );
     return true;
   }
 }

@@ -4,7 +4,7 @@ import { glob, readdir } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DataSource } from 'typeorm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../src/audit/audit.service.js';
 import {
@@ -12,6 +12,7 @@ import {
   WorkflowActorType,
 } from '../../../src/audit/audit-log.entity.js';
 import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
+import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
 import { seedServices } from '../../../src/database/seeds/services.seed.js';
 import { IdempotencyKeyEntity } from '../../../src/idempotency/idempotency-key.entity.js';
 import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
@@ -21,6 +22,10 @@ import { OrdersAuditAdapter } from '../../../src/orders/adapters/audit.adapter.j
 import { OrdersDraftDeletionAdapter } from '../../../src/orders/adapters/draft-deletion.adapter.js';
 import { OrderEntity } from '../../../src/orders/entities/order.entity.js';
 import { OrderBoxDetailsEntity } from '../../../src/orders/entities/order-box-details.entity.js';
+import { CatalogAuditAdapter } from '../../../src/modules/catalog/catalog-audit.adapter.js';
+import { ServiceComponentCode } from '../../../src/modules/catalog/constants/service-component-code.js';
+import { ServiceComponent } from '../../../src/modules/catalog/entities/service-component.entity.js';
+import { ServiceComponentsService } from '../../../src/modules/catalog/service-components.service.js';
 import { CatalogReader } from '../../../src/modules/catalog/catalog-reader.js';
 import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
 import { Service } from '../../../src/modules/catalog/entities/service.entity.js';
@@ -72,6 +77,42 @@ describe.skipIf(testPort === undefined)(
 
     afterAll(async () => {
       if (db?.isInitialized) await db.destroy();
+    });
+
+    it('rolls back a Catalog audit insert when append rejects', async () => {
+      const account = await db.getRepository(UserEntity).save(user());
+      await seedServiceComponents(db.manager);
+      const repository = db.getRepository(ServiceComponent);
+      const component = await repository.findOneByOrFail({
+        code: ServiceComponentCode.ASSEMBLY,
+      });
+      const service = new ServiceComponentsService(repository);
+      const audit = new AuditService();
+      const adapter = new CatalogAuditAdapter(audit);
+      const requestId = randomUUID();
+      const failure = new Error('Failure after the audit insert');
+      const append = audit.append.bind(audit);
+      const auditInsert = vi
+        .spyOn(audit, 'append')
+        .mockImplementation(async (manager, event) => {
+          await append(manager, event);
+          throw failure;
+        });
+
+      await expect(
+        service.updateComponent(component.id, { description: 'Pending edit' }, {
+          actor: { userId: account.id, mfaVerified: true },
+          requestId,
+          record: adapter.recordCatalogChange.bind(adapter),
+        }),
+      ).rejects.toBe(failure);
+      expect(auditInsert).toHaveBeenCalledOnce();
+      expect(await db.getRepository(AuditLogEntity).countBy({ requestId })).toBe(
+        0,
+      );
+      expect(await repository.findOneByOrFail({ id: component.id })).toEqual(
+        component,
+      );
     });
 
     it('holds both catalog row locks until the caller commits', async () => {

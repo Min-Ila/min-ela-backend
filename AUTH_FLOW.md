@@ -103,7 +103,7 @@ const signOut = () =>
 
 - أرسل `{}` إلى `/v1/me/contacts/sync` لقراءة البريد الموثّق من Auth0 ومزامنته. إذا تطابق البريد يعيد الخادم `unchanged`. تغيير بريد حساب كلمة المرور يتطلب المصادقة الحديثة.
 - في Google، عند تفعيل الميزة وظهور بريد صالح جديد، يطلب الخادم إثبات الهاتف الحالي. ابدأ عبر `/v1/me/contacts/email/send-otp`، ثم أكّد عبر sync بجسم `{ operationId, code }` و`Idempotency-Key` والتوكن نفسه. يقرأ الخادم العنوان المستهدف من Auth0 ويتحقق منه مجدداً قبل التحديث. اقرأ `GET /v1/me` بعد نجاح التغيير.
-- كتابة بريد Apple مغلقة. يمكن للواجهة إبقاء مزامنة بلا تغيير. Phone Recovery وAccount Linking مؤجلتان إلى Post-MVP. [قرار IAM-14](min-ela-docs/IAM_Decision_Register.md)
+- كتابة بريد Apple مغلقة. يمكن للواجهة إبقاء مزامنة بلا تغيير. Phone Recovery وAccount Linking مؤجلتان إلى Post-MVP. [قرار IAM-14](docs/design-reference/IAM_Decision_Register.md)
 
 ## صلاحية التوكن ومحاولات الاتصال
 

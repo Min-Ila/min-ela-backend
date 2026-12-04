@@ -1,0 +1,77 @@
+---
+title: "Min-Ela Backend | Role & Permission Design"
+config:
+  theme: base
+  themeVariables:
+    fontFamily: "Segoe UI, Arial, sans-serif"
+    lineColor: "#4A6079"
+  flowchart:
+    htmlLabels: true
+---
+flowchart TB
+  %% origin/develop @ 660147d   ·   PostgreSQL grants, request authorization and endpoint availability
+  %% Evidence: src/database/migrations/{1796043094837-CreateRbacTables,1796044423932-SeedRoles,1796052802842-SeedPermissions,1796071285071-CreateUsersTable}.ts
+  %% Runtime: src/auth/{auth.module,access.guard,access-policy,jwt-auth.guard,jwt-verification.service}.ts
+  %% Route wiring: src/app.module.ts, src/geography/controllers, src/modules/{catalog,files}/controllers, src/users and src/customer.
+  subgraph auth["REQUEST AUTHORIZATION"]
+    client["<b>Frontend → /v1 API</b><br/>Protected requests carry an Auth0 Bearer access token"]
+    auth0["<b>Auth0</b><br/>Universal Login · Authorization Code + PKCE<br/>Issues access tokens and publishes JWKS"]
+    policy["<b>Global AccessGuard (APP_GUARD)</b><br/>Reads handler metadata via Reflector<br/>Missing policy denies access<br/>Applies network limits when configured"]
+    jwt["<b>JwtAuthGuard → JwtVerificationService</b><br/>Verify RS256 against Auth0 JWKS · issuer, audience and expiry<br/>Check subject, token age and allowlisted azp · reject M2M<br/>Set request.identity · apply identity limits when configured"]
+    pub["<b>Public endpoints</b><br/>@Public() skips JWT and account checks<br/>Health, public geography and catalog"]
+    identity["<b>Customer onboarding</b><br/>@IdentityOnly() requires verified identity<br/>/auth validates customer app and connection<br/>Provisioning assigns the local CUSTOMER role"]
+    account["<b>Resolve the local account</b><br/>Match JWT sub to users.auth0_id<br/>Require ACTIVE status and matching local role<br/>Evaluate customer or staff client / connection eligibility<br/>@ActiveAccount() policy exists; no registered handler uses it"]
+    grant["<b>RolesService.getPermissionScope</b><br/>@RequirePermission(code, scopes)<br/>Look up permission code for the local role<br/>Require OWN or ALL and exact inclusion in route scopes<br/>Populate request.access and request.account"]
+    own["<b>Resource checks · OWN</b><br/>/me uses @CurrentAccount() or @CurrentAccess()<br/>Contact flows add customer eligibility checks as applicable<br/>Addresses recheck CUSTOMER + OWN via GeographyAccessService<br/>Address access uses authenticated user ID · missing or foreign ID → 404"]
+    admin["<b>Admin gates · ALL</b><br/>GeographyAdminGuard · AdminCatalogGuard · AdminFilesGuard<br/>Require local ADMIN and server-verified MFA<br/>Catalog and Files wrappers set @RequirePermission metadata<br/>Files write guard also requires audit integration"]
+    closed["<b>Registered admin routes · blocked</b><br/>JWT verifier supplies no mfaVerified attestation<br/>Geography, Catalog and Files fail closed"]
+    active["<b>Authorized customer/account handler</b><br/>Account or resource checks must pass"]
+  end
+  subgraph data["POSTGRESQL DATA MODEL"]
+    direction LR
+    users["<b>users</b><br/>PK id (UUID) · unique auth0_id<br/>FK role_id (required)<br/>status · ACTIVE / SUSPENDED / DEACTIVATED"]
+    roles["<b>roles</b><br/>PK id (integer) · unique code and name<br/>Five role codes"]
+    rp["<b>role_permissions</b><br/>Composite PK · role_id + permission_id<br/>Both columns are FKs · scope is required<br/>ALL / OWN / WAREHOUSE / ASSIGNED / TEAM"]
+    permissions["<b>permissions</b><br/>PK id (integer) · unique code and name<br/>Dot-separated permission code"]
+  end
+  subgraph seed["SEEDED ASSIGNMENTS"]
+    matrix["<b>5 roles · 154 permission codes · 192 grants</b><br/><b>ADMIN · 6 OWN + 70 ALL</b><br/>Shared OWN grants. ALL includes RBAC, users and staff, admin Geography, Files, Catalog, and future operational domains.<br/><b>CUSTOMER · 30 OWN + 5 ALL</b><br/>OWN covers shared grants, addresses and future customer flows. ALL covers public geography, coverage, catalog, calculator and availability.<br/><b>OPERATIONS · 6 OWN + 28 WAREHOUSE</b><br/>Shared OWN grants. WAREHOUSE covers orders, quotes, storage, scheduling, tasks, assessments, inspections and issues.<br/><b>INVENTORY · 6 OWN + 15 WAREHOUSE</b><br/>Shared OWN grants. WAREHOUSE covers warehouses, inventory, boxes, reservations, allocations and task preparation.<br/><b>FIELD_TEAM_LEADER · 6 OWN + 20 ASSIGNED</b><br/>Shared OWN grants. ASSIGNED covers tasks, boxes and contents, handovers, inspections, issues and cash recording.<br/><br/>Shared OWN grants · account.read, account.update, account.contacts.sync, account.permissions.read, notifications.read, notifications.mark_read<br/>Customer address grants · addresses.read, addresses.create, addresses.update, addresses.delete (OWN)<br/>Admin route grants · governorates.read/update, areas.read/update, delivery_zones.read/create/update, files.read/upload/finalize/delete,<br/>catalog.services.read/update, catalog.components.read, catalog.packages.read/update (ALL)<br/>Public Geography and Catalog routes use @Public(). Their seeded grants are not consulted."]
+  end
+  subgraph status["INACTIVE AND PLANNED"]
+    inactive["<b>Inactive surfaces and scopes</b><br/>Roles / Permissions controllers are unregistered<br/>Orders draft routes are unregistered · Inventory has no HTTP routes<br/>WAREHOUSE / ASSIGNED are seeded but rejected by AccessGuard<br/>TEAM exists in the DB enum, with no grants or runtime support"]
+    planned["<b>Planned capabilities</b><br/>Staff provisioning and server MFA attestation<br/>Seeded future domains include pricing, quotes, fulfillment and finance<br/>catalog.components.update exists as a code and route policy, with no seeded grant"]
+  end
+  revision["origin/develop @ 660147d   ·   PostgreSQL grants, request authorization and endpoint availability"]
+  auth0 -->|"Access token"| client
+  client -->|"HTTP request"| policy
+  policy -->|"@Public()"| pub
+  policy -->|"Protected request"| jwt
+  jwt -->|"Fetch JWKS"| auth0
+  jwt -->|"@IdentityOnly()"| identity
+  jwt -->|"Account or permission policy"| account
+  account -->|"Permission policy"| grant
+  grant -->|"OWN routes"| own
+  grant -->|"Admin routes"| admin
+  own -->|"Checks pass"| active
+  admin -->|"MFA check fails"| closed
+  roles -->|"1 role → 0..* users"| users
+  roles -->|"1 role → 0..* grants"| rp
+  permissions -->|"1 permission → 0..* grants"| rp
+  classDef default fill:#FFFFFF,stroke:#8EA4BE,color:#142C46;
+  classDef external fill:#ECFDF5,stroke:#69A995,color:#142C46;
+  classDef live fill:#ECFDF5,stroke:#69A995,color:#142C46;
+  classDef blocked fill:#FFF3E5,stroke:#BB843D,color:#142C46;
+  classDef neutral fill:#FFFFFF,stroke:#B8A080,color:#142C46;
+  class auth0 external;
+  class pub live;
+  class identity live;
+  class own live;
+  class active live;
+  class admin blocked;
+  class closed blocked;
+  class inactive neutral;
+  class planned neutral;
+  style auth fill:#F8FAFC,stroke:#A7B8CF,color:#142C46
+  style data fill:#EEF5FF,stroke:#A5BEDD,color:#142C46
+  style seed fill:#F0F7F9,stroke:#A4BCC7,color:#142C46
+  style status fill:#FFFAF1,stroke:#D6BA88,color:#142C46

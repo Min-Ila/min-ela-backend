@@ -76,11 +76,16 @@ export class ServicesService {
     patch: UpdateServiceDto,
     actor?: VerifiedFileActor,
     adminWrite?: CatalogAdminWrite,
+    imageRequestId?: string,
   ): Promise<ServiceAdminResponseDto> {
     const imageEdit =
       patch.imageFileId === undefined
         ? undefined
-        : await this.images.authorizeEdit(coverPurpose, actor);
+        : await this.images.authorizeEdit(
+            coverPurpose,
+            actor,
+            adminWrite?.requestId ?? imageRequestId,
+          );
 
     return this.services.manager.transaction(async (manager) => {
       // Take the target file lock before writing the catalog reference.
@@ -147,6 +152,7 @@ export class ServicesService {
             purpose: coverPurpose,
             entityId: serviceId,
             actorId: imageEdit.actor.userId,
+            requestId: imageEdit.requestId,
             before: { imageFileId: service.imageFileId },
             after: { imageFileId: patch.imageFileId },
           });
