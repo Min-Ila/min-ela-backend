@@ -4,6 +4,14 @@
 
 The expected distributed `Min-Ila-Reports/openapi.target.json` and `Min-Ila-Reports/FRONTEND_INTEGRATION.md` were absent. The comparison uses the [repository OpenAPI snapshot](baseline/openapi.json), [integration notes](baseline/FRONTEND_INTEGRATION.md), [Postman snapshot](baseline/postman_collection.json) and Phase 9’s design overlay. Differences from the distributed frontend handoff remain unverified.
 
+## Develop integration candidate
+
+Orders adds six Customer bearer operations. Existing Customer paths and Staff session, CSRF, grants and response contracts retain their Batch 03 behavior. The full contract covers 101 operations, of which 64 are mounted by default and 30 are mounted with closed admission.
+
+All five Pricing operations now use the Staff session cookie and current TOTP assurance. Remove the legacy bearer header from Pricing clients and send the session CSRF token and portal Origin on writes. The exact Admin `ALL` grants, DTOs, write idempotency, standalone retirement conflict and read-only taxes remain in the contract. Production Pricing admission is closed. Quotes has internal persistence and issuance coverage.
+
+Historical Catalog action labels remain visible in Audit metadata. Authorized Audit detail reads expose only approved change fields. New Pricing audit events retain structured rate facts and omit submitted free text.
+
 ## Changes affecting clients
 
 | Affected operations                                                                     | Change                                                                                                                                                                                                                                                           |

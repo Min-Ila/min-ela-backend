@@ -926,6 +926,42 @@ describe('Delivery Zone rename Audit round-trip', () => {
 });
 
 describe('Catalog audit writer and reader', () => {
+  it('preserves legacy Catalog action names and exposes only safe change details', () => {
+    const historical = {
+      eventCategory: null,
+      eventVersion: null,
+      purposeCode: null,
+      entityId: '7',
+    };
+    const component = toAuditDetails(
+      persisted({
+        ...historical,
+        action: 'CATALOG_SERVICE_COMPONENT_UPDATED',
+        entityType: 'service_component',
+        afterValue: {
+          description: 'private content',
+          reason: 'private explanation',
+        },
+      }),
+    );
+    expect(component.event.action).toBe('CATALOG_SERVICE_COMPONENT_UPDATED');
+    expect(component.changes).toEqual([
+      { field: 'changedFields', after: 'description' },
+    ]);
+    const cover = toAuditDetails(
+      persisted({
+        ...historical,
+        action: 'CATALOG_PACKAGE_IMAGE_CHANGED',
+        entityType: 'package',
+        beforeValue: { imageFileId: actorId },
+        afterValue: { imageFileId: null, reason: 'private explanation' },
+      }),
+    );
+    expect(cover.event.action).toBe('CATALOG_PACKAGE_IMAGE_CHANGED');
+    expect(cover.changes).toEqual([
+      { field: 'imageFileId', before: actorId, after: null },
+    ]);
+  });
   const cover = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   const service = {
     action: 'CATALOG_SERVICE_UPDATED',

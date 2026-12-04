@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Min-Ila Batch 03 target",
-    "description": "Use a private environment and separate Customer bearer and Staff cookie sessions. Release gates are documented per operation.",
+    "description": "Use a private environment and separate Customer bearer and Staff cookie sessions. Pricing production admission is closed.",
     "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -146,6 +146,72 @@
       "value": "",
       "type": "string",
       "description": "Size in bytes of the attached image."
+    },
+    {
+      "key": "orderId",
+      "value": "",
+      "type": "string",
+      "description": "ID of your disposable owned draft, returned by create or restart."
+    },
+    {
+      "key": "orderVersion",
+      "value": "",
+      "type": "string",
+      "description": "Current integer version returned by GET or PATCH."
+    },
+    {
+      "key": "orderCreateKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft create command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "orderUpdateKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft update command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "orderDeleteKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft delete command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "orderRestartKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft restart command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "rateId",
+      "value": "",
+      "type": "string",
+      "description": "UUID of the current rate to replace or attempt to retire."
+    },
+    {
+      "key": "pricingServiceId",
+      "value": "",
+      "type": "string",
+      "description": "Active Furniture Moving service ID for the example; enter a number."
+    },
+    {
+      "key": "priceRateCreateKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new create request. Reuse it for retries."
+    },
+    {
+      "key": "priceRateReplaceKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new replace request. Reuse it for retries."
+    },
+    {
+      "key": "priceRateRetireKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new retire request. Reuse it for retries."
     },
     {
       "key": "staffBaseUrl",
@@ -2715,6 +2781,322 @@
                 }
               }
             },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer - Orders",
+      "item": [
+        {
+          "name": "Start or resume draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderCreateKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders",
+            "description": "Explicitly start a draft for an active service. Use actual numeric serviceId from Catalog. 201 created, 200 existing. Save order.id and order.version.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceId\": {{serviceId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List my drafts for service",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders?status=DRAFT&serviceId={{serviceId}}",
+            "description": "Read-only lookup before creating. Set serviceId from Catalog. Supports page and limit."
+          },
+          "response": []
+        },
+        {
+          "name": "Get draft details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Returns saved editable DRAFT data and local readiness. Use the returned version for writes."
+          },
+          "response": []
+        },
+        {
+          "name": "Save box rental draft step",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderUpdateKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Example for Box Rental only: use the latest version, then save the returned order.version. Not submission.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"boxQuantity\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Discard disposable draft",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderDeleteKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}?expectedVersion={{orderVersion}}",
+            "description": "Explicit action only. 204, no body. Use latest version. Only discard your own disposable test draft, never a real saved request."
+          },
+          "response": []
+        },
+        {
+          "name": "Restart disposable draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderRestartKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/restart",
+            "description": "Explicit action only. Atomically discard and create an empty draft for the same service. 201; save the new id and version.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Admin - Pricing",
+      "description": "ADM-025 through ADM-029. Requires the Staff session cookie, current TOTP assurance and the exact Admin ALL grant. Writes also require Origin and X-CSRF-Token. Production admission is closed.",
+      "item": [
+        {
+          "name": "ADM-025 List price rate history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/price-rates?page=1&limit=20",
+            "description": "PricingAdminController_listPriceRates_v1 (pricing-approval). Staff cookie jar only. See FRONTEND_INTEGRATION.md. Production admission is closed.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "ADM-026 Create price rate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{priceRateCreateKey}}"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/price-rates",
+            "description": "PricingAdminController_create_v1 (pricing-approval). Staff cookie jar only. See FRONTEND_INTEGRATION.md. Production admission is closed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rateType\": \"FURNITURE_TRIP_BASE\",\n  \"serviceId\": {{pricingServiceId}},\n  \"amount\": \"1000\",\n  \"currencyCode\": \"SYP\",\n  \"pricingUnit\": \"PER_TRIP\",\n  \"reason\": \"Development example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "ADM-027 Replace current price rate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{priceRateReplaceKey}}"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/price-rates/{{rateId}}/replace",
+            "description": "PricingAdminController_replace_v1 (pricing-approval). Staff cookie jar only. See FRONTEND_INTEGRATION.md. Production admission is closed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rateType\": \"FURNITURE_TRIP_BASE\",\n  \"serviceId\": {{pricingServiceId}},\n  \"amount\": \"1000\",\n  \"currencyCode\": \"SYP\",\n  \"pricingUnit\": \"PER_TRIP\",\n  \"reason\": \"Development replacement\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "ADM-028 Attempt standalone retirement",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{priceRateRetireKey}}"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/price-rates/{{rateId}}/retire",
+            "description": "PricingAdminController_retire_v1 (pricing-approval). Staff cookie jar only. See FRONTEND_INTEGRATION.md. Production admission is closed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Development retirement check\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "ADM-029 List tax rate history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/tax-rates?page=1&limit=20",
+            "description": "PricingAdminController_listTaxRates_v1 (pricing-approval). Staff cookie jar only. See FRONTEND_INTEGRATION.md. Production admission is closed.",
             "auth": {
               "type": "noauth"
             }

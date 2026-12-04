@@ -47,6 +47,14 @@ const userRequestScopes = [
   CUSTOMER_DEACTIVATE_SCOPE,
 ] as const;
 type UserRequestScope = (typeof userRequestScopes)[number];
+export const ORDER_DRAFT_CREATE_SCOPE = 'orders.draft.create';
+export const ORDER_DRAFT_UPDATE_SCOPE = 'orders.draft.update';
+export const ORDER_DRAFT_DELETE_SCOPE = 'orders.draft.delete';
+export const ORDER_DRAFT_RESTART_SCOPE = 'orders.draft.restart';
+export const PRICE_RATE_CREATE_SCOPE = 'pricing.rates.create';
+export const PRICE_RATE_REPLACE_SCOPE = 'pricing.rates.replace';
+export const PRICE_RATE_RETIRE_SCOPE = 'pricing.rates.retire';
+export const FURNITURE_QUOTE_ISSUE_SCOPE = 'quotes.furniture.issue';
 
 // The original pair is shared across every OTP purpose so existing proof IDs
 // keep the same durable uniqueness guarantee after deployment.
@@ -306,18 +314,28 @@ export class IdempotencyService {
         SELECT id FROM idempotency_keys
         WHERE expires_at <= clock_timestamp()
           AND ((status = 'COMPLETED' AND (
-                 (actor_key LIKE 'auth0:%' AND scope IN ($1, $2, $3))
-                 OR (actor_key LIKE 'user:%' AND scope = ANY($4::text[]))
+                 (actor_key LIKE 'auth0:%' AND scope = ANY($1::text[]))
+                 OR (actor_key LIKE 'user:%' AND scope = ANY($2::text[]))
                ))
-               OR (status = 'IN_PROGRESS' AND actor_key LIKE 'user:%' AND scope = $5))
-        ORDER BY expires_at, id LIMIT $6 FOR UPDATE SKIP LOCKED
+               OR (status = 'IN_PROGRESS' AND actor_key LIKE 'user:%' AND scope = $3))
+        ORDER BY expires_at, id LIMIT $4 FOR UPDATE SKIP LOCKED
       ), removed AS (
         DELETE FROM idempotency_keys WHERE id IN (SELECT id FROM expired) RETURNING id
       ) SELECT count(*)::int AS count FROM removed`,
       [
-        CUSTOMER_PROVISION_SCOPE,
-        PHONE_CHANGE_SCOPE,
-        EMAIL_SYNC_SCOPE,
+        [
+          CUSTOMER_PROVISION_SCOPE,
+          PHONE_CHANGE_SCOPE,
+          EMAIL_SYNC_SCOPE,
+          ORDER_DRAFT_CREATE_SCOPE,
+          ORDER_DRAFT_UPDATE_SCOPE,
+          ORDER_DRAFT_DELETE_SCOPE,
+          ORDER_DRAFT_RESTART_SCOPE,
+          PRICE_RATE_CREATE_SCOPE,
+          PRICE_RATE_REPLACE_SCOPE,
+          PRICE_RATE_RETIRE_SCOPE,
+          FURNITURE_QUOTE_ISSUE_SCOPE,
+        ],
         userRequestScopes,
         FILE_UPLOAD_SCOPE,
         limit,

@@ -161,7 +161,7 @@ describe('Admin module composition', () => {
     const controllers = await collectControllers(AppModule);
     expect(controllers.has(RolesController)).toBe(false);
     expect(controllers.has(PermissionsController)).toBe(false);
-    expect(countOperations(controllers)).toEqual({ all: 53, admin: 25 });
+    expect(countOperations(controllers)).toEqual({ all: 64, admin: 30 });
     expect(countOperations([RolesController, PermissionsController])).toEqual({
       all: 3,
       admin: 3,
@@ -246,8 +246,8 @@ describe('Admin module composition', () => {
       migrations,
     });
     const tables = await db.inspect();
-    expect(tables).toHaveLength(21);
-    expect(tables.flatMap(({ columns }) => columns)).toHaveLength(236);
+    expect(tables).toHaveLength(31);
+    expect(tables.flatMap(({ columns }) => columns)).toHaveLength(356);
     for (const [name, columns, foreignKeys] of [
       ['staff_profiles', 5, 2],
       ['staff_onboardings', 25, 4],
@@ -292,8 +292,8 @@ describe('Admin module composition', () => {
         where: `"reconcile_state" = 'RUNNING'`,
       },
     ]);
-    expect(tables.flatMap(({ foreignKeys }) => foreignKeys)).toHaveLength(27);
-    expect(db.migrations).toHaveLength(31);
+    expect(tables.flatMap(({ foreignKeys }) => foreignKeys)).toHaveLength(53);
+    expect(db.migrations).toHaveLength(35);
     const { paths } = JSON.parse(
       readFileSync(new URL('../../../openapi.json', import.meta.url), 'utf8'),
     );
@@ -313,6 +313,6 @@ describe('Admin module composition', () => {
           methods.includes(method),
         ),
       ),
-    ).toHaveLength(53);
+    ).toHaveLength(64);
   });
 });

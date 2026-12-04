@@ -1283,6 +1283,12 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'POST /v1/addresses',
         'PATCH /v1/addresses/{id}',
         'DELETE /v1/addresses/{id}',
+        'GET /v1/orders',
+        'POST /v1/orders',
+        'GET /v1/orders/{orderId}',
+        'PATCH /v1/orders/{orderId}',
+        'DELETE /v1/orders/{orderId}',
+        'POST /v1/orders/{orderId}/restart',
         'GET /v1/admin/areas',
         'PATCH /v1/admin/areas/delivery-zone',
         'GET /v1/admin/governorates',
@@ -1300,6 +1306,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'POST /v1/admin/files/uploads',
         'POST /v1/admin/files/{fileId}/finalize',
         'DELETE /v1/admin/files/{fileId}',
+        'GET /v1/admin/price-rates',
+        'POST /v1/admin/price-rates',
+        'POST /v1/admin/price-rates/{rateId}/replace',
+        'POST /v1/admin/price-rates/{rateId}/retire',
+        'GET /v1/admin/tax-rates',
       ];
       const addedMountedAdminOperations = [
         'GET /v1/admin/audit-events',
@@ -1339,6 +1350,9 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         ...addedMountedAdminOperations,
       ]) {
         const [method, path] = key.split(' ');
+        const pricing = /^\/v1\/admin\/(price-rates|tax-rates)(\/|$)/.test(
+          path,
+        );
         const expectedSecurity = path.startsWith('/v1/admin/')
           ? [
               method === 'GET'
@@ -1349,6 +1363,12 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         expect(document.paths[path][method.toLowerCase()]).toMatchObject({
           security: expectedSecurity,
           responses: { 401: expect.any(Object), 403: expect.any(Object) },
+          ...(pricing && {
+            'x-role': 'ADMIN',
+            'x-authentication-intent': 'staff-protected',
+            'x-release-gate': 'pricing-approval',
+            'x-release-open': false,
+          }),
         });
       }
       for (const [path, codes] of [
@@ -1361,6 +1381,44 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         expect(document.paths[path].get).not.toHaveProperty('security');
         expect(document.paths[path].get).toMatchObject({ responses: codes });
       }
+
+      for (const [method, path] of [
+        ['post', '/v1/orders'],
+        ['patch', '/v1/orders/{orderId}'],
+        ['delete', '/v1/orders/{orderId}'],
+        ['post', '/v1/orders/{orderId}/restart'],
+        ['post', '/v1/admin/price-rates'],
+        ['post', '/v1/admin/price-rates/{rateId}/replace'],
+        ['post', '/v1/admin/price-rates/{rateId}/retire'],
+      ] as const) {
+        expect(document.paths[path][method]).toMatchObject({
+          parameters: expect.arrayContaining([
+            expect.objectContaining({
+              name: 'Idempotency-Key',
+              in: 'header',
+              required: true,
+            }),
+          ]),
+        });
+      }
+
+      const swagger = JSON.parse(
+        await readHandoff('swagger.json'),
+      ) as typeof document;
+      for (const path of [
+        '/v1/admin/price-rates',
+        '/v1/admin/price-rates/{rateId}/replace',
+        '/v1/admin/price-rates/{rateId}/retire',
+        '/v1/admin/tax-rates',
+      ]) {
+        expect(swagger.paths[path]).toEqual(document.paths[path]);
+      }
+      expect(
+        document.paths['/v1/admin/price-rates/{rateId}/retire'].post,
+      ).toMatchObject({ responses: { 409: expect.any(Object) } });
+      expect(
+        document.paths['/v1/admin/price-rates/{rateId}/retire'].post,
+      ).not.toHaveProperty('responses.200');
 
       const collection = JSON.parse(
         await readHandoff('postman_collection.json'),
@@ -1376,7 +1434,8 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       );
       const postmanPath = (url: string) =>
         url
-          .replace(/^\{\{baseUrl\}\}/, '')
+          .split('?')[0]
+          .replace(/^\{\{(?:baseUrl|staffBaseUrl)\}\}/, '')
           .replace(
             /\{\{(?:addressId|governorateId|deliveryZoneId)\}\}/g,
             '{id}',
@@ -1606,7 +1665,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       await http().get('/v1/addresses').set(owner.headers).expect(403);
     });
 
-    it('denies bearer credentials and caller-asserted MFA on Staff Geography, Catalog and Files routes', async () => {
+    it('rejects caller-asserted MFA on Staff administration and keeps Pricing admission closed', async () => {
       const customer = actor();
       const admin = actor();
       await insertAccount(customer);
@@ -1616,6 +1675,16 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       await http().get('/v1/admin/areas').set(admin.headers).expect(403);
       staffApplication(admin);
       const file = randomUUID();
+      const rate = randomUUID();
+      const account = await users().findOneOrFail({
+        where: { id: localAdmin.id },
+        relations: { role: true },
+      });
+      const cookie = staffAdmission.attach(
+        randomUUID(),
+        account,
+        admin.identity,
+      );
       for (const [method, path] of [
         ['get', '/v1/admin/areas'],
         ['patch', '/v1/admin/areas/delivery-zone'],
@@ -1630,6 +1699,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         ['post', '/v1/admin/files/uploads'],
         ['post', `/v1/admin/files/${file}/finalize`],
         ['delete', `/v1/admin/files/${file}`],
+        ['get', '/v1/admin/price-rates'],
+        ['post', '/v1/admin/price-rates'],
+        ['post', `/v1/admin/price-rates/${rate}/replace`],
+        ['post', `/v1/admin/price-rates/${rate}/retire`],
+        ['get', '/v1/admin/tax-rates'],
       ] as const) {
         await http()[method](path).expect(401);
         await http()[method](path).set(customer.headers).expect(403);
@@ -1644,6 +1718,8 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
               error: { code: 'FORBIDDEN' },
             }),
           );
+        if (/^\/v1\/admin\/(price-rates|tax-rates)(\/|$)/.test(path))
+          await http()[method](path).set('Cookie', cookie).expect(403);
       }
       expect(await audits().countBy({ actorId: localAdmin.id })).toBe(0);
     });

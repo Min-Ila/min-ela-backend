@@ -265,7 +265,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       const definitions = (
         await db.getRepository(PermissionEntity).find({ order: { id: 'ASC' } })
       ).map(({ id, code, name }) => ({ id, code, name }));
-      expect(definitions).toHaveLength(158);
+      expect(definitions).toHaveLength(159);
       for (const page of [1, 2]) {
         await inspect(permissionsPath)
           .query({ page, limit: 100 })
@@ -327,7 +327,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
             })),
           });
       }
-      expect(total).toBe(196);
+      expect(total).toBe(197);
       await inspect(grantsPath(2_147_483_647))
         .expect('Cache-Control', 'no-store')
         .expect(404, {

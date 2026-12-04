@@ -29,11 +29,11 @@ import { RoleEntity } from '../../../src/roles/role.entity.js';
 import { UserEntity } from '../../../src/users/user.entity.js';
 import { legacyFileEvidence } from '../../support/file-evidence.js';
 import {
+  adminMigrations,
   auditExpansionMigrations,
   authMigrations,
   connectEmptyTestDatabase,
   developMigrations,
-  migrations,
   fileEvidenceMigrations,
   batch01Migrations,
   preAuditEnforcementMigrations,
@@ -41,6 +41,36 @@ import {
   preComponentGrantMigrations,
   preFileEvidenceMigrations,
 } from '../../support/postgres.js';
+
+const commerceTables = [
+  'orders',
+  'order_stops',
+  'order_box_details',
+  'order_property_details',
+  'order_transport_details',
+  'order_status_history',
+  'price_rates',
+  'tax_rates',
+  'quotes',
+  'quote_lines',
+];
+
+async function expectHistoricalSchemaWithoutCommerceDrift(db: DataSource) {
+  const commerce = db.entityMetadatas.filter(({ tableName }) =>
+    commerceTables.includes(tableName),
+  );
+  const previous = commerce.map(({ synchronize }) => synchronize);
+  try {
+    commerce.forEach((table) => {
+      table.synchronize = false;
+    });
+    expect((await db.driver.createSchemaBuilder().log()).upQueries).toEqual([]);
+  } finally {
+    commerce.forEach((table, index) => {
+      table.synchronize = previous[index];
+    });
+  }
+}
 
 const componentPermission = 'catalog.components.update';
 
@@ -55,6 +85,7 @@ async function expectPreM05SchemaWithoutDrift(db: DataSource) {
       'auth_sessions',
       'auth_mfa_factors',
       'identity_provider_operations',
+      ...commerceTables,
     ].includes(tableName),
   );
   const priorSync = laterTables.map(({ synchronize }) => synchronize);
@@ -191,13 +222,13 @@ async function applyAndVerifyFileEvidence(db: DataSource, uploadedBy: string) {
   for (const { id, status } of originals)
     if (status === FileStatus.READY) await workflow.remediateLegacyReady(id);
   await db.destroy();
-  db.setOptions({ migrations });
+  db.setOptions({ migrations: adminMigrations });
   await db.initialize();
   expect((await db.runMigrations()).map(({ name }) => name)).toEqual(
     batch01Migrations.map(({ name }) => name),
   );
   expect(await db.showMigrations()).toBe(false);
-  expect((await db.driver.createSchemaBuilder().log()).upQueries).toEqual([]);
+  await expectHistoricalSchemaWithoutCommerceDrift(db);
   for (const { id, status } of originals) {
     const file = await db.manager.findOneByOrFail(FileEntity, { id });
     expect(file.status).toBe(

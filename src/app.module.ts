@@ -14,6 +14,8 @@ import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { StaffOnboardingModule } from './staff-onboarding/bootstrap.service.js';
+import { PricingModule } from './modules/pricing/pricing.module.js';
+import { OrdersModule } from './orders/orders.module.js';
 
 @Module({
   imports: [
@@ -36,6 +38,8 @@ import { StaffOnboardingModule } from './staff-onboarding/bootstrap.service.js';
     CatalogModule,
     AdminModule,
     StaffOnboardingModule,
+    OrdersModule,
+    PricingModule,
   ],
   controllers: [AppController],
 })

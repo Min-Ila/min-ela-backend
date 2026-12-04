@@ -82,10 +82,16 @@ export class AuditCorrelation<Kind extends CorrelationKind> {
   static fromResponse(
     response: Pick<Response, 'getHeader'>,
   ): AuditCorrelation<'request'> {
-    const correlation = new AuditCorrelation(
-      'request',
+    return AuditCorrelation.fromTrustedRequestId(
       requireServerRequestId(response),
     );
+  }
+
+  /** Rebrand an ID already issued by server middleware at an internal port. */
+  static fromTrustedRequestId(requestId: string): AuditCorrelation<'request'> {
+    if (!z.uuidv4().safeParse(requestId).success)
+      throw new Error('Invalid server request ID for audit');
+    const correlation = new AuditCorrelation('request', requestId);
     AuditCorrelation.#issued.add(correlation);
     return correlation;
   }

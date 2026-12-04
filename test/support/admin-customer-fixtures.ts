@@ -29,6 +29,7 @@ import { RoleEntity } from '../../src/roles/role.entity.js';
 import { UserEntity } from '../../src/users/user.entity.js';
 import { UserStatus } from '../../src/users/user-status.enum.js';
 import {
+  adminMigrations,
   connectEmptyTestDatabase,
   migrations,
   preAuditEnforcementMigrations,
@@ -98,7 +99,8 @@ export async function prepareAdminCustomerDatabase(
     if (seedHistoricalAudit) {
       await seedHistoricalAudit(db);
       await db.destroy();
-      db.setOptions({ migrations });
+      // This fixture verifies the historical Admin Audit upgrade and its old rows.
+      db.setOptions({ migrations: adminMigrations });
       await db.initialize();
       await db.runMigrations();
     }

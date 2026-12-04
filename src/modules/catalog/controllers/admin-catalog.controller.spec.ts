@@ -196,6 +196,7 @@ it('preserves package patch validation and passes trusted server request correla
     { isActive: null, reason: 'Edit' },
     { serviceId: 2, isActive: false, reason: 'Edit' },
     { reason: 'No editable fields' },
+    { nameEn: 'Package', reason: 'Edit', requestId: 'client-body-value' },
   ])
     await patch().send(body).expect(400);
 
@@ -205,6 +206,7 @@ it('preserves package patch validation and passes trusted server request correla
     .send({ isActive: false, reason: ' Retire ' })
     .expect(200, { id: 1 });
   const serverId = response.headers['x-request-id'];
+  expect(serverId).toMatch(/^[a-f0-9-]{36}$/);
   expect(serverId).not.toBe(callerId);
   expect(updatePackage).toHaveBeenCalledExactlyOnceWith(
     1,

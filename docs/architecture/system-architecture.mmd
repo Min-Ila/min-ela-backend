@@ -1,0 +1,105 @@
+---
+title: "Min-Ela Backend | System Architecture"
+config:
+  theme: base
+  themeVariables:
+    fontFamily: "Segoe UI, Arial, sans-serif"
+    lineColor: "#4A6079"
+  flowchart:
+    htmlLabels: true
+---
+flowchart TB
+  %% Implementation baseline: origin/develop at 660147d
+  %% Source: src/app.module.ts, src/config/configure-app.ts and the registered module definitions.
+  %% Frontend login contract: AUTH_FLOW.md. Admin gate behavior: GeographyAdminGuard, AdminCatalogGuard, AdminFilesGuard.
+  spa["<b>Frontend SPA</b><br/>Documented client contract"]
+  subgraph backend["NESTJS BACKEND / EXPRESS"]
+    api["<b>AppModule and HTTP API</b><br/>REST /v1, JSON, CORS and validation<br/>Health: liveness and readiness"]
+    guard["<b>AuthModule / global AccessGuard</b><br/>Verify bearer JWT and enforce route policy<br/>Local account and role-based access"]
+    iam["<b>CustomerModule and UsersModule</b><br/>Registration, profile and contact changes"]
+    geo["<b>GeographyModule</b><br/>Public coverage and owned addresses<br/>Local GeoJSON boundary processing"]
+    catalog["<b>CatalogModule</b><br/>Public services and packages"]
+    admin["<b>FAIL-CLOSED: registered Admin HTTP routes</b><br/>Geography, Catalog and Files<br/>JWT verifier supplies no verified MFA attestation"]
+    files["<b>FilesModule</b><br/>Catalog cover URLs and file metadata<br/>Cloudinary storage adapter"]
+    route["<b>DORMANT: RoutingService</b><br/>Registered and exported by Geography<br/>No registered HTTP caller"]
+    auth0client["<b>Auth0Module</b><br/>Management API client"]
+    otp["<b>OtpModule</b><br/>Phone challenges and proofs"]
+    sms["<b>SmsModule</b><br/>MsgPlus provider adapter"]
+    rbac["<b>RolesModule and PermissionsModule</b><br/>Local role grants and permission catalog<br/>Standalone RBAC controllers unregistered"]
+    tx["<b>AuditModule and IdempotencyModule</b><br/>Audit records and durable replay"]
+    inventory["<b>InventoryModule</b><br/>Warehouse persistence only"]
+    db["<b>DatabaseModule / TypeORM</b><br/>Repositories and transaction manager<br/>Schema managed by migrations"]
+    redis["<b>RedisModule</b><br/>Shared ioredis client"]
+  end
+  subgraph providers["EXTERNAL SERVICES"]
+    auth0["<b>Auth0</b><br/>Universal Login, JWKS and Management API"]
+    msg["<b>MsgPlus</b><br/>SMS delivery"]
+    cloud["<b>Cloudinary</b><br/>Authenticated image storage"]
+    osrm["<b>OSRM</b><br/>Driving distance and duration"]
+  end
+  subgraph stores["DATA INFRASTRUCTURE"]
+    pg["<b>PostgreSQL</b><br/>Persistent data"]
+    cache["<b>Redis</b><br/>Short-lived application state"]
+  end
+  subgraph preview["OUTSIDE THE REGISTERED APPLICATION"]
+    orders["<b>UNREGISTERED: Orders preview</b><br/>Module absent from AppModule<br/>Controller and service unwired<br/>Entities and migration exist"]
+  end
+  legend["<b>Connection key</b><br/>Solid: registered runtime path or dependency<br/>Dashed: documented frontend login, blocked admin or dormant routing<br/>Implementation baseline: origin/develop at 660147d"]
+  spa -->|"HTTP requests; bearer token on protected routes"| api
+  spa -.->|"Universal Login with PKCE"| auth0
+  api -->|"Global route policy"| guard
+  guard -->|"Fetch JWKS for local JWT verification"| auth0
+  guard -->|"/auth and /me"| iam
+  guard -->|"Resolve grants"| rbac
+  guard -->|"Public and customer routes"| geo
+  guard -->|"Public catalog routes"| catalog
+  guard -.->|"Admin routes"| admin
+  iam -->|"Read provider identity"| auth0client
+  auth0client -->|"Management API"| auth0
+  iam -->|"Send and verify OTP"| otp
+  otp -->|"Send SMS code"| sms
+  sms -->|"POST /send"| msg
+  iam -->|"Contact operation state"| redis
+  otp -->|"Challenges and proofs"| redis
+  guard -->|"HTTP rate limits"| redis
+  geo -.->|"Registers provider"| route
+  route -.->|"Driving route API when invoked"| osrm
+  catalog -->|"Cover metadata and signed URLs"| files
+  files -->|"Image metadata and storage API"| cloud
+  iam -->|"Account audit and replay"| tx
+  tx -->|"Caller transaction"| db
+  iam -->|"User records"| db
+  rbac -->|"Role and permission data"| db
+  geo -->|"Areas, coverage and addresses"| db
+  catalog -->|"Catalog records"| db
+  files -->|"File metadata"| db
+  inventory -->|"Warehouse repository"| db
+  api -->|"Readiness SQL probe"| db
+  api -->|"Readiness PING"| redis
+  db -->|"PostgreSQL protocol"| pg
+  redis -->|"Redis protocol"| cache
+  classDef default fill:#FFFFFF,stroke:#9CABC0,color:#132B46;
+  classDef client fill:#E6F0FE,stroke:#7299CB,color:#132B46;
+  classDef blocked fill:#FDEBE9,stroke:#C6675B,color:#132B46;
+  classDef dormant fill:#FFF3D9,stroke:#C18B33,color:#132B46;
+  classDef preview fill:#F0F0F4,stroke:#8D93A2,color:#132B46;
+  classDef external fill:#FFFFFF,stroke:#75AC9A,color:#132B46;
+  classDef data fill:#FFFFFF,stroke:#89A8D0,color:#132B46;
+  classDef note fill:#F6F9FD,stroke:#AABBCE,color:#132B46;
+  class spa client;
+  class api client;
+  class guard client;
+  class admin blocked;
+  class route dormant;
+  class osrm dormant;
+  class orders preview;
+  class auth0 external;
+  class msg external;
+  class cloud external;
+  class pg data;
+  class cache data;
+  class legend note;
+  style backend fill:#F6F9FD,stroke:#9EB3CB,color:#132B46
+  style providers fill:#F0F9F6,stroke:#89BBAA,color:#132B46
+  style stores fill:#EEF5FF,stroke:#9DB5D6,color:#132B46
+  style preview fill:#F5F5F7,stroke:#A6AAB5,color:#132B46

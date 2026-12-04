@@ -1,0 +1,72 @@
+import type { EntityManager } from 'typeorm';
+
+import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
+import type { ElevatorType } from '../../geography/constants/address.enums.js';
+
+export const QUOTE_ORDER_SOURCE = Symbol('QUOTE_ORDER_SOURCE');
+export const QUOTE_ISSUANCE_POLICY = Symbol('QUOTE_ISSUANCE_POLICY');
+
+export interface IssueFurnitureQuote {
+  /** Correlation issued by the trusted command caller. */
+  readonly requestId: string;
+  readonly identity: JwtIdentity;
+  readonly orderId: string;
+  readonly expectedVersion: number;
+  readonly idempotencyKey: string | undefined;
+}
+
+interface QuoteStop {
+  readonly stopId: string;
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly floorNo: number;
+  readonly elevatorType: ElevatorType;
+}
+
+/** Proposed owner-supplied projection for this command. No direct Orders reads in Quotes. */
+export interface QuoteOrderFacts {
+  readonly orderId: string;
+  readonly customerId: string;
+  readonly version: number;
+  readonly serviceId: number;
+  readonly serviceSlug: string;
+  readonly submissionReady: boolean;
+  readonly tripFlow: 'SINGLE_TRIP' | 'CONSULTATION';
+  readonly hasAdditionalServices: boolean;
+  readonly origin: QuoteStop;
+  readonly destination: QuoteStop;
+  readonly movingWindow: { readonly startAt: string; readonly endAt: string };
+}
+
+export interface QuoteOrderSource {
+  /** Authorize quote creation in OWN scope and verify the current account and order identity. */
+  readOwned(orderId: string, identity: JwtIdentity): Promise<QuoteOrderFacts>;
+
+  /** Reauthorize and validate expectedVersion and submission readiness under the owning order lock. */
+  lockIssuable(
+    command: IssueFurnitureQuote,
+    manager: EntityManager,
+  ): Promise<QuoteOrderFacts>;
+}
+
+export type QuoteTaxTreatment =
+  | { readonly classification: 'TAXABLE'; readonly taxCode: string }
+  | { readonly classification: 'NON_TAXABLE' | 'UNKNOWN' };
+
+export interface QuoteIssuancePolicy {
+  /** Resolve from approved trusted configuration using the caller snapshot and without network I/O. */
+  resolve(
+    input: {
+      readonly serviceId: number;
+      readonly asOf: Date;
+      readonly chargeKinds: readonly string[];
+    },
+    manager: EntityManager,
+  ): Promise<{
+    readonly expiresAt: Date;
+    readonly rounding: 'DEVELOPMENT_HALF_UP';
+    readonly taxByChargeKind: Readonly<
+      Record<string, QuoteTaxTreatment | undefined>
+    >;
+  }>;
+}

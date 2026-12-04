@@ -37,6 +37,7 @@ import {
   STAFF_SMTP,
   type StaffSmtpTransport,
 } from '../../src/email/email.module.js';
+import { PRICING_HTTP_ADMISSION } from '../../src/modules/pricing/pricing-admin.guard.js';
 import { SMS_PROVIDER } from '../../src/sms/sms.constants.js';
 import {
   BOOTSTRAP_APPROVAL_AUTHORITY,
@@ -354,6 +355,8 @@ export async function staffBrowserApp(db: DataSource, redis: URL) {
     .useModule(FixtureAdminModule)
     .overrideProvider(getDataSourceToken())
     .useValue(db)
+    .overrideProvider(PRICING_HTTP_ADMISSION)
+    .useValue(true)
     .overrideProvider(STAFF_AUTH0_MANAGEMENT)
     .useValue({ client: management })
     .overrideProvider(STAFF_INTERACTIVE_PROVIDER)

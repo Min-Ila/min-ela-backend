@@ -1,0 +1,741 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { DataSource, QueryFailedError } from 'typeorm';
+import type { EntityManager, FindOptionsWhere, Repository } from 'typeorm';
+
+import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
+import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { PermissionRegistry } from '../../permissions/permission-registry.js';
+import { PermissionScope } from '../../roles/permission-scope.enum.js';
+import { RoleCode } from '../../roles/role-code.enum.js';
+import { RolesService } from '../../roles/roles.service.js';
+import { UserStatus } from '../../users/user-status.enum.js';
+import { UsersService } from '../../users/users.service.js';
+import type { UserEntity } from '../../users/user.entity.js';
+import type { UpdateDraftOrderDto } from '../dto/update-draft-order.dto.js';
+import type { DeleteDraftOrderQueryDto } from '../dto/delete-draft-order-query.dto.js';
+import type { DraftVersionDto } from '../dto/draft-version.dto.js';
+import {
+  ORDER_DRAFT_DELETE_PERMISSION,
+  ORDER_DRAFT_DELETION_PORT,
+} from './order-draft-deletion.port.js';
+import type { OrderDraftDeletionPort } from './order-draft-deletion.port.js';
+import { ORDER_AUDIT_PORT, draftAuditReference } from './order-audit.port.js';
+import type { OrderAuditPort } from './order-audit.port.js';
+import {
+  assertDraftDiscardable,
+  deleteDraftAggregate,
+} from './draft-deletion.js';
+import type { DraftStorageResponseDto } from '../dto/draft-storage.dto.js';
+import type { EvaluatedDraftRequirements } from '../validators/draft-rules.types.js';
+import { ORDER_GEOGRAPHY_PORT } from './order-geography.port.js';
+import type { OrderGeographyPort } from './order-geography.port.js';
+import { updateDraftAggregate, versionConflict } from './draft-update.js';
+import type { DraftDetailsResponseDto } from '../dto/draft-details-response.dto.js';
+import { readDraftDetails } from './draft-details.js';
+import type { CreateDraftOrderDto } from '../dto/create-draft-order.dto.js';
+import type { OrderQueryDto } from '../dto/order-query.dto.js';
+import type { OrderSummaryResponseDto } from '../dto/order-summary-response.dto.js';
+import type { PaginatedOrdersResponseDto } from '../dto/paginated-orders-response.dto.js';
+import { OrderEntity } from '../entities/order.entity.js';
+import { OrderStatus } from '../enums/order-status.enum.js';
+import {
+  IdempotencyService,
+  ORDER_DRAFT_CREATE_SCOPE,
+  ORDER_DRAFT_UPDATE_SCOPE,
+  ORDER_DRAFT_DELETE_SCOPE,
+  ORDER_DRAFT_RESTART_SCOPE,
+} from '../../idempotency/idempotency.service.js';
+import { runDraftCommand } from './draft-idempotency.js';
+import { ORDER_CATALOG_PORT } from './order-catalog.port.js';
+import type { OrderCatalogPort } from './order-catalog.port.js';
+
+/** The partial unique index already declared on OrderEntity. */
+const DRAFT_UNIQUE_INDEX = 'UQ_orders_customer_service_draft';
+const MAX_INT = 2147483647;
+const SUMMARY_SELECT = {
+  id: true,
+  orderNumber: true,
+  serviceId: true,
+  packageId: true,
+  status: true,
+  version: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+/** Internal result; not a new HTTP response contract. */
+export type StartDraftResult = {
+  created: boolean;
+  order: OrderSummaryResponseDto;
+};
+
+type CustomerOrderPermission =
+  | typeof PermissionRegistry.ORDERS_CREATE.code
+  | typeof PermissionRegistry.ORDERS_READ.code
+  | typeof PermissionRegistry.ORDERS_UPDATE.code
+  | typeof ORDER_DRAFT_DELETE_PERMISSION;
+
+@Injectable()
+export class OrdersService {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly usersService: UsersService,
+    private readonly rolesService: RolesService,
+    @Inject(ORDER_CATALOG_PORT)
+    private readonly catalog: OrderCatalogPort,
+    @Inject(ORDER_GEOGRAPHY_PORT)
+    private readonly geography: OrderGeographyPort,
+    @Inject(ORDER_DRAFT_DELETION_PORT)
+    private readonly draftDeletion: OrderDraftDeletionPort,
+    @Inject(ORDER_AUDIT_PORT)
+    private readonly audit: OrderAuditPort,
+    private readonly idempotency: IdempotencyService,
+  ) {}
+
+  /**
+   * Call only after the customer explicitly starts a request.
+   * If there is a draft already, return it without mutation. The UI can offer
+   * resume/restart; this method NEVER deletes or replaces the old draft.
+   */
+  async createDraft(
+    identity: JwtIdentity,
+    dto: CreateDraftOrderDto,
+    requestId: string,
+    idempotencyKey: string | undefined,
+  ): Promise<StartDraftResult> {
+    const customerId = (
+      await this.requireCustomer(
+        identity,
+        PermissionRegistry.ORDERS_CREATE.code,
+      )
+    ).id;
+    this.assertServiceId(dto.serviceId);
+
+    const context = {
+      subject: identity.auth0Id,
+      userId: customerId,
+      scope: ORDER_DRAFT_CREATE_SCOPE,
+      key: idempotencyKey,
+      payload: { serviceId: dto.serviceId },
+    };
+    const statusOf = (body: StartDraftResult) =>
+      body.created ? HttpStatus.CREATED : HttpStatus.OK;
+    try {
+      return await runDraftCommand(
+        this.dataSource,
+        this.idempotency,
+        context,
+        async (manager) => {
+          const orders = manager.getRepository(OrderEntity);
+          const existing = await this.findDraft(
+            orders,
+            customerId,
+            dto.serviceId,
+          );
+          if (existing)
+            return { created: false, order: this.toSummary(existing) };
+          await this.catalog.assertServiceCanStartDraft(dto.serviceId, manager);
+          const saved = await this.insertEmptyDraft(
+            manager,
+            customerId,
+            dto.serviceId,
+          );
+          await this.audit.appendDraftAudit(
+            {
+              action: 'DRAFT_CREATED',
+              actorId: customerId,
+              requestId,
+              before: null,
+              after: draftAuditReference(saved),
+            },
+            manager,
+          );
+          return { created: true, order: this.toSummary(saved) };
+        },
+        statusOf,
+      );
+    } catch (error) {
+      if (!this.isDraftConflict(error)) throw error;
+      // The unique-index loser rolls back its original command. Persist the
+      // winner's existing response in a fresh transaction under the same key.
+      return runDraftCommand(
+        this.dataSource,
+        this.idempotency,
+        context,
+        async (manager) => {
+          const existing = await this.findDraft(
+            manager.getRepository(OrderEntity),
+            customerId,
+            dto.serviceId,
+          );
+          if (!existing)
+            throw new BusinessException(
+              'DRAFT_CONFLICT',
+              'The draft changed concurrently. Refresh and try again.',
+              HttpStatus.CONFLICT,
+            );
+          return { created: false, order: this.toSummary(existing) };
+        },
+        statusOf,
+      );
+    }
+  }
+
+  /** Read-only lookup before offering resume versus start over. */
+  async findDraftForService(
+    identity: JwtIdentity,
+    serviceId: number,
+  ): Promise<OrderSummaryResponseDto | null> {
+    const customerId = (
+      await this.requireCustomer(identity, PermissionRegistry.ORDERS_READ.code)
+    ).id;
+    this.assertServiceId(serviceId);
+    const order = await this.findDraft(
+      this.dataSource.getRepository(OrderEntity),
+      customerId,
+      serviceId,
+    );
+    return order ? this.toSummary(order) : null;
+  }
+
+  /** Common safe summary, not the full order-detail endpoint. */
+  async getOrderSummary(
+    identity: JwtIdentity,
+    orderId: string,
+  ): Promise<OrderSummaryResponseDto> {
+    const customerId = (
+      await this.requireCustomer(identity, PermissionRegistry.ORDERS_READ.code)
+    ).id;
+    if (!this.isUuid(orderId)) {
+      throw new BusinessException(
+        'INVALID_ORDER_ID',
+        'Invalid order ID',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const order = await this.dataSource.getRepository(OrderEntity).findOne({
+      where: { id: orderId, customerId },
+      select: SUMMARY_SELECT,
+    });
+    // Do not reveal whether someone else's order exists.
+    if (!order) {
+      throw new BusinessException(
+        'ORDER_NOT_FOUND',
+        'Order was not found',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    return this.toSummary(order);
+  }
+
+  /** Resume a saved DRAFT with a consistent version and its saved details. */
+  async getDraftDetails(
+    identity: JwtIdentity,
+    orderId: string,
+  ): Promise<DraftDetailsResponseDto> {
+    const customer = await this.requireCustomer(
+      identity,
+      PermissionRegistry.ORDERS_READ.code,
+    );
+    if (!this.isUuid(orderId)) {
+      throw new BusinessException(
+        'INVALID_ORDER_ID',
+        'Invalid order ID',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    // Multiple aggregate queries must see the same committed snapshot.
+    // No pessimistic write lock or update on this read-only code path.
+    return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
+      const order = await manager.getRepository(OrderEntity).findOne({
+        where: { id: orderId, customerId: customer.id },
+        select: { ...SUMMARY_SELECT, customerNotes: true, requestConfig: true },
+      });
+      if (!order)
+        throw new BusinessException(
+          'ORDER_NOT_FOUND',
+          'Order was not found',
+          HttpStatus.NOT_FOUND,
+        );
+      if (order.status !== OrderStatus.DRAFT) {
+        throw new BusinessException(
+          'ORDER_NOT_DRAFT',
+          'Only a draft can be resumed',
+          HttpStatus.CONFLICT,
+        );
+      }
+      const details = await readDraftDetails(
+        manager,
+        order,
+        this.catalog,
+        this.geography,
+        new Date(),
+      );
+      return Object.assign({}, this.toSummary(order), details);
+    });
+  }
+
+  /** My Orders: only customer-owned orders, including DRAFT by default. */
+  async listOrders(
+    identity: JwtIdentity,
+    query: OrderQueryDto,
+  ): Promise<PaginatedOrdersResponseDto> {
+    const customerId = (
+      await this.requireCustomer(identity, PermissionRegistry.ORDERS_READ.code)
+    ).id;
+    const { page, limit } = query;
+    const skip = (page - 1) * limit;
+    if (
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isSafeInteger(skip)
+    ) {
+      throw new BusinessException(
+        'INVALID_PAGINATION',
+        'Invalid pagination',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const where: FindOptionsWhere<OrderEntity> = { customerId };
+    if (query.status != null) {
+      if (!Object.values(OrderStatus).includes(query.status)) {
+        throw new BusinessException(
+          'INVALID_ORDER_STATUS',
+          'Invalid order status',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      where.status = query.status;
+    }
+    if (query.serviceId != null) {
+      this.assertServiceId(query.serviceId);
+      where.serviceId = query.serviceId;
+    }
+
+    const [orders, total] = await this.dataSource
+      .getRepository(OrderEntity)
+      .findAndCount({
+        where,
+        select: SUMMARY_SELECT,
+        order: { createdAt: 'DESC', id: 'DESC' },
+        skip,
+        take: limit,
+      });
+
+    return {
+      items: orders.map((order) => this.toSummary(order)),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  /**
+   * Internal operation, not a public HTTP route yet. Local requirements are
+   * not permission to quote/book; external policies remain to be integrated.
+   */
+  async updateDraft(
+    identity: JwtIdentity,
+    orderId: string,
+    patch: UpdateDraftOrderDto,
+    requestId: string,
+    idempotencyKey: string | undefined,
+  ): Promise<{
+    changed: boolean;
+    order: OrderSummaryResponseDto;
+    requirements: EvaluatedDraftRequirements;
+    temporaryStorage: DraftStorageResponseDto;
+  }> {
+    const customer = await this.requireCustomer(
+      identity,
+      PermissionRegistry.ORDERS_UPDATE.code,
+    );
+    this.assertMutationInput(orderId, patch.expectedVersion);
+    return runDraftCommand(
+      this.dataSource,
+      this.idempotency,
+      {
+        subject: identity.auth0Id,
+        userId: customer.id,
+        scope: ORDER_DRAFT_UPDATE_SCOPE,
+        key: idempotencyKey,
+        payload: { orderId: orderId.toLowerCase(), patch },
+      },
+      async (manager) => {
+        const order = await this.lockOwnedDraft(
+          manager,
+          customer.id,
+          orderId,
+          patch.expectedVersion,
+        );
+        const before = draftAuditReference(order);
+        const contactName =
+          [customer.firstName, customer.lastName]
+            .filter(Boolean)
+            .join(' ')
+            .trim() || null;
+        const result = await updateDraftAggregate(
+          manager,
+          order,
+          {
+            id: customer.id,
+            contactName:
+              contactName && contactName.length <= 200 ? contactName : null,
+            contactPhone: customer.phone || null,
+          },
+          patch,
+          this.catalog,
+          this.geography,
+          new Date(),
+        );
+        if (result.changed) {
+          await this.audit.appendDraftAudit(
+            {
+              action: 'DRAFT_UPDATED',
+              actorId: customer.id,
+              requestId,
+              before,
+              after: draftAuditReference(result.order),
+            },
+            manager,
+          );
+        }
+        return {
+          changed: result.changed,
+          order: this.toSummary(result.order),
+          requirements: result.requirements,
+          temporaryStorage: result.temporaryStorage,
+        };
+      },
+      () => HttpStatus.OK,
+    );
+  }
+
+  /** Explicitly discard an unused owned draft. No service activation check. */
+  async deleteDraft(
+    identity: JwtIdentity,
+    orderId: string,
+    query: DeleteDraftOrderQueryDto,
+    requestId: string,
+    idempotencyKey: string | undefined,
+  ): Promise<void> {
+    const customer = await this.requireCustomer(
+      identity,
+      ORDER_DRAFT_DELETE_PERMISSION,
+    );
+    this.assertMutationInput(orderId, query.expectedVersion);
+    await runDraftCommand(
+      this.dataSource,
+      this.idempotency,
+      {
+        subject: identity.auth0Id,
+        userId: customer.id,
+        scope: ORDER_DRAFT_DELETE_SCOPE,
+        key: idempotencyKey,
+        payload: {
+          orderId: orderId.toLowerCase(),
+          expectedVersion: query.expectedVersion,
+        },
+      },
+      async (manager) => {
+        const draft = await this.lockOwnedDraft(
+          manager,
+          customer.id,
+          orderId,
+          query.expectedVersion,
+        );
+        await assertDraftDiscardable(manager, draft, this.draftDeletion);
+        const before = draftAuditReference(draft);
+        await deleteDraftAggregate(manager, draft, query.expectedVersion);
+        await this.audit.appendDraftAudit(
+          {
+            action: 'DRAFT_DELETED',
+            actorId: customer.id,
+            requestId,
+            before,
+            after: null,
+          },
+          manager,
+        );
+        // Shared idempotency storage requires an object; HTTP DELETE still returns 204 without a body.
+        return {};
+      },
+      () => HttpStatus.NO_CONTENT,
+    );
+  }
+
+  /** Restart is explicitly requested, never triggered automatically by create. */
+  async restartDraft(
+    identity: JwtIdentity,
+    orderId: string,
+    body: DraftVersionDto,
+    requestId: string,
+    idempotencyKey: string | undefined,
+  ): Promise<OrderSummaryResponseDto> {
+    const customer = await this.requireCustomer(
+      identity,
+      ORDER_DRAFT_DELETE_PERMISSION,
+    );
+    await this.assertCustomerPermission(
+      customer.roleId,
+      PermissionRegistry.ORDERS_CREATE.code,
+    );
+    this.assertMutationInput(orderId, body.expectedVersion);
+    try {
+      return await runDraftCommand(
+        this.dataSource,
+        this.idempotency,
+        {
+          subject: identity.auth0Id,
+          userId: customer.id,
+          scope: ORDER_DRAFT_RESTART_SCOPE,
+          key: idempotencyKey,
+          payload: {
+            orderId: orderId.toLowerCase(),
+            expectedVersion: body.expectedVersion,
+          },
+        },
+        async (manager) => {
+          const draft = await this.lockOwnedDraft(
+            manager,
+            customer.id,
+            orderId,
+            body.expectedVersion,
+          );
+          await assertDraftDiscardable(manager, draft, this.draftDeletion);
+
+          // A deactivated service can still be discarded, but not restarted.
+          // Check before deleting even though everything is in one transaction.
+          await this.catalog.assertServiceCanStartDraft(
+            draft.serviceId,
+            manager,
+          );
+          const before = draftAuditReference(draft);
+          await deleteDraftAggregate(manager, draft, body.expectedVersion);
+          const replacement = await this.insertEmptyDraft(
+            manager,
+            customer.id,
+            draft.serviceId,
+          );
+          await this.audit.appendDraftAudit(
+            {
+              action: 'DRAFT_RESTARTED',
+              actorId: customer.id,
+              requestId,
+              before,
+              after: draftAuditReference(replacement),
+            },
+            manager,
+          );
+          return this.toSummary(replacement);
+        },
+        () => HttpStatus.CREATED,
+      );
+    } catch (error) {
+      // Do not recover restart by returning an unrelated draft. A failed
+      // restart rolls back the complete deletion and insertion.
+      if (this.isDraftConflict(error)) {
+        throw new BusinessException(
+          'DRAFT_CONFLICT',
+          'The draft changed concurrently. Refresh and try again.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      throw error;
+    }
+  }
+
+  private assertMutationInput(orderId: string, version: number): void {
+    if (!this.isUuid(orderId)) {
+      throw new BusinessException(
+        'INVALID_ORDER_ID',
+        'Invalid order ID',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (!Number.isInteger(version) || version < 1 || version > MAX_INT) {
+      throw new BusinessException(
+        'INVALID_ORDER_VERSION',
+        'Invalid expected version',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
+  private async lockOwnedDraft(
+    manager: EntityManager,
+    customerId: string,
+    orderId: string,
+    version: number,
+  ): Promise<OrderEntity> {
+    const order = await manager.getRepository(OrderEntity).findOne({
+      where: { id: orderId, customerId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!order)
+      throw new BusinessException(
+        'ORDER_NOT_FOUND',
+        'Order was not found',
+        HttpStatus.NOT_FOUND,
+      );
+    if (order.status !== OrderStatus.DRAFT) {
+      throw new BusinessException(
+        'ORDER_NOT_DRAFT',
+        'Only a draft can be changed',
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (order.version !== version) throw versionConflict();
+    return order;
+  }
+
+  /** Call after the Catalog check using the caller's transaction only. */
+  private async insertEmptyDraft(
+    manager: EntityManager,
+    customerId: string,
+    serviceId: number,
+  ): Promise<OrderEntity> {
+    const orders = manager.getRepository(OrderEntity);
+    const rows: unknown = await manager.query(
+      "SELECT nextval('orders_order_number_seq'::regclass)::text AS value",
+    );
+    const orderNumber = this.formatOrderNumber(rows);
+    const inserted = await orders.insert({
+      orderNumber,
+      customerId,
+      createdBy: customerId,
+      serviceId,
+      status: OrderStatus.DRAFT,
+      packageId: null,
+      version: 1,
+      requestConfig: { schema_version: 1 },
+    });
+    const id: unknown = inserted.identifiers[0]?.id;
+    if (!this.isUuid(id))
+      throw new Error('Inserted order did not return a valid UUID');
+    const saved = await orders.findOne({
+      where: { id, customerId },
+      select: SUMMARY_SELECT,
+    });
+    if (!saved) throw new Error('Inserted order could not be loaded');
+    return saved;
+  }
+
+  private async requireCustomer(
+    identity: JwtIdentity,
+    permission: CustomerOrderPermission,
+  ): Promise<UserEntity> {
+    // The controller will receive this identity ONLY from JwtAuthGuard /
+    // CurrentIdentity. Never construct it from body or query parameters.
+    if (!identity?.auth0Id) {
+      throw new BusinessException(
+        'AUTHENTICATION_REQUIRED',
+        'Authentication is required',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    const user = await this.usersService.findByAuth0Id(identity.auth0Id);
+    if (
+      !user ||
+      user.status !== UserStatus.ACTIVE ||
+      user.role?.code !== RoleCode.CUSTOMER ||
+      !this.isUuid(user.id)
+    ) {
+      throw new BusinessException(
+        'ORDER_ACCESS_DENIED',
+        'An active customer account is required',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    await this.assertCustomerPermission(user.roleId, permission);
+    return user;
+  }
+
+  private async assertCustomerPermission(
+    roleId: number,
+    permission: CustomerOrderPermission,
+  ): Promise<void> {
+    const scope = await this.rolesService.getPermissionScope(
+      roleId,
+      permission,
+    );
+    if (scope !== PermissionScope.OWN) {
+      throw new BusinessException(
+        'ORDER_ACCESS_DENIED',
+        'Order permission is required',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+  }
+
+  private findDraft(
+    orders: Repository<OrderEntity>,
+    customerId: string,
+    serviceId: number,
+  ): Promise<OrderEntity | null> {
+    return orders.findOne({
+      where: { customerId, serviceId, status: OrderStatus.DRAFT },
+      select: SUMMARY_SELECT,
+    });
+  }
+
+  private toSummary(order: OrderEntity): OrderSummaryResponseDto {
+    return {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      serviceId: order.serviceId,
+      packageId: order.packageId,
+      status: order.status,
+      version: order.version,
+      createdAt: order.createdAt.toISOString(),
+      updatedAt: order.updatedAt.toISOString(),
+    };
+  }
+
+  private assertServiceId(value: number): void {
+    if (!Number.isInteger(value) || value < 1 || value > MAX_INT) {
+      throw new BusinessException(
+        'INVALID_SERVICE_ID',
+        'Invalid service ID',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
+  private isUuid(value: unknown): value is string {
+    return (
+      typeof value === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        value,
+      )
+    );
+  }
+
+  private formatOrderNumber(rows: unknown): string {
+    const value: unknown = Array.isArray(rows) ? rows[0]?.value : undefined;
+    if (typeof value !== 'string' || !/^[1-9][0-9]{0,18}$/.test(value)) {
+      throw new Error('Order-number sequence returned an invalid value');
+    }
+    return 'ORD-' + value.padStart(6, '0');
+  }
+
+  private isDraftConflict(error: unknown): boolean {
+    if (!(error instanceof QueryFailedError)) return false;
+    const driver: unknown = error.driverError;
+    return (
+      typeof driver === 'object' &&
+      driver !== null &&
+      'code' in driver &&
+      driver.code === '23505' &&
+      'constraint' in driver &&
+      driver.constraint === DRAFT_UNIQUE_INDEX
+    );
+  }
+}

@@ -80,11 +80,11 @@ describe('Permission Registry & Matrix', () => {
   // ==========================================
 
   describe('Permission Registry', () => {
-    it('should contain 158 permission definitions', () => {
-      expect(permissions).toHaveLength(158);
+    it('should contain 159 permission definitions', () => {
+      expect(permissions).toHaveLength(159);
     });
 
-    it('adds only the privacy definitions and preserves every historical code and name', async () => {
+    it('adds privacy and draft deletion definitions and preserves historical codes and names', async () => {
       const historical = await readHistoricalSeed();
       expect(historical.definitions).toHaveLength(154);
       const baselineCodes = new Set(
@@ -102,7 +102,7 @@ describe('Permission Registry & Matrix', () => {
           .filter(({ code }) => !baselineCodes.has(code))
           .map(({ code }) => code)
           .sort(),
-      ).toEqual([...privacyCodes].sort());
+      ).toEqual([...privacyCodes, P.ORDERS_DRAFT_DELETE.code].sort());
       expect(registeredCodes.has('areas.create')).toBe(true);
     });
 
@@ -156,7 +156,7 @@ describe('Permission Registry & Matrix', () => {
       expect(Object.keys(PermissionMatrix).sort()).toEqual(fixedRoles);
     });
 
-    it('adds only the ADMIN component update grant to the M03 baseline', async () => {
+    it('adds only Admin component update and Customer draft deletion to the M03 baseline', async () => {
       const historical = await readHistoricalSeed();
       expect(historical.grants).toHaveLength(192);
       const normalize = ({ roleCode, permissionCode, scope }: GrantTriple) =>
@@ -170,18 +170,19 @@ describe('Permission Registry & Matrix', () => {
       expect([...baseline].filter((grant) => !current.has(grant))).toEqual([]);
       expect([...current].filter((grant) => !baseline.has(grant))).toEqual([
         'ADMIN/catalog.components.update/ALL',
+        'CUSTOMER/orders.draft.delete/OWN',
       ]);
     });
 
-    it('matches the M04 role and scope totals', () => {
-      expect(allGrants).toHaveLength(196);
+    it('matches the combined role and scope totals', () => {
+      expect(allGrants).toHaveLength(197);
       expect(
         Object.fromEntries(
           roles.map((role) => [role, PermissionMatrix[role].length]),
         ),
       ).toEqual({
         ADMIN: 80,
-        CUSTOMER: 35,
+        CUSTOMER: 36,
         OPERATIONS: 34,
         INVENTORY: 21,
         FIELD_TEAM_LEADER: 26,
@@ -195,7 +196,7 @@ describe('Permission Registry & Matrix', () => {
         );
       expect(countByScope(allGrants)).toEqual({
         ALL: 79,
-        OWN: 54,
+        OWN: 55,
         WAREHOUSE: 43,
         ASSIGNED: 20,
         TEAM: 0,
@@ -279,7 +280,7 @@ describe('Permission Registry & Matrix', () => {
       const ungranted = [...registeredCodes].filter(
         (code) => !grantedCodes.has(code),
       );
-      expect(grantedCodes.size).toBe(155);
+      expect(grantedCodes.size).toBe(156);
       expect(ungranted.sort()).toEqual([
         'areas.create',
         'pricing.taxes.create',
@@ -374,6 +375,14 @@ describe('Permission Registry & Matrix', () => {
   // ==========================================
 
   describe('CUSTOMER', () => {
+    it('grants draft deletion only to the customer with OWN scope', () => {
+      for (const role of Object.values(RoleCode)) {
+        expect(getScope(role, P.ORDERS_DRAFT_DELETE.code)).toBe(
+          role === RoleCode.CUSTOMER ? PermissionScope.OWN : null,
+        );
+      }
+    });
+
     it('should manage only owned orders', () => {
       const codes = [
         P.ORDERS_READ.code,

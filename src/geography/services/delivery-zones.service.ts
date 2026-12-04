@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { DataSource, QueryFailedError, Repository } from "typeorm";
+import { DataSource, QueryFailedError } from "typeorm";
+import type { EntityManager, Repository } from "typeorm";
 
 import { userAuditContext } from "../../audit/audit-event.js";
 import {
@@ -45,6 +46,21 @@ export class DeliveryZonesService {
     });
 
     return zones.map((zone) => AdminDeliveryZoneView.from(zone));
+  }
+
+  async findById(
+    id: number,
+    manager?: EntityManager,
+  ): Promise<Pick<DeliveryZone, "id" | "isServiceable"> | null> {
+    const repository = manager
+      ? manager.getRepository(DeliveryZone)
+      : this.deliveryZoneRepository;
+    const zone = await repository.findOne({
+      where: { id },
+      select: { id: true, isServiceable: true },
+    });
+
+    return zone ? { id: zone.id, isServiceable: zone.isServiceable } : null;
   }
 
   async create(

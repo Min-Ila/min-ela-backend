@@ -190,6 +190,7 @@ export const PermissionRegistry = {
   ORDERS_CREATE: { code: 'orders.create', name: 'إنشاء طلب' },
   ORDERS_UPDATE: { code: 'orders.update', name: 'تعديل طلب' },
   ORDERS_CANCEL: { code: 'orders.cancel', name: 'إلغاء طلب' },
+  ORDERS_DRAFT_DELETE: { code: 'orders.draft.delete', name: 'حذف مسودة طلب' },
 
   ORDERS_TIMELINE_READ: {
     code: 'orders.timeline.read',

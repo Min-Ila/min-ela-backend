@@ -1,4 +1,4 @@
-﻿import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { DataSource, EntityManager } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuditCorrelation } from '../../../src/audit/audit-event.js';
@@ -80,7 +80,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'min_ela_batch01_security_test',
       );
       db = migrated.db;
-      expect(migrated.applied).toHaveLength(31);
+      expect(migrated.applied).toHaveLength(35);
       role = await db.manager.findOneByOrFail(RoleEntity, {
         code: RoleCode.ADMIN,
       });

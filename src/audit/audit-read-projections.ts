@@ -13,6 +13,12 @@ import {
   warehouseEligibilityReasons,
 } from './audit-event.js';
 import { WorkflowActorType, type AuditLogEntity } from './audit-log.entity.js';
+import {
+  draftAudit,
+  priceRateCreatedAudit,
+  priceRateReplacedAudit,
+  quoteIssuedAudit,
+} from './commerce-audit.js';
 import type {
   AuditChange,
   AuditDetails,
@@ -660,6 +666,71 @@ const historicalCategories = {
   'BUSINESS' | 'SECURITY'
 >;
 
+const legacyCatalogChange = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('CATALOG_SERVICE_COMPONENT_UPDATED'),
+    entityType: z.literal('service_component'),
+    entityId: int32IdText,
+    afterValue: z.object({
+      nameAr: z.string().optional(),
+      nameEn: z.string().optional(),
+      description: z.string().nullable().optional(),
+    }),
+  }),
+  ...(
+    [
+      ['CATALOG_SERVICE_IMAGE_CHANGED', 'service'],
+      ['CATALOG_PACKAGE_IMAGE_CHANGED', 'package'],
+    ] as const
+  ).map(([action, entityType]) =>
+    z.object({
+      action: z.literal(action),
+      entityType: z.literal(entityType),
+      entityId: int32IdText,
+      beforeValue: z.object({ imageFileId: uuid.nullable() }),
+      afterValue: z.object({ imageFileId: uuid.nullable() }),
+    }),
+  ),
+]);
+
+const commerceAudit = z.discriminatedUnion('action', [
+  draftAudit,
+  priceRateCreatedAudit,
+  priceRateReplacedAudit,
+  quoteIssuedAudit,
+]);
+
+function commerceChanges(row: DetailRow): AuditChange[] | undefined {
+  if (row.eventCategory !== 'BUSINESS') return;
+  const event = commerceAudit.safeParse({
+    action: row.action,
+    entityType: row.entityType,
+    entityId: row.entityId,
+    ...(row.beforeValue === null ? {} : { beforeValue: row.beforeValue }),
+    afterValue: row.afterValue,
+  });
+  if (!event.success) return;
+  const data = event.data;
+  if (data.entityType === 'order')
+    return [
+      change(
+        'status',
+        data.beforeValue?.status ?? null,
+        data.afterValue?.status ?? null,
+      ),
+    ];
+  if (data.entityType === 'quote')
+    return [change('status', data.beforeValue?.status ?? null, 'ACTIVE')];
+  if (data.action === 'PRICE_RATE_REPLACED')
+    return [after('changedFields', 'effectiveFrom,effectiveTo')];
+  return [
+    after(
+      'changedFields',
+      'amount,currencyCode,effectiveFrom,pricingUnit,rateType',
+    ),
+  ];
+}
+
 export function toAuditDetails(row: DetailRow): AuditDetails {
   // Only registered detail projections may attach an operator reference or reason.
   const details: AuditDetails = {
@@ -678,6 +749,24 @@ export function toAuditDetails(row: DetailRow): AuditDetails {
     return details;
   if (row.eventVersion === null) {
     if (row.eventCategory === null && row.purposeCode === null) {
+      const legacy = legacyCatalogChange.safeParse(row);
+      if (legacy.success) {
+        const event = legacy.data;
+        if (event.action === 'CATALOG_SERVICE_COMPONENT_UPDATED') {
+          const fields = Object.keys(event.afterValue).sort();
+          if (fields.length)
+            details.changes = [after('changedFields', fields.join(','))];
+        } else {
+          details.changes = [
+            change(
+              'imageFileId',
+              event.beforeValue.imageFileId,
+              event.afterValue.imageFileId,
+            ),
+          ];
+        }
+        return details;
+      }
       details.changes = historicalChanges(row);
     }
     return details;
@@ -691,7 +780,10 @@ export function toAuditDetails(row: DetailRow): AuditDetails {
     return details;
 
   if (row.purposeCode === null) {
-    if (row.action === 'DELIVERY_ZONE_RENAMED') {
+    const commerce = commerceChanges(row);
+    if (commerce) {
+      details.changes = commerce;
+    } else if (row.action === 'DELIVERY_ZONE_RENAMED') {
       const rename = zoneRename.safeParse(row);
       if (rename.success) {
         const { beforeValue, afterValue } = rename.data;

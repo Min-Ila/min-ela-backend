@@ -66,6 +66,7 @@ import { GeographicValidator } from './validators/geographic.validator.js';
     AreasService,
     AddressesService,
     RoutingService,
+    DeliveryZonesService,
     AdminAddressReader,
     GeographyAccessService,
   ],

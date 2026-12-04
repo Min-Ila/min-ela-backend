@@ -34,6 +34,10 @@ import { CreateAuthAccountSecurity1796219017819 } from '../../src/database/migra
 import { CreateAuthSessions1796219017820 } from '../../src/database/migrations/1796219017820-CreateAuthSessions.js';
 import { CreateAuthMfaFactors1796219017821 } from '../../src/database/migrations/1796219017821-CreateAuthMfaFactors.js';
 import { CreateIdentityProviderOperations1796219017822 } from '../../src/database/migrations/1796219017822-CreateIdentityProviderOperations.js';
+import { CreateOrders1796256000000 } from '../../src/database/migrations/1796256000000-CreateOrders.js';
+import { CreatePricingTables1796256000001 } from '../../src/database/migrations/1796256000001-CreatePricingTables.js';
+import { GrantOrderDraftDelete1796342400000 } from '../../src/database/migrations/1796342400000-GrantOrderDraftDelete.js';
+import { CreateQuotes1796342400001 } from '../../src/database/migrations/1796342400001-CreateQuotes.js';
 import { Address } from '../../src/geography/entities/address.entity.js';
 import { Area } from '../../src/geography/entities/area.entity.js';
 import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
@@ -44,6 +48,16 @@ import { Package } from '../../src/modules/catalog/entities/package.entity.js';
 import { ServiceComponent } from '../../src/modules/catalog/entities/service-component.entity.js';
 import { Service } from '../../src/modules/catalog/entities/service.entity.js';
 import { FileEntity } from '../../src/modules/files/entities/file.entity.js';
+import { PriceRate } from '../../src/modules/pricing/entities/price-rate.entity.js';
+import { TaxRate } from '../../src/modules/pricing/entities/tax-rate.entity.js';
+import { QuoteEntity } from '../../src/modules/quotes/entities/quote.entity.js';
+import { QuoteLineEntity } from '../../src/modules/quotes/entities/quote-line.entity.js';
+import { OrderEntity } from '../../src/orders/entities/order.entity.js';
+import { OrderBoxDetailsEntity } from '../../src/orders/entities/order-box-details.entity.js';
+import { OrderPropertyDetailsEntity } from '../../src/orders/entities/order-property-details.entity.js';
+import { OrderStatusHistoryEntity } from '../../src/orders/entities/order-status-history.entity.js';
+import { OrderStopEntity } from '../../src/orders/entities/order-stop.entity.js';
+import { OrderTransportDetailsEntity } from '../../src/orders/entities/order-transport-details.entity.js';
 import { PermissionEntity } from '../../src/permissions/permission.entity.js';
 import { RoleEntity } from '../../src/roles/role.entity.js';
 import { RolePermissionEntity } from '../../src/roles/role-permission.entity.js';
@@ -112,7 +126,22 @@ export const batch01Migrations = [
   CreateAuthMfaFactors1796219017821,
   CreateIdentityProviderOperations1796219017822,
 ];
-export const migrations = [...fileEvidenceMigrations, ...batch01Migrations];
+const commerceMigrations = [
+  CreateOrders1796256000000,
+  CreatePricingTables1796256000001,
+  GrantOrderDraftDelete1796342400000,
+  CreateQuotes1796342400001,
+];
+
+export const adminMigrations = [
+  ...fileEvidenceMigrations,
+  ...batch01Migrations,
+];
+export const latestDevelopMigrations = [
+  ...preAuditExpansionMigrations,
+  ...commerceMigrations,
+];
+export const migrations = [...adminMigrations, ...commerceMigrations];
 
 export const authMigrations = [
   CreateRbacTables1796043094837,
@@ -138,6 +167,9 @@ type TestDatabase =
   | 'min_ela_admin_audit_http_test'
   | 'min_ela_audit_write_policy_test'
   | 'min_ela_admin_rbac_http_test'
+  | 'min_ela_latest_develop_upgrade_test'
+  | 'min_ela_admin_merge_upgrade_test'
+  | 'min_ela_quotes_test'
   | 'min_ela_geography_audit_test'
   | 'min_ela_admin_geography_http_test'
   | 'min_ela_catalog_audit_test'
@@ -199,6 +231,16 @@ export async function connectEmptyTestDatabase(
       Service,
       ServiceComponent,
       FileEntity,
+      PriceRate,
+      TaxRate,
+      QuoteEntity,
+      QuoteLineEntity,
+      OrderEntity,
+      OrderBoxDetailsEntity,
+      OrderPropertyDetailsEntity,
+      OrderStatusHistoryEntity,
+      OrderStopEntity,
+      OrderTransportDetailsEntity,
     ],
     migrations: initialMigrations,
   });

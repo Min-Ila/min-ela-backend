@@ -5,6 +5,12 @@ import { UserStatus } from '../users/user-status.enum.js';
 import { WorkflowActorType } from './audit-log.entity.js';
 import { CatalogImagePurpose } from '../modules/files/constants/catalog-image-policy.js';
 import {
+  draftAudit,
+  priceRateCreatedAudit,
+  priceRateReplacedAudit,
+  quoteIssuedAudit,
+} from './commerce-audit.js';
+import {
   auditDisclosurePurposes,
   auditEventTarget,
   auditOperationSchema,
@@ -134,6 +140,10 @@ const staffSessionTarget = {
 
 const auditEventSchema = z
   .discriminatedUnion('action', [
+    draftAudit.extend(businessEvent),
+    priceRateCreatedAudit.extend(businessEvent),
+    priceRateReplacedAudit.extend(businessEvent),
+    quoteIssuedAudit.extend(businessEvent),
     z.strictObject({
       ...securityEvent,
       ...userTarget,
@@ -570,7 +580,8 @@ export function projectAuditEvent(event: unknown) {
   return {
     ...projectAuditAttribution({ principal, request, operation }),
     ...details,
-    beforeValue: 'beforeValue' in details ? details.beforeValue : null,
+    beforeValue:
+      'beforeValue' in details ? (details.beforeValue ?? null) : null,
     reasonCode: 'reasonCode' in details ? details.reasonCode : null,
     purposeCode: 'purposeCode' in details ? details.purposeCode : null,
   };

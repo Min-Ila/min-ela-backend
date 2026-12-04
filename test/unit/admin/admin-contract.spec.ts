@@ -69,18 +69,26 @@ it('reconciles the Phase 9 design and both real Nest compositions offline', asyn
     phoneSendSuccess.content!['application/json'].schema = {
       $ref: '#/components/schemas/StaffOtpSendView',
     };
+    for (const [path, item] of Object.entries(controlledDocument.paths)) {
+      if (/^\/v1\/(orders|admin\/(price-rates|tax-rates))(\/|$)/.test(path))
+        target.paths[path] = structuredClone(item);
+    }
+    for (const [name, schema] of Object.entries(
+      controlledDocument.components?.schemas ?? {},
+    ))
+      target.components!.schemas![name] ??= schema;
     const expected = keys(target);
-    expect(keys(currentDocument)).toHaveLength(53);
+    expect(keys(currentDocument)).toHaveLength(64);
     expect(keys(controlledDocument)).toEqual(expected);
-    expect(expected).toHaveLength(90);
+    expect(expected).toHaveLength(101);
     expect(expected.filter((key) => key.includes(' /v1/admin/'))).toHaveLength(
-      46,
+      51,
     );
     const ids = contractOperations(target).map(
       ([, , { operationId }]) => operationId,
     );
     expect(ids).not.toContain(undefined);
-    expect(new Set(ids).size).toBe(90);
+    expect(new Set(ids).size).toBe(101);
     const runtime = new Map(
       contractOperations(controlledDocument).map((entry) => [
         operationKey(entry[0], entry[1]),
@@ -128,7 +136,9 @@ it('reconciles the Phase 9 design and both real Nest compositions offline', asyn
       if (actual['x-release-gate']) {
         op['x-release-gate'] = actual['x-release-gate'];
         op['x-release-open'] = false;
-        expect(actual['x-release-open']).toBe(true);
+        expect(actual['x-release-open']).toBe(
+          actual['x-release-gate'] !== 'pricing-approval',
+        );
       }
       if (actual['x-authentication-intent'])
         op['x-authentication-intent'] = actual['x-authentication-intent'];
@@ -149,7 +159,19 @@ it('reconciles the Phase 9 design and both real Nest compositions offline', asyn
       expect(actual.security ?? [], key + ' security').toEqual(
         op.security ?? [],
       );
-      if (path.startsWith('/v1/admin/')) {
+      if (actual['x-release-gate'] === 'pricing-approval') {
+        expect(op).toMatchObject({
+          'x-role': 'ADMIN',
+          'x-permission': expect.stringMatching(/^pricing\..+ ALL$/),
+          'x-release-open': false,
+          'x-authentication-intent': 'staff-protected',
+          security: [
+            method === 'get'
+              ? { staffSession: [] }
+              : { staffSession: [], staffCsrf: [] },
+          ],
+        });
+      } else if (path.startsWith('/v1/admin/')) {
         expect(op).toMatchObject({
           'x-role': 'ADMIN',
           'x-permission': expect.stringMatching(/ ALL$/),
@@ -166,14 +188,24 @@ it('reconciles the Phase 9 design and both real Nest compositions offline', asyn
     for (const document of [target, currentDocument, controlledDocument])
       expect(unresolvedReferences(document)).toEqual([]);
     const original = await json(baseline + 'postman_collection.json');
+    const commerce = await json('test/support/commerce-postman-examples.json');
+    original.item.push(...commerce.item);
+    for (const variable of commerce.variable) {
+      if (
+        !original.variable.some(
+          ({ key }: { key: string }) => key === variable.key,
+        )
+      )
+        original.variable.push(variable);
+    }
     const collection = buildPostman(target, original, true);
     const mounted = buildPostman(currentDocument, original, false);
     const requests = (value: typeof collection) =>
       value.item.flatMap(({ item }) =>
         item.map(({ request }) => postmanKey(request)),
       );
-    expect(requests(collection)).toHaveLength(91);
-    expect(requests(mounted)).toHaveLength(54);
+    expect(requests(collection)).toHaveLength(102);
+    expect(requests(mounted)).toHaveLength(65);
     expect([...new Set(requests(collection))].sort()).toEqual(expected);
     expect([...new Set(requests(mounted))].sort()).toEqual(
       keys(currentDocument),
@@ -181,6 +213,9 @@ it('reconciles the Phase 9 design and both real Nest compositions offline', asyn
     for (const { item } of collection.item) {
       for (const { request } of item) {
         const path = postmanKey(request).split(' ')[1];
+        if (/^\/v1\/admin\/(price-rates|tax-rates)(\/|$)/.test(path)) {
+          expect(request.description).toContain('admission is closed');
+        }
         if (!/^\/v1\/(admin|staff-auth|staff-onboarding)\//.test(path))
           continue;
         expect(request.auth).toEqual({ type: 'noauth' });
@@ -193,7 +228,9 @@ it('reconciles the Phase 9 design and both real Nest compositions offline', asyn
         }
       }
     }
-    await saved('openapi.json', createApiDocument(current));
+    const mountedDocument = createApiDocument(current);
+    await saved('openapi.json', mountedDocument);
+    await saved('swagger.json', mountedDocument);
     await saved(handoff + 'openapi.current.json', currentDocument);
     await saved(handoff + 'openapi.target.json', target);
     await saved(handoff + 'openapi.controlled.json', controlledDocument);

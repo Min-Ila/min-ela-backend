@@ -16,9 +16,14 @@ import { AuthMfaFactorEntity } from '../../src/auth/staff-security/auth-mfa-fact
 import { AuthSessionEntity } from '../../src/auth/staff-security/auth-session.entity.js';
 import { Area } from '../../src/geography/entities/area.entity.js';
 import { WarehouseEntity } from '../../src/inventory/entities/warehouse.entity.js';
+import { PermissionEntity } from '../../src/permissions/permission.entity.js';
+import { PermissionRegistry } from '../../src/permissions/permission-registry.js';
 import { RedisService } from '../../src/redis/redis.service.js';
+import { PermissionScope } from '../../src/roles/permission-scope.enum.js';
 import { RoleCode } from '../../src/roles/role-code.enum.js';
+import { RolePermissionEntity } from '../../src/roles/role-permission.entity.js';
 import { RoleEntity } from '../../src/roles/role.entity.js';
+import { RolesService } from '../../src/roles/roles.service.js';
 import { StaffOnboardingEntity } from '../../src/staff-onboarding/staff-onboarding.entity.js';
 import { StaffProfileEntity } from '../../src/staff-records/staff-profile.entity.js';
 import { UserEntity } from '../../src/users/user.entity.js';
@@ -36,6 +41,8 @@ const totp = '/v1/staff-auth/totp';
 const session = '/v1/staff-auth/session';
 const onboarding = '/v1/staff-onboarding';
 const invitations = '/v1/admin/staff-invitations';
+const priceRates = '/v1/admin/price-rates';
+const taxRates = '/v1/admin/tax-rates';
 
 function cookie(response: Response, name: string) {
   const headers: unknown = response.headers['set-cookie'];
@@ -592,6 +599,113 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         });
     }
 
+    async function exercisePricing(
+      admin: StaffBrowser,
+      staff: StaffBrowser,
+      bearer: string,
+    ) {
+      const key = randomUUID();
+      const input = {
+        rateType: 'BOX_RENTAL_DAILY',
+        amount: '20',
+        currencyCode: 'SYP',
+        pricingUnit: 'PER_UNIT_DAY',
+        reason: 'Fixture rate',
+      };
+      for (const path of [priceRates, taxRates]) {
+        await http.get(path).expect(401);
+        await http.get(path).set('Authorization', bearer).expect(403);
+        await admin.send('get', path).set('Authorization', bearer).expect(400);
+        await staff.send('get', path).expect(403);
+        await admin.send('get', path).expect(200);
+      }
+      for (const options of [
+        { csrf: false as const },
+        { csrf: randomBytes(32).toString('base64url') },
+        { origin: 'https://wrong.fixture.example' },
+      ]) {
+        await admin
+          .send('post', priceRates, options)
+          .set('Idempotency-Key', key)
+          .send(input)
+          .expect(403);
+      }
+      const created = await admin
+        .send('post', priceRates)
+        .set('Idempotency-Key', key)
+        .send(input)
+        .expect(201);
+      const id = created.body.data.id as string;
+      await audit('PRICE_RATE_CREATED', id, created);
+      const replay = await admin
+        .send('post', priceRates)
+        .set('Idempotency-Key', key)
+        .send(input)
+        .expect(201);
+      expect(replay.body.data).toEqual(created.body.data);
+
+      const role = await db
+        .getRepository(RoleEntity)
+        .findOneByOrFail({ code: RoleCode.ADMIN });
+      const permission = await db
+        .getRepository(PermissionEntity)
+        .findOneByOrFail({
+          code: PermissionRegistry.PRICING_RATES_CREATE.code,
+        });
+      const grant = { roleId: role.id, permissionId: permission.id };
+      const grants = db.getRepository(RolePermissionEntity);
+      await grants.update(grant, { scope: PermissionScope.OWN });
+      try {
+        await admin
+          .send('post', priceRates)
+          .set('Idempotency-Key', key)
+          .send(input)
+          .expect(403);
+        // Simulate admission seeing the old grant while the transaction sees the persisted downgrade.
+        const lookup = vi
+          .spyOn(fixture.app.get(RolesService), 'getPermissionScope')
+          .mockResolvedValueOnce(PermissionScope.ALL);
+        try {
+          await admin
+            .send('post', priceRates)
+            .set('Idempotency-Key', key)
+            .send(input)
+            .expect(403);
+          expect(lookup).toHaveBeenCalledExactlyOnceWith(
+            role.id,
+            permission.code,
+          );
+        } finally {
+          lookup.mockRestore();
+        }
+      } finally {
+        await grants.update(grant, { scope: PermissionScope.ALL });
+      }
+      await audit('PRICE_RATE_CREATED', id);
+
+      const replace = `${priceRates}/${id}/replace`;
+      const retire = `${priceRates}/${id}/retire`;
+      for (const path of [replace, retire]) {
+        await admin.send('post', path, { csrf: false }).expect(403);
+        await staff.send('post', path).expect(403);
+      }
+      await admin
+        .send('post', retire)
+        .set('Idempotency-Key', randomUUID())
+        .send({ reason: 'Fixture retirement' })
+        .expect(409);
+      const replacement = await admin
+        .send('post', replace)
+        .set('Idempotency-Key', randomUUID())
+        .send({ ...input, amount: '30' })
+        .expect(200);
+      expect(replacement.body.data).toMatchObject({
+        retiredRateId: id,
+        newRate: { amount: '30.0000' },
+      });
+      await audit('PRICE_RATE_REPLACED', id, replacement);
+    }
+
     it('completes first-Admin bootstrap and invited Staff ceremonies with persisted authorization and Audit', async () => {
       const reservation = await fixture.reserve();
       const id = reservation.id;
@@ -701,6 +815,8 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         .send(invitation)
         .expect(403);
 
+      await exercisePricing(adminSession.browser, staffSession.browser, bearer);
+
       const replay = await openOperationalAttempt(staff.subject);
       const replayChallenge = await replay
         .send('post', totp + '/challenge')
@@ -718,6 +834,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
 
       await continueThenLogout(staffSession);
       await continueThenLogout(adminSession);
+      await adminSession.browser.send('get', priceRates).expect(401);
 
       const stale = await openOperationalAttempt(staff.subject);
       const staleChallenge = await stale

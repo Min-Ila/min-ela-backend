@@ -18,4 +18,4 @@
 
 ## نطاق Post-MVP
 
-Phone Recovery وAccount Linking وStaff Contact Management وStaff Account Recovery مؤجلة إلى Post-MVP. تبقى بقية قرارات IAM سارية وفق [دليل النظام](Min_Ela_System_Handbook.md#4-القرارات-الحاكمة-والتوفيق-بين-الإصدارات). لهذه المرحلة نطاق تنفيذ Customer IAM. [عقود الاتصال](Min_Ela_API_Specification_v1.md#32-contact-management) · [خطوات التحقق الحي](../test/README.md#live-testing-social-contact-step-up)
+Phone Recovery وAccount Linking وStaff Contact Management وStaff Account Recovery مؤجلة إلى Post-MVP. تبقى بقية قرارات IAM سارية وفق [دليل النظام](Min_Ela_System_Handbook.md#4-القرارات-الحاكمة-والتوفيق-بين-الإصدارات). لهذه المرحلة نطاق تنفيذ Customer IAM. [عقود الاتصال](Min_Ela_API_Specification_v1.md#32-contact-management) · [خطوات التحقق الحي](../../test/README.md#live-testing-social-contact-step-up)

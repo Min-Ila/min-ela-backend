@@ -45,7 +45,7 @@ const packages = [
     nameAr: 'الباقة الكبيرة',
     nameEn: 'Large',
     description:
-      'باقة نقل منزلي تتطلب معاينة وتشمل 80 صندوقًا لمدة 7 أيام وثلاث رحلات، مع التغليف والفك والتركيب والترتيب.',
+      'باقة نقل منزلي تشمل 80 صندوقًا لمدة 7 أيام وثلاث رحلات، مع التغليف والفك والتركيب والترتيب.',
     propertyCategory: PackagePropertyCategory.HOME,
     minAreaM2: '200',
     maxAreaM2: '280',
@@ -53,7 +53,7 @@ const packages = [
     maxRooms: 7,
     includedBoxes: 80,
     includedTrips: 3,
-    inspectionRequired: true,
+    inspectionRequired: false,
     displayOrder: 30,
   },
   {
@@ -61,7 +61,7 @@ const packages = [
     nameAr: 'باقة المكاتب',
     nameEn: 'Office',
     description:
-      'باقة نقل مكاتب تتطلب معاينة وتشمل 50 صندوقًا لمدة 7 أيام ورحلتين، مع التغليف والفك والتركيب والترتيب.',
+      'باقة نقل مكاتب تشمل 50 صندوقًا لمدة 7 أيام ورحلتين، مع التغليف والفك والتركيب والترتيب.',
     propertyCategory: PackagePropertyCategory.OFFICE,
     minAreaM2: null,
     maxAreaM2: null,
@@ -69,7 +69,7 @@ const packages = [
     maxRooms: null,
     includedBoxes: 50,
     includedTrips: 2,
-    inspectionRequired: true,
+    inspectionRequired: false,
     displayOrder: 40,
   },
 ];

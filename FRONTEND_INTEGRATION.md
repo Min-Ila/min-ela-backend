@@ -2,14 +2,20 @@
 
 The Batch 03 handoff provides the current Staff and Admin guidance, full target inventory and Postman environment. The original repository handoff is archived with its OpenAPI and Postman snapshots. The guidance below covers Customer and public routes. [Batch 03 handoff](docs/frontend/batch-03/FRONTEND_INTEGRATION.md) · [Original repository handoff](docs/frontend/batch-03/baseline/FRONTEND_INTEGRATION.md)
 
-يعرض التطبيق بالإعدادات الافتراضية **53 عملية HTTP**، منها 25 مساراً إدارياً يخضع لقيود الإصدار. يصف عقد Batch 03 المستهدف 90 عملية، منها 46 إدارية. شغّل الخادم محلياً على `http://localhost:3000` أو استخدم أصل API المخصّص لبيئة الاختبار. تبدأ مسارات التطبيق بـ`/v1`. [الإعداد والتشغيل](README.md#local-setup) · [دليل Auth0 وتدفقات الحساب](AUTH_FLOW.md)
+يعرض التطبيق بالإعدادات الافتراضية **64 عملية HTTP**، منها 30 مساراً إدارياً يخضع لقيود الإصدار. يصف عقد Batch 03 المستهدف 101 عملية، منها 51 إدارية. شغّل الخادم محلياً على `http://localhost:3000` أو استخدم أصل API المخصّص لبيئة الاختبار. تبدأ مسارات التطبيق بـ`/v1`. [الإعداد والتشغيل](README.md#local-setup) · [دليل Auth0 وتدفقات الحساب](AUTH_FLOW.md)
 
 ## استخدام العقد
 
 - راجع `/docs` أثناء التطوير أو استخدم [openapi.json](openapi.json) المصدّر من `/docs-json`. مخطط OpenAPI يحدد أجسام الطلب والاستجابة والأنواع. يولّد الاختبار العقد من Nest ويقارنه بالملف.
-- تتضمن مجموعة Postman الافتراضية 54 طلباً تغطي العمليات الـ53، مع مثالين لمزامنة البريد. اضبط `baseUrl` دون `/v1` واحفظ `accessToken` للعميل والقيم المؤقتة محلياً في بيئة خاصة. تتضمن مجموعة Batch 03 المستهدفة 91 طلباً. [مجموعة Postman الافتراضية](postman_collection.json) · [المجموعة المستهدفة](docs/frontend/batch-03/postman_collection.json)
+- تتضمن مجموعة Postman الافتراضية 65 طلباً تغطي العمليات الـ64، مع مثالين لمزامنة البريد. اضبط `baseUrl` دون `/v1` واحفظ `accessToken` للعميل والقيم المؤقتة محلياً في بيئة خاصة. تتضمن مجموعة Batch 03 المستهدفة 102 طلباً. [مجموعة Postman الافتراضية](postman_collection.json) · [المجموعة المستهدفة](docs/frontend/batch-03/postman_collection.json)
 - استخدم `Authorization: Bearer <API_ACCESS_TOKEN>` لعمليات العملاء المحمية. تتطلب عمليات Staff والإدارة جلسة Staff عبر HTTPS، مع `Origin` و`X-CSRF-Token` للطلبات غير الآمنة. استخدم `Content-Type: application/json` عند إرسال جسم JSON. أرسل `Idempotency-Key` عند provisioning وتأكيد تغيير الهاتف وتأكيد بريد Google. [عقد Staff والإدارة](docs/frontend/batch-03/FRONTEND_INTEGRATION.md)
 - يحمل الرد `X-Request-Id` للتشخيص و`Cache-Control: no-store`. يرد `Retry-After` بالثواني مع حد HTTP عند إرساله من الخادم. اضبط أصل SPA ضمن CORS، واقرأ الرأسين المكشوفين للمتصفح. [أكواد الأخطاء](API_ERROR_CODES.md)
+
+## Orders — مسودات الزبون
+
+تتوفر ست عمليات لإنشاء المسودة واسترجاعها وحفظها وحذفها وإعادة البدء. يتطلب كل أمر كتابة مفتاح Idempotency-Key وتستخدم التعديلات أحدث expectedVersion. راجع [عقد Orders للفرونت](FRONTEND_ORDERS_HANDOFF.md). لا تتوفر عملية الإرسال النهائي أو التسعير ضمن هذه المرحلة.
+
+Pricing clients must switch from the Staff bearer header to the browser-issued `__Host-staff_session` cookie on the configured Staff portal origin. Complete Staff sign-in and TOTP, then send the cookie on all five operations. Create, replace and retire also require the portal `Origin`, the session's `X-CSRF-Token` and an `Idempotency-Key`. Each operation requires its exact Admin `ALL` grant, and the Pricing production gate stays closed. Orders keeps Customer bearer authentication. Quote issuance remains an internal service.
 
 ## Geography وCatalog وFiles
 

@@ -328,13 +328,15 @@ export function buildPostman(
         { key: 'X-CSRF-Token', value: '{{staffCsrfToken}}' },
       );
     }
-    if (target)
+    const releaseGate = operation['x-release-gate'];
+    const pricing = releaseGate === 'pricing-approval';
+    if (target || pricing)
       item.request.url = item.request.url.replace(
         '{{baseUrl}}',
         '{{staffBaseUrl}}',
       );
-    const releaseGate = operation['x-release-gate'];
     item.request.description = `${operation.operationId} (${typeof releaseGate === 'string' ? releaseGate : 'R0'}). Staff cookie jar only. See FRONTEND_INTEGRATION.md.`;
+    if (pricing) item.request.description += ' Production admission is closed.';
     for (const match of item.request.url.matchAll(/\{\{(\w+)\}\}/g))
       staffVariables.add(match[1]);
     if (item.response) {
@@ -399,7 +401,7 @@ export function buildPostman(
   }
   collection.info.name = `Min-Ila Batch 03 ${target ? 'target' : 'current mount'}`;
   collection.info.description =
-    'Use a private environment and separate Customer bearer and Staff cookie sessions. Release gates are documented per operation.';
+    'Use a private environment and separate Customer bearer and Staff cookie sessions. Pricing production admission is closed.';
   collection.variable = collection.variable.filter(
     ({ key }) => key !== 'staffAccessToken',
   );

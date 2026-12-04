@@ -2,29 +2,29 @@
   "formatVersion": 1,
   "target": {
     "file": "openapi.target.json",
-    "operations": 90,
-    "adminOperations": 46,
-    "uniqueOperationIds": 90,
+    "operations": 101,
+    "adminOperations": 51,
+    "uniqueOperationIds": 101,
     "unresolvedReferences": [],
-    "componentsSha256": "41cf1aff3df8a348cc0a0d7fa278b96b3e7c3e4ab7d8554838ddafaed2ffa28e"
+    "componentsSha256": "ef5e86b060da87b495d4dbd3db431cb40a7654f6cc146c87ce3e47c7369ca624"
   },
   "controlled": {
     "file": "openapi.controlled.json",
-    "operations": 90,
-    "adminOperations": 46,
-    "uniqueOperationIds": 90,
+    "operations": 101,
+    "adminOperations": 51,
+    "uniqueOperationIds": 101,
     "unresolvedReferences": []
   },
   "current": {
     "file": "openapi.current.json",
-    "operations": 53,
-    "adminOperations": 25,
-    "uniqueOperationIds": 53,
+    "operations": 64,
+    "adminOperations": 30,
+    "uniqueOperationIds": 64,
     "unresolvedReferences": []
   },
   "postman": {
     "file": "postman_collection.json",
-    "requests": 91
+    "requests": 102
   },
   "comparison": {
     "basis": "Repository target compared with generated controlled and default Nest OpenAPI and repository Postman.",
@@ -53,11 +53,18 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "400", "401", "403"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "77716bfc6e53f4c7068c1f00b8eaef11a3a1fcf369bef883e73774ffb3e4784d",
-      "postmanRequests": ["List my addresses"]
+      "postmanRequests": [
+        "List my addresses"
+      ]
     },
     {
       "method": "POST",
@@ -108,11 +115,21 @@
           "updatedAt"
         ]
       },
-      "targetStatusCodes": ["201", "400", "401", "403", "404", "422", "503"],
+      "targetStatusCodes": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "43359fce12552f756652cbc27a69f1d6041b7fb6dbd7ced5355401be7caf76d2",
-      "postmanRequests": ["Create address"]
+      "postmanRequests": [
+        "Create address"
+      ]
     },
     {
       "method": "DELETE",
@@ -134,11 +151,20 @@
       "successResponseFields": {
         "204": []
       },
-      "targetStatusCodes": ["204", "400", "401", "403", "404", "409"],
+      "targetStatusCodes": [
+        "204",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "fc94b92ff4786df725d15e651af52c7b8edabd3d6dfc67128dfc0e87b7db7ed2",
-      "postmanRequests": ["Delete my address"]
+      "postmanRequests": [
+        "Delete my address"
+      ]
     },
     {
       "method": "GET",
@@ -178,11 +204,19 @@
           "updatedAt"
         ]
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "404"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "025c334702981677c9bfdf2b6287ac7b5fee1b79d7a9657783038b46878a89f3",
-      "postmanRequests": ["Read my address"]
+      "postmanRequests": [
+        "Read my address"
+      ]
     },
     {
       "method": "PATCH",
@@ -233,11 +267,21 @@
           "updatedAt"
         ]
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "404", "422", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "85b356c820901d39f0c2638faf04ad29fca9ec0798b8fff672f8f94ca89c47f4",
-      "postmanRequests": ["Update my address"]
+      "postmanRequests": [
+        "Update my address"
+      ]
     },
     {
       "method": "GET",
@@ -259,11 +303,26 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "401", "403", "429", "500", "503"],
-      "controlledOnlyStatusCodes": ["400"],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
+      "controlledOnlyStatusCodes": [
+        "400"
+      ],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "93ea5441007e4d94b1f60ae87885cd7ed59c6226899a5b94ab96e0105e42ab59",
-      "postmanRequests": ["List areas"]
+      "postmanRequests": [
+        "List areas"
+      ]
     },
     {
       "method": "PATCH",
@@ -282,7 +341,10 @@
       "releaseGate": "R4",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["areaIds", "deliveryZoneId"],
+      "requestFields": [
+        "areaIds",
+        "deliveryZoneId"
+      ],
       "successResponseFields": {
         "200": []
       },
@@ -297,9 +359,14 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "503"
+      ],
       "targetOperationSha256": "8309192a69640d1218e078320fe6b69dcb1785953a60bec5fb23c61f39ca5408",
-      "postmanRequests": ["Unassign areas from delivery zone"]
+      "postmanRequests": [
+        "Unassign areas from delivery zone"
+      ]
     },
     {
       "method": "GET",
@@ -319,13 +386,33 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["items", "limit", "page", "total", "totalPages"]
+        "200": [
+          "items",
+          "limit",
+          "page",
+          "total",
+          "totalPages"
+        ]
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "eb89ecaf0d494d31ec24e87fa12658b81e469752553b99ac7466458e4750947e",
-      "postmanRequests": ["listAuditEvents"]
+      "postmanRequests": [
+        "listAuditEvents"
+      ]
     },
     {
       "method": "POST",
@@ -344,9 +431,17 @@
       "releaseGate": "R2",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["purpose"],
+      "requestFields": [
+        "purpose"
+      ],
       "successResponseFields": {
-        "200": ["actorRef", "changes", "event", "purposeCode", "reasonCode"]
+        "200": [
+          "actorRef",
+          "changes",
+          "event",
+          "purposeCode",
+          "reasonCode"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -361,9 +456,18 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["404", "413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "404",
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "4127a51b41daa40089e0dbef8034e679b3f116d2a8053e722174c4304bfab6a4",
-      "postmanRequests": ["readAuditDetails"]
+      "postmanRequests": [
+        "readAuditDetails"
+      ]
     },
     {
       "method": "GET",
@@ -383,13 +487,33 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["items", "limit", "page", "total", "totalPages"]
+        "200": [
+          "items",
+          "limit",
+          "page",
+          "total",
+          "totalPages"
+        ]
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "b25c7882ce376290aeef070fa222191c2632834f6115f46b4f8d9bd52d13747d",
-      "postmanRequests": ["listCustomers"]
+      "postmanRequests": [
+        "listCustomers"
+      ]
     },
     {
       "method": "GET",
@@ -429,9 +553,15 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "3d168ba7d4cf5d047e64201ed2cd3dd576ea1791a5a6d50f48f448e7741607ce",
-      "postmanRequests": ["getCustomer"]
+      "postmanRequests": [
+        "getCustomer"
+      ]
     },
     {
       "method": "POST",
@@ -450,9 +580,19 @@
       "releaseGate": "R2",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["limit", "page", "purpose"],
+      "requestFields": [
+        "limit",
+        "page",
+        "purpose"
+      ],
       "successResponseFields": {
-        "200": ["items", "limit", "page", "total", "totalPages"]
+        "200": [
+          "items",
+          "limit",
+          "page",
+          "total",
+          "totalPages"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -467,9 +607,17 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "0b6ebc95ee35adc5b354c51c1bce78941be885cb0fdc96f3733c35863ee36415",
-      "postmanRequests": ["readCustomerAddresses"]
+      "postmanRequests": [
+        "readCustomerAddresses"
+      ]
     },
     {
       "method": "POST",
@@ -488,9 +636,15 @@
       "releaseGate": "R2",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["purpose"],
+      "requestFields": [
+        "purpose"
+      ],
       "successResponseFields": {
-        "200": ["email", "id", "phone"]
+        "200": [
+          "email",
+          "id",
+          "phone"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -505,9 +659,17 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "f637afc3392dbeef612589f9088500aa3ad4668a2c59ad8c3d2ad431f6ef4ed4",
-      "postmanRequests": ["revealCustomerContact"]
+      "postmanRequests": [
+        "revealCustomerContact"
+      ]
     },
     {
       "method": "POST",
@@ -526,9 +688,15 @@
       "releaseGate": "R1",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["reason"],
+      "requestFields": [
+        "reason"
+      ],
       "successResponseFields": {
-        "200": ["id", "providerOperation", "status"]
+        "200": [
+          "id",
+          "providerOperation",
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -554,7 +722,9 @@
         "503"
       ],
       "targetOperationSha256": "e48fe66e2b90891fbab2ec9c590c7ed10da5d5e6b72978160681aabedbbb2b83",
-      "postmanRequests": ["deactivateCustomer"]
+      "postmanRequests": [
+        "deactivateCustomer"
+      ]
     },
     {
       "method": "POST",
@@ -573,9 +743,16 @@
       "releaseGate": "R1",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["acknowledgeNoReactivation", "reason"],
+      "requestFields": [
+        "acknowledgeNoReactivation",
+        "reason"
+      ],
       "successResponseFields": {
-        "200": ["id", "providerOperation", "status"]
+        "200": [
+          "id",
+          "providerOperation",
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -601,7 +778,9 @@
         "503"
       ],
       "targetOperationSha256": "faf83c7a9444e53c6a61f51a1b551dce4966613288007f1b800e77285f71b761",
-      "postmanRequests": ["suspendCustomer"]
+      "postmanRequests": [
+        "suspendCustomer"
+      ]
     },
     {
       "method": "POST",
@@ -620,9 +799,15 @@
       "releaseGate": "R2",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["kind", "purpose", "value"],
+      "requestFields": [
+        "kind",
+        "purpose",
+        "value"
+      ],
       "successResponseFields": {
-        "200": ["items"]
+        "200": [
+          "items"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -637,9 +822,18 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "95ab6022a35e6fb8d3b513194f54a1edf6b5c1ee6e2eb931c2de653fd27ebc45",
-      "postmanRequests": ["searchCustomerContact"]
+      "postmanRequests": [
+        "searchCustomerContact"
+      ]
     },
     {
       "method": "GET",
@@ -661,11 +855,26 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "401", "403", "429", "500", "503"],
-      "controlledOnlyStatusCodes": ["400"],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
+      "controlledOnlyStatusCodes": [
+        "400"
+      ],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "1c324e1adff7d8fdfa61628bb6815dff36d422e1b8bf82cf1e3ae24e1f9fd9d6",
-      "postmanRequests": ["List delivery zones"]
+      "postmanRequests": [
+        "List delivery zones"
+      ]
     },
     {
       "method": "POST",
@@ -684,9 +893,17 @@
       "releaseGate": "R4",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["name"],
+      "requestFields": [
+        "name"
+      ],
       "successResponseFields": {
-        "201": ["createdAt", "id", "isServiceable", "name", "updatedAt"]
+        "201": [
+          "createdAt",
+          "id",
+          "isServiceable",
+          "name",
+          "updatedAt"
+        ]
       },
       "targetStatusCodes": [
         "201",
@@ -699,9 +916,14 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "503"
+      ],
       "targetOperationSha256": "a1d2d0a31025f6426b9f149bda69e38e2d0cea83e857555f799488cf1056d8c0",
-      "postmanRequests": ["Create delivery zone"]
+      "postmanRequests": [
+        "Create delivery zone"
+      ]
     },
     {
       "method": "PATCH",
@@ -720,9 +942,17 @@
       "releaseGate": "R4",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["name"],
+      "requestFields": [
+        "name"
+      ],
       "successResponseFields": {
-        "200": ["createdAt", "id", "isServiceable", "name", "updatedAt"]
+        "200": [
+          "createdAt",
+          "id",
+          "isServiceable",
+          "name",
+          "updatedAt"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -738,9 +968,17 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "f320b52e7579779a3fa677b76350802192254b3ee76b93a53f0a2af25e895c9f",
-      "postmanRequests": ["renameDeliveryZone"]
+      "postmanRequests": [
+        "renameDeliveryZone"
+      ]
     },
     {
       "method": "PATCH",
@@ -759,9 +997,17 @@
       "releaseGate": "R4",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["isServiceable"],
+      "requestFields": [
+        "isServiceable"
+      ],
       "successResponseFields": {
-        "200": ["createdAt", "id", "isServiceable", "name", "updatedAt"]
+        "200": [
+          "createdAt",
+          "id",
+          "isServiceable",
+          "name",
+          "updatedAt"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -774,9 +1020,14 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "503"
+      ],
       "targetOperationSha256": "1c1e18706990044a4570c24a74ea449cfa30c05ad9551eb79859c91d6554286d",
-      "postmanRequests": ["Update delivery-zone status"]
+      "postmanRequests": [
+        "Update delivery-zone status"
+      ]
     },
     {
       "method": "DELETE",
@@ -795,7 +1046,9 @@
       "releaseGate": "R6",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["reason"],
+      "requestFields": [
+        "reason"
+      ],
       "successResponseFields": {
         "204": []
       },
@@ -811,9 +1064,16 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["404", "409", "429", "500"],
+      "targetOnlyStatusCodes": [
+        "404",
+        "409",
+        "429",
+        "500"
+      ],
       "targetOperationSha256": "e24ecb7a182c4f595202f730be3891559177830b936b00b6e84756d1e5b4ff4a",
-      "postmanRequests": ["Delete catalog image"]
+      "postmanRequests": [
+        "Delete catalog image"
+      ]
     },
     {
       "method": "GET",
@@ -843,11 +1103,27 @@
           "viewUrl"
         ]
       },
-      "targetStatusCodes": ["200", "401", "403", "404", "429", "500", "503"],
-      "controlledOnlyStatusCodes": ["400"],
-      "targetOnlyStatusCodes": ["404", "429", "500"],
+      "targetStatusCodes": [
+        "200",
+        "401",
+        "403",
+        "404",
+        "429",
+        "500",
+        "503"
+      ],
+      "controlledOnlyStatusCodes": [
+        "400"
+      ],
+      "targetOnlyStatusCodes": [
+        "404",
+        "429",
+        "500"
+      ],
       "targetOperationSha256": "2ec189f107f215cfa966e034d2498637bf8fc9a0a64c6e646a1062aa5854c12e",
-      "postmanRequests": ["Read catalog image record"]
+      "postmanRequests": [
+        "Read catalog image record"
+      ]
     },
     {
       "method": "POST",
@@ -890,9 +1166,16 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["404", "409", "429", "500"],
+      "targetOnlyStatusCodes": [
+        "404",
+        "409",
+        "429",
+        "500"
+      ],
       "targetOperationSha256": "b108040abcc397286212525ef1b7be662e2e32aca6531ebed8a91dd6e4e9edaa",
-      "postmanRequests": ["Finalize catalog image"]
+      "postmanRequests": [
+        "Finalize catalog image"
+      ]
     },
     {
       "method": "POST",
@@ -911,9 +1194,17 @@
       "releaseGate": "R6",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["checksum", "file", "mimeType", "purpose", "sizeBytes"],
+      "requestFields": [
+        "checksum",
+        "file",
+        "mimeType",
+        "purpose",
+        "sizeBytes"
+      ],
       "successResponseFields": {
-        "201": ["fileId"]
+        "201": [
+          "fileId"
+        ]
       },
       "targetStatusCodes": [
         "201",
@@ -929,9 +1220,18 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "413", "415", "422", "429", "500"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "413",
+        "415",
+        "422",
+        "429",
+        "500"
+      ],
       "targetOperationSha256": "b2707605b9741625bc1f976575f311c46af0e7913ce7b4f9eefa5d8576316da7",
-      "postmanRequests": ["Start catalog image upload"]
+      "postmanRequests": [
+        "Start catalog image upload"
+      ]
     },
     {
       "method": "GET",
@@ -953,11 +1253,26 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "401", "403", "429", "500", "503"],
-      "controlledOnlyStatusCodes": ["400"],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
+      "controlledOnlyStatusCodes": [
+        "400"
+      ],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "af235092684201d781564fd0c7d30c1426792f3a3624f0bcaf3bb34bf9c56716",
-      "postmanRequests": ["List governorates"]
+      "postmanRequests": [
+        "List governorates"
+      ]
     },
     {
       "method": "PATCH",
@@ -976,9 +1291,17 @@
       "releaseGate": "R4",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["isActive"],
+      "requestFields": [
+        "isActive"
+      ],
       "successResponseFields": {
-        "200": ["code", "id", "isActive", "name", "updatedAt"]
+        "200": [
+          "code",
+          "id",
+          "isActive",
+          "name",
+          "updatedAt"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -991,9 +1314,14 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "503"
+      ],
       "targetOperationSha256": "2fcb865c06dabce48bc940df74eaeeb8e20a85fb895842f59c6e44d68bcbdbbb",
-      "postmanRequests": ["Update governorate status"]
+      "postmanRequests": [
+        "Update governorate status"
+      ]
     },
     {
       "method": "GET",
@@ -1015,11 +1343,25 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "73c5ec188c4daac09817949a7d864ceb405e15a0acea40141e847fab6c0a726f",
-      "postmanRequests": ["List packages"]
+      "postmanRequests": [
+        "List packages"
+      ]
     },
     {
       "method": "PATCH",
@@ -1099,9 +1441,14 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500"
+      ],
       "targetOperationSha256": "62ed71991cbd519a161473b4af45c54a68acad7feda5278678df7118cc16bf13",
-      "postmanRequests": ["Update package"]
+      "postmanRequests": [
+        "Update package"
+      ]
     },
     {
       "method": "GET",
@@ -1121,13 +1468,204 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["items", "limit", "page", "total", "totalPages"]
+        "200": [
+          "items",
+          "limit",
+          "page",
+          "total",
+          "totalPages"
+        ]
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "c927210df6b190104e05af67c13b8e09de49289e01b48f8a49b8131c50961cd5",
-      "postmanRequests": ["PermissionsController_findAll_v1"]
+      "postmanRequests": [
+        "PermissionsController_findAll_v1"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/admin/price-rates",
+      "operationId": "PricingAdminController_listPriceRates_v1",
+      "mountedByDefault": true,
+      "permission": "pricing.rates.read ALL",
+      "role": "ADMIN",
+      "authenticationIntent": "staff-protected",
+      "security": [
+        {
+          "staffSession": []
+        }
+      ],
+      "releaseGate": "pricing-approval",
+      "releaseOpenByDefault": false,
+      "releaseOpenInControlled": false,
+      "requestFields": [],
+      "successResponseFields": {
+        "200": [
+          "data",
+          "meta",
+          "requestId"
+        ]
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "ccba061652693d6764fbfddfc96ba96c6f6479a38415c8fb4a8c3d0898031d5c",
+      "postmanRequests": [
+        "ADM-025 List price rate history"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/admin/price-rates",
+      "operationId": "PricingAdminController_create_v1",
+      "mountedByDefault": true,
+      "permission": "pricing.rates.create ALL",
+      "role": "ADMIN",
+      "authenticationIntent": "staff-protected",
+      "security": [
+        {
+          "staffSession": [],
+          "staffCsrf": []
+        }
+      ],
+      "releaseGate": "pricing-approval",
+      "releaseOpenByDefault": false,
+      "releaseOpenInControlled": false,
+      "requestFields": [
+        "amount",
+        "componentId",
+        "currencyCode",
+        "deliveryZoneId",
+        "packageId",
+        "pricingUnit",
+        "rateType",
+        "reason",
+        "serviceId"
+      ],
+      "successResponseFields": {
+        "201": [
+          "data",
+          "requestId"
+        ]
+      },
+      "targetStatusCodes": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "409",
+        "422"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "596f9c3df8c62586e5d2f83572b28f0128ef44079a173dc781f5779f612cbf40",
+      "postmanRequests": [
+        "ADM-026 Create price rate"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/admin/price-rates/{rateId}/replace",
+      "operationId": "PricingAdminController_replace_v1",
+      "mountedByDefault": true,
+      "permission": "pricing.rates.replace ALL",
+      "role": "ADMIN",
+      "authenticationIntent": "staff-protected",
+      "security": [
+        {
+          "staffSession": [],
+          "staffCsrf": []
+        }
+      ],
+      "releaseGate": "pricing-approval",
+      "releaseOpenByDefault": false,
+      "releaseOpenInControlled": false,
+      "requestFields": [
+        "amount",
+        "componentId",
+        "currencyCode",
+        "deliveryZoneId",
+        "packageId",
+        "pricingUnit",
+        "rateType",
+        "reason",
+        "serviceId"
+      ],
+      "successResponseFields": {
+        "200": [
+          "data",
+          "requestId"
+        ]
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "58e1afbd625fee3eb6bdaead977b8dc0d95fb34b693e43000113b51c160fed90",
+      "postmanRequests": [
+        "ADM-027 Replace current price rate"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/admin/price-rates/{rateId}/retire",
+      "operationId": "PricingAdminController_retire_v1",
+      "mountedByDefault": true,
+      "permission": "pricing.rates.retire ALL",
+      "role": "ADMIN",
+      "authenticationIntent": "staff-protected",
+      "security": [
+        {
+          "staffSession": [],
+          "staffCsrf": []
+        }
+      ],
+      "releaseGate": "pricing-approval",
+      "releaseOpenByDefault": false,
+      "releaseOpenInControlled": false,
+      "requestFields": [
+        "reason"
+      ],
+      "successResponseFields": {},
+      "targetStatusCodes": [
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "10207f9bbbf4ab1a7b0a2375eb30313118a0081fb4379ee8b935be11c290679b",
+      "postmanRequests": [
+        "ADM-028 Attempt standalone retirement"
+      ]
     },
     {
       "method": "GET",
@@ -1149,11 +1687,25 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "7c9d0645683b731f4aa757dfae22d504b780f08a79295ae4b26b7cb00101a7b3",
-      "postmanRequests": ["RolesController_findAll_v1"]
+      "postmanRequests": [
+        "RolesController_findAll_v1"
+      ]
     },
     {
       "method": "GET",
@@ -1173,7 +1725,10 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["permissions", "role"]
+        "200": [
+          "permissions",
+          "role"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -1186,9 +1741,15 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "84fa7b3ece1086e3e1dc29445f6a5ef94a0b400689267cd7414e3cfc2693c45e",
-      "postmanRequests": ["RolesController_getRolePermissions_v1"]
+      "postmanRequests": [
+        "RolesController_getRolePermissions_v1"
+      ]
     },
     {
       "method": "GET",
@@ -1210,11 +1771,26 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "401", "403", "429", "500", "503"],
-      "controlledOnlyStatusCodes": ["400"],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
+      "controlledOnlyStatusCodes": [
+        "400"
+      ],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "65c34af353d3aca8c00a4678991b75bbf1b5dcfa511f6b30619ab6ae731eae01",
-      "postmanRequests": ["List service components"]
+      "postmanRequests": [
+        "List service components"
+      ]
     },
     {
       "method": "PATCH",
@@ -1233,9 +1809,19 @@
       "releaseGate": "R5",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["description", "nameAr", "nameEn"],
+      "requestFields": [
+        "description",
+        "nameAr",
+        "nameEn"
+      ],
       "successResponseFields": {
-        "200": ["code", "description", "id", "nameAr", "nameEn"]
+        "200": [
+          "code",
+          "description",
+          "id",
+          "nameAr",
+          "nameEn"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -1248,9 +1834,14 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500"
+      ],
       "targetOperationSha256": "ce2dcafb980ca504242a32597cacc29ce147e7275614bb2cf7d29d04b8478265",
-      "postmanRequests": ["Update service component"]
+      "postmanRequests": [
+        "Update service component"
+      ]
     },
     {
       "method": "GET",
@@ -1272,11 +1863,26 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "401", "403", "429", "500", "503"],
-      "controlledOnlyStatusCodes": ["400"],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
+      "controlledOnlyStatusCodes": [
+        "400"
+      ],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "a0289986fe7da8424986d4ff0e586d764766e15969b7185520dc7955cac1d1dc",
-      "postmanRequests": ["List services"]
+      "postmanRequests": [
+        "List services"
+      ]
     },
     {
       "method": "PATCH",
@@ -1328,9 +1934,14 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500"
+      ],
       "targetOperationSha256": "68c2220c37769004dadf783e4e670adfc224329ea01dbe10ff248c65b0a7e1b2",
-      "postmanRequests": ["Update service"]
+      "postmanRequests": [
+        "Update service"
+      ]
     },
     {
       "method": "GET",
@@ -1350,13 +1961,33 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["items", "limit", "page", "total", "totalPages"]
+        "200": [
+          "items",
+          "limit",
+          "page",
+          "total",
+          "totalPages"
+        ]
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "79e794353a977c6467d6c50648cf8a4f5611295afc17b845c5d9699a2495d35c",
-      "postmanRequests": ["listStaff"]
+      "postmanRequests": [
+        "listStaff"
+      ]
     },
     {
       "method": "POST",
@@ -1375,7 +2006,12 @@
       "releaseGate": "R1",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["email", "phone", "role", "warehouseId"],
+      "requestFields": [
+        "email",
+        "phone",
+        "role",
+        "warehouseId"
+      ],
       "successResponseFields": {
         "201": [
           "activatedUserId",
@@ -1403,9 +2039,18 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "7c2ff3551193e6a08605bef5acb05032200411a2ffbaf6c63c5cc28ce74a0072",
-      "postmanRequests": ["issueStaffInvitation"]
+      "postmanRequests": [
+        "issueStaffInvitation"
+      ]
     },
     {
       "method": "GET",
@@ -1449,9 +2094,16 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["404", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "404",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "6847cced495c46f34bbdbd59e190e54352eff8c025681db3c090fc52dcb2e852",
-      "postmanRequests": ["getStaffInvitation"]
+      "postmanRequests": [
+        "getStaffInvitation"
+      ]
     },
     {
       "method": "POST",
@@ -1470,7 +2122,9 @@
       "releaseGate": "R1",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["reason"],
+      "requestFields": [
+        "reason"
+      ],
       "successResponseFields": {
         "200": [
           "activatedUserId",
@@ -1509,7 +2163,9 @@
         "503"
       ],
       "targetOperationSha256": "6a72059485b2af8f8f25b5c1f2e66dc300111ed9fcc34dc0fe8ca326dbec7f6c",
-      "postmanRequests": ["reissueStaffInvitation"]
+      "postmanRequests": [
+        "reissueStaffInvitation"
+      ]
     },
     {
       "method": "POST",
@@ -1528,7 +2184,9 @@
       "releaseGate": "R1",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["reason"],
+      "requestFields": [
+        "reason"
+      ],
       "successResponseFields": {
         "200": [
           "activatedUserId",
@@ -1567,7 +2225,9 @@
         "503"
       ],
       "targetOperationSha256": "375974a151645ca8fe3bb3aaa08ee02a26867a9764526f61eed617439bf9d0bc",
-      "postmanRequests": ["revokeStaffInvitation"]
+      "postmanRequests": [
+        "revokeStaffInvitation"
+      ]
     },
     {
       "method": "GET",
@@ -1610,9 +2270,16 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["404", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "404",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "f68e875614e8654e41f59f9e59df4ac4d38fe7f3957a2201e6f77df71b8f06d9",
-      "postmanRequests": ["getStaff"]
+      "postmanRequests": [
+        "getStaff"
+      ]
     },
     {
       "method": "POST",
@@ -1631,9 +2298,15 @@
       "releaseGate": "R1",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["reason"],
+      "requestFields": [
+        "reason"
+      ],
       "successResponseFields": {
-        "200": ["id", "providerOperation", "status"]
+        "200": [
+          "id",
+          "providerOperation",
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -1659,7 +2332,9 @@
         "503"
       ],
       "targetOperationSha256": "daaf9656804367d293bcdb90181b9b3b92cc7996fa5e9cd61d41bec27f47dbd9",
-      "postmanRequests": ["deactivateStaff"]
+      "postmanRequests": [
+        "deactivateStaff"
+      ]
     },
     {
       "method": "POST",
@@ -1678,9 +2353,15 @@
       "releaseGate": "R9",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["reason"],
+      "requestFields": [
+        "reason"
+      ],
       "successResponseFields": {
-        "202": ["id", "providerOperation", "status"]
+        "202": [
+          "id",
+          "providerOperation",
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "202",
@@ -1706,7 +2387,9 @@
         "503"
       ],
       "targetOperationSha256": "06f0db8c3be8d9deea1c07636673cbe3e965bc011d940b39b9f77ec6a084a9d2",
-      "postmanRequests": ["reactivateStaff"]
+      "postmanRequests": [
+        "reactivateStaff"
+      ]
     },
     {
       "method": "PATCH",
@@ -1725,7 +2408,10 @@
       "releaseGate": "R8",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["reason", "role"],
+      "requestFields": [
+        "reason",
+        "role"
+      ],
       "successResponseFields": {
         "200": [
           "createdAt",
@@ -1763,7 +2449,9 @@
         "503"
       ],
       "targetOperationSha256": "0b462fd1a064f7f969f0e1700f81b46b60231a0f1308597d02aeeb103797e77d",
-      "postmanRequests": ["changeStaffRole"]
+      "postmanRequests": [
+        "changeStaffRole"
+      ]
     },
     {
       "method": "POST",
@@ -1782,9 +2470,15 @@
       "releaseGate": "R1",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["reason"],
+      "requestFields": [
+        "reason"
+      ],
       "successResponseFields": {
-        "200": ["id", "providerOperation", "status"]
+        "200": [
+          "id",
+          "providerOperation",
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -1810,7 +2504,9 @@
         "503"
       ],
       "targetOperationSha256": "f88a69016910c9c864237b70c507371ea01e7ecef83205748039785ece80e0cb",
-      "postmanRequests": ["suspendStaff"]
+      "postmanRequests": [
+        "suspendStaff"
+      ]
     },
     {
       "method": "PATCH",
@@ -1829,7 +2525,10 @@
       "releaseGate": "R8",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["reason", "warehouseId"],
+      "requestFields": [
+        "reason",
+        "warehouseId"
+      ],
       "successResponseFields": {
         "200": [
           "createdAt",
@@ -1867,7 +2566,46 @@
         "503"
       ],
       "targetOperationSha256": "49325b69cfc377077332222b3a9806fe78691ed6bfd52a2f4e75c511f4050af7",
-      "postmanRequests": ["assignStaffWarehouse"]
+      "postmanRequests": [
+        "assignStaffWarehouse"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/admin/tax-rates",
+      "operationId": "PricingAdminController_listTaxRates_v1",
+      "mountedByDefault": true,
+      "permission": "pricing.taxes.read ALL",
+      "role": "ADMIN",
+      "authenticationIntent": "staff-protected",
+      "security": [
+        {
+          "staffSession": []
+        }
+      ],
+      "releaseGate": "pricing-approval",
+      "releaseOpenByDefault": false,
+      "releaseOpenInControlled": false,
+      "requestFields": [],
+      "successResponseFields": {
+        "200": [
+          "data",
+          "meta",
+          "requestId"
+        ]
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "c4073358cbc1bbf00e66410ecf5947b4e3b12f17588aa7c742af89bbfa465f52",
+      "postmanRequests": [
+        "ADM-029 List tax rate history"
+      ]
     },
     {
       "method": "GET",
@@ -1887,13 +2625,33 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["items", "limit", "page", "total", "totalPages"]
+        "200": [
+          "items",
+          "limit",
+          "page",
+          "total",
+          "totalPages"
+        ]
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "0357bcb349882b552f0f480aa8f9e506c7585ff759a0942c926b21d48369467b",
-      "postmanRequests": ["listWarehouses"]
+      "postmanRequests": [
+        "listWarehouses"
+      ]
     },
     {
       "method": "POST",
@@ -1959,7 +2717,9 @@
         "503"
       ],
       "targetOperationSha256": "fb5f23f14d29dc4a4bbad64b6be99130151bf28436a8f636a4357fd31c3a0d06",
-      "postmanRequests": ["createWarehouse"]
+      "postmanRequests": [
+        "createWarehouse"
+      ]
     },
     {
       "method": "GET",
@@ -2004,9 +2764,16 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["404", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "404",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "389055f82ee51131ad4f25ab31228e5ee2482e623aa9286b37b8a35b0008c6c9",
-      "postmanRequests": ["getWarehouse"]
+      "postmanRequests": [
+        "getWarehouse"
+      ]
     },
     {
       "method": "PATCH",
@@ -2025,7 +2792,10 @@
       "releaseGate": "R7",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["addressLine", "name"],
+      "requestFields": [
+        "addressLine",
+        "name"
+      ],
       "successResponseFields": {
         "200": [
           "addressLine",
@@ -2065,7 +2835,9 @@
         "503"
       ],
       "targetOperationSha256": "a4403a7d758e44187911e826e369cbfcb795b693ab1bad9b87d229fd00bf76d5",
-      "postmanRequests": ["editWarehouse"]
+      "postmanRequests": [
+        "editWarehouse"
+      ]
     },
     {
       "method": "PATCH",
@@ -2084,7 +2856,10 @@
       "releaseGate": "R8",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["isStaffAssignmentEligible", "reason"],
+      "requestFields": [
+        "isStaffAssignmentEligible",
+        "reason"
+      ],
       "successResponseFields": {
         "200": [
           "addressLine",
@@ -2124,7 +2899,9 @@
         "503"
       ],
       "targetOperationSha256": "72e9e948ef9e7fa1110f44d2507945203e334dea757b1b7c5f6907f903d234fb",
-      "postmanRequests": ["setWarehouseEligibility"]
+      "postmanRequests": [
+        "setWarehouseEligibility"
+      ]
     },
     {
       "method": "POST",
@@ -2142,9 +2919,15 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["phone"],
+      "requestFields": [
+        "phone"
+      ],
       "successResponseFields": {
-        "200": ["expiresAt", "resendAfterSeconds", "status"]
+        "200": [
+          "expiresAt",
+          "resendAfterSeconds",
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -2161,7 +2944,9 @@
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "a42779627457450f1b2cdc96b2c55f49a9e96580b1f019fe7f65d5ac70c29ab3",
-      "postmanRequests": ["Send registration OTP"]
+      "postmanRequests": [
+        "Send registration OTP"
+      ]
     },
     {
       "method": "POST",
@@ -2179,9 +2964,14 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["code", "phone"],
+      "requestFields": [
+        "code",
+        "phone"
+      ],
       "successResponseFields": {
-        "200": ["status"]
+        "200": [
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -2198,7 +2988,9 @@
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "17331da966b63c097474f7c40d705be37497483c49806e9965fe1d21609cedff",
-      "postmanRequests": ["Verify registration OTP"]
+      "postmanRequests": [
+        "Verify registration OTP"
+      ]
     },
     {
       "method": "POST",
@@ -2216,7 +3008,11 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["firstName", "lastName", "phone"],
+      "requestFields": [
+        "firstName",
+        "lastName",
+        "phone"
+      ],
       "successResponseFields": {
         "201": [
           "email",
@@ -2243,7 +3039,9 @@
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "c4bcfec45c474737ec250cf79855e95e27c37caec16e6b8c67e6a402cfa4a6a0",
-      "postmanRequests": ["Provision CUSTOMER"]
+      "postmanRequests": [
+        "Provision CUSTOMER"
+      ]
     },
     {
       "method": "POST",
@@ -2261,9 +3059,13 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["phone"],
+      "requestFields": [
+        "phone"
+      ],
       "successResponseFields": {
-        "200": ["status"]
+        "200": [
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -2279,7 +3081,9 @@
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "a1a2c05665c5fffa21b596b1af337665a5bb5f587f646ed2f220ef376ba4fe76",
-      "postmanRequests": ["Registration status"]
+      "postmanRequests": [
+        "Registration status"
+      ]
     },
     {
       "method": "GET",
@@ -2297,11 +3101,15 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200"],
+      "targetStatusCodes": [
+        "200"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "8fd0c6ddbe6f7e31d4a66f86433e0c72a02979c88389612a978e8050be8ec3a8",
-      "postmanRequests": ["List governorates"]
+      "postmanRequests": [
+        "List governorates"
+      ]
     },
     {
       "method": "GET",
@@ -2319,11 +3127,17 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "400", "404"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "404"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "5216c234e98e02be39f5785dce6ec19269851a46948690560e70860ebada9eb0",
-      "postmanRequests": ["List areas for a governorate"]
+      "postmanRequests": [
+        "List areas for a governorate"
+      ]
     },
     {
       "method": "GET",
@@ -2339,13 +3153,20 @@
       "releaseOpenInControlled": null,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["status"]
+        "200": [
+          "status"
+        ]
       },
-      "targetStatusCodes": ["200", "500"],
+      "targetStatusCodes": [
+        "200",
+        "500"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "f726203b8ca4e1925a8a9f78658b2cef1c6a5ddc02c2300c5b7c0edf6944d173",
-      "postmanRequests": ["Liveness"]
+      "postmanRequests": [
+        "Liveness"
+      ]
     },
     {
       "method": "GET",
@@ -2361,13 +3182,21 @@
       "releaseOpenInControlled": null,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["status"]
+        "200": [
+          "status"
+        ]
       },
-      "targetStatusCodes": ["200", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "0fd1d6ca580f2543f8b6420e6d1cf07a258ab8bab13d337fd7252b9e80451162",
-      "postmanRequests": ["Readiness"]
+      "postmanRequests": [
+        "Readiness"
+      ]
     },
     {
       "method": "POST",
@@ -2381,7 +3210,10 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["latitude", "longitude"],
+      "requestFields": [
+        "latitude",
+        "longitude"
+      ],
       "successResponseFields": {
         "200": [
           "areaId",
@@ -2391,11 +3223,21 @@
           "isCovered"
         ]
       },
-      "targetStatusCodes": ["200", "400", "409", "413", "422", "429", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "409",
+        "413",
+        "422",
+        "429",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "0f5a73ffbb7c465e4cdfdcb8ac0734a76ada798c7e11903e0d14732a1428010a",
-      "postmanRequests": ["Resolve map pin"]
+      "postmanRequests": [
+        "Resolve map pin"
+      ]
     },
     {
       "method": "GET",
@@ -2428,11 +3270,22 @@
           "status"
         ]
       },
-      "targetStatusCodes": ["200", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429"],
+      "targetOnlyStatusCodes": [
+        "429"
+      ],
       "targetOperationSha256": "a51d36198eba3db8f017472a40b71b34b16d262e1161fec18bd2bfe020767933",
-      "postmanRequests": ["Read profile"]
+      "postmanRequests": [
+        "Read profile"
+      ]
     },
     {
       "method": "PATCH",
@@ -2454,7 +3307,10 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["firstName", "lastName"],
+      "requestFields": [
+        "firstName",
+        "lastName"
+      ],
       "successResponseFields": {
         "200": [
           "email",
@@ -2477,9 +3333,13 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429"],
+      "targetOnlyStatusCodes": [
+        "429"
+      ],
       "targetOperationSha256": "66857d256bfd6cdf67dc3f45ab7e1e0fb72268d1ad59cccc8d40ca546800cab6",
-      "postmanRequests": ["Update profile names"]
+      "postmanRequests": [
+        "Update profile names"
+      ]
     },
     {
       "method": "POST",
@@ -2497,9 +3357,16 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["operationId"],
+      "requestFields": [
+        "operationId"
+      ],
       "successResponseFields": {
-        "200": ["expiresAt", "operationId", "resendAfterSeconds", "status"]
+        "200": [
+          "expiresAt",
+          "operationId",
+          "resendAfterSeconds",
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -2516,7 +3383,9 @@
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "7c75c564e683a8b942a1b600e96b713c0ea63a0d569374c42e1768d9a3b346c6",
-      "postmanRequests": ["Send email-sync OTP to registered phone"]
+      "postmanRequests": [
+        "Send email-sync OTP to registered phone"
+      ]
     },
     {
       "method": "POST",
@@ -2534,9 +3403,14 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["code", "operationId"],
+      "requestFields": [
+        "code",
+        "operationId"
+      ],
       "successResponseFields": {
-        "200": ["status"]
+        "200": [
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -2581,11 +3455,22 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429"],
+      "targetOnlyStatusCodes": [
+        "429"
+      ],
       "targetOperationSha256": "fd2d665c35ee4b8d70bfc1a59be69e17b322ca2ed0c566c77d7909450cfd662b",
-      "postmanRequests": ["Current role permissions"]
+      "postmanRequests": [
+        "Current role permissions"
+      ]
     },
     {
       "method": "POST",
@@ -2603,9 +3488,13 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["operationId"],
+      "requestFields": [
+        "operationId"
+      ],
       "successResponseFields": {
-        "200": ["status"]
+        "200": [
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -2622,7 +3511,9 @@
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "e9d0fe27c12a04c46627303547cb6e7348eeeb4c906110d8a303e93f8ac22d19",
-      "postmanRequests": ["Commit phone change"]
+      "postmanRequests": [
+        "Commit phone change"
+      ]
     },
     {
       "method": "POST",
@@ -2640,9 +3531,17 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["newPhone", "operationId"],
+      "requestFields": [
+        "newPhone",
+        "operationId"
+      ],
       "successResponseFields": {
-        "200": ["expiresAt", "operationId", "resendAfterSeconds", "status"]
+        "200": [
+          "expiresAt",
+          "operationId",
+          "resendAfterSeconds",
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -2659,7 +3558,9 @@
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "64819c424d88c41489e529a661d7c55947ba4db3d7da0dc54c7d4a751bff2daf",
-      "postmanRequests": ["Start with OTP on registered phone"]
+      "postmanRequests": [
+        "Start with OTP on registered phone"
+      ]
     },
     {
       "method": "POST",
@@ -2677,9 +3578,14 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["code", "operationId"],
+      "requestFields": [
+        "code",
+        "operationId"
+      ],
       "successResponseFields": {
-        "200": ["status"]
+        "200": [
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -2696,7 +3602,9 @@
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "91d04e07eb619342442ba2c7938975c5e56f079b788dc1a68e57557516644011",
-      "postmanRequests": ["Verify registered phone"]
+      "postmanRequests": [
+        "Verify registered phone"
+      ]
     },
     {
       "method": "POST",
@@ -2714,9 +3622,15 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["operationId"],
+      "requestFields": [
+        "operationId"
+      ],
       "successResponseFields": {
-        "200": ["expiresAt", "resendAfterSeconds", "status"]
+        "200": [
+          "expiresAt",
+          "resendAfterSeconds",
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -2733,7 +3647,9 @@
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "e073cbfaf14d7cb35b558da85194f1ced2300677f2efdaf849229333f4d44d73",
-      "postmanRequests": ["Send OTP to proposed phone"]
+      "postmanRequests": [
+        "Send OTP to proposed phone"
+      ]
     },
     {
       "method": "POST",
@@ -2751,9 +3667,14 @@
       "releaseGate": null,
       "releaseOpenByDefault": null,
       "releaseOpenInControlled": null,
-      "requestFields": ["code", "operationId"],
+      "requestFields": [
+        "code",
+        "operationId"
+      ],
       "successResponseFields": {
-        "200": ["status"]
+        "200": [
+          "status"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -2770,7 +3691,283 @@
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "dfb677b70f5b93fb7f8af424b4888ab3e09824f3f08339e68baf320ac5fb1062",
-      "postmanRequests": ["Verify proposed phone"]
+      "postmanRequests": [
+        "Verify proposed phone"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/orders",
+      "operationId": "OrdersController_listOrders_v1",
+      "mountedByDefault": true,
+      "permission": "orders.read OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [],
+      "successResponseFields": {
+        "200": [
+          "items",
+          "limit",
+          "page",
+          "total",
+          "totalPages"
+        ]
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "4a7cb7d93bcd1925823eb22e450b6fff169642f4c1ebb34669f57b1896b5590e",
+      "postmanRequests": [
+        "List my drafts for service"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/orders",
+      "operationId": "OrdersController_createDraft_v1",
+      "mountedByDefault": true,
+      "permission": "orders.create OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [
+        "serviceId"
+      ],
+      "successResponseFields": {
+        "200": [
+          "created",
+          "order"
+        ],
+        "201": [
+          "created",
+          "order"
+        ]
+      },
+      "targetStatusCodes": [
+        "200",
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "06872b13ba7d35eb40bf3d84ff07657cf6bf1860dca750c2766637c7aaa5918e",
+      "postmanRequests": [
+        "Start or resume draft"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/orders/{orderId}",
+      "operationId": "OrdersController_deleteDraft_v1",
+      "mountedByDefault": true,
+      "permission": "orders.draft.delete OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [],
+      "successResponseFields": {
+        "204": []
+      },
+      "targetStatusCodes": [
+        "204",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "48f85f1289f90cc26a2bc91d7ba9b3208f57f48127eddabb5658ecddb8d9a9e5",
+      "postmanRequests": [
+        "Discard disposable draft"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/orders/{orderId}",
+      "operationId": "OrdersController_getDraftDetails_v1",
+      "mountedByDefault": true,
+      "permission": "orders.read OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [],
+      "successResponseFields": {
+        "200": [
+          "addresses",
+          "boxQuantity",
+          "contacts",
+          "createdAt",
+          "customerNotes",
+          "extraComponentCodes",
+          "id",
+          "inspectionRequested",
+          "orderNumber",
+          "packageId",
+          "propertyDetails",
+          "requirements",
+          "serviceId",
+          "status",
+          "stops",
+          "temporaryStorage",
+          "tripCount",
+          "updatedAt",
+          "version",
+          "windows"
+        ]
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "7ea1613a849eb409f431def8d51b334b07b7740c50d8b2fe26cf27523f562f80",
+      "postmanRequests": [
+        "Get draft details"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/orders/{orderId}",
+      "operationId": "OrdersController_updateDraft_v1",
+      "mountedByDefault": true,
+      "permission": "orders.update OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [
+        "addresses",
+        "boxQuantity",
+        "contacts",
+        "customerNotes",
+        "expectedVersion",
+        "extraComponentCodes",
+        "inspectionRequested",
+        "packageId",
+        "propertyDetails",
+        "temporaryStorage",
+        "windows"
+      ],
+      "successResponseFields": {
+        "200": [
+          "changed",
+          "order",
+          "requirements",
+          "temporaryStorage"
+        ]
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "2fe20e557d7b3841f57b93d79f6e82af2773bcfe2a7be36e21b126b08df167e1",
+      "postmanRequests": [
+        "Save box rental draft step"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/orders/{orderId}/restart",
+      "operationId": "OrdersController_restartDraft_v1",
+      "mountedByDefault": true,
+      "permission": "orders.draft.delete OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [
+        "expectedVersion"
+      ],
+      "successResponseFields": {
+        "201": [
+          "createdAt",
+          "id",
+          "orderNumber",
+          "packageId",
+          "serviceId",
+          "status",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "targetStatusCodes": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "9f8ca83d666d4318f5e9a97a01091ffdacf210a2016e336470e017bf6f5d24bd",
+      "postmanRequests": [
+        "Restart disposable draft"
+      ]
     },
     {
       "method": "GET",
@@ -2809,11 +4006,17 @@
           "serviceId"
         ]
       },
-      "targetStatusCodes": ["200", "400", "404"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "404"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "5e7baa3dabd62002b9403ae0be4dd02fd07c15d6d7e4b8a6a6442281f7c1f805",
-      "postmanRequests": ["Read an active package"]
+      "postmanRequests": [
+        "Read an active package"
+      ]
     },
     {
       "method": "GET",
@@ -2831,11 +4034,15 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200"],
+      "targetStatusCodes": [
+        "200"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "5a0fd40eff25d4f496d4af825be756bccc10988d4679609d33bc70a4aedde6bb",
-      "postmanRequests": ["List active services"]
+      "postmanRequests": [
+        "List active services"
+      ]
     },
     {
       "method": "GET",
@@ -2861,11 +4068,17 @@
           "supportedComponents"
         ]
       },
-      "targetStatusCodes": ["200", "400", "404"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "404"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "5b1bef73684cdac36f3e7883b51501889eb4601984e43a35bf8973f1e8941e0c",
-      "postmanRequests": ["Read an active service"]
+      "postmanRequests": [
+        "Read an active service"
+      ]
     },
     {
       "method": "GET",
@@ -2883,11 +4096,17 @@
       "successResponseFields": {
         "200": []
       },
-      "targetStatusCodes": ["200", "400", "404"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "404"
+      ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
       "targetOperationSha256": "c2031a91b96ae9e59c0a57596be8f0e0f855797d1176af7017b46ee7694e0ba3",
-      "postmanRequests": ["List active packages for a service"]
+      "postmanRequests": [
+        "List active packages for a service"
+      ]
     },
     {
       "method": "GET",
@@ -2930,7 +4149,9 @@
         "503"
       ],
       "targetOperationSha256": "50bf2eb8bcb1edb8ad6927a33b4126338813a0c2434f6039324552c9bb198ec5",
-      "postmanRequests": ["staffCallback"]
+      "postmanRequests": [
+        "staffCallback"
+      ]
     },
     {
       "method": "GET",
@@ -2951,13 +4172,34 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["csrfToken", "expiresAt", "step"]
+        "200": [
+          "csrfToken",
+          "expiresAt",
+          "step"
+        ]
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["400", "401", "403", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "f1ed0429f32221974c848f5345d388466ee98b5b7df27f261fa23fd6114ada5c",
-      "postmanRequests": ["staffFlow"]
+      "postmanRequests": [
+        "staffFlow"
+      ]
     },
     {
       "method": "POST",
@@ -2976,9 +4218,13 @@
       "releaseGate": "R0",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["destination"],
+      "requestFields": [
+        "destination"
+      ],
       "successResponseFields": {
-        "200": ["url"]
+        "200": [
+          "url"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -3005,7 +4251,9 @@
         "503"
       ],
       "targetOperationSha256": "a49ddd7ef5b00024d5a5008881c7acedbf90603e07daf39a7b77c49179c0196b",
-      "postmanRequests": ["staffLogin"]
+      "postmanRequests": [
+        "staffLogin"
+      ]
     },
     {
       "method": "DELETE",
@@ -3028,11 +4276,25 @@
       "successResponseFields": {
         "204": []
       },
-      "targetStatusCodes": ["204", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "204",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "f6e4e6282f25c693673dec7ea6fdfda90ccd413b6fb67a91f1acdd1e872ffccf",
-      "postmanRequests": ["logoutStaff"]
+      "postmanRequests": [
+        "logoutStaff"
+      ]
     },
     {
       "method": "GET",
@@ -3062,11 +4324,25 @@
           "userId"
         ]
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "ad41f019da31e6cf9ce820629f75f9f97443652746560e6e982e7d9fb867b10b",
-      "postmanRequests": ["getStaffSession"]
+      "postmanRequests": [
+        "getStaffSession"
+      ]
     },
     {
       "method": "POST",
@@ -3097,11 +4373,25 @@
           "userId"
         ]
       },
-      "targetStatusCodes": ["200", "400", "401", "403", "429", "500", "503"],
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "429",
+        "500",
+        "503"
+      ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "18c1fc713e6bc3d72c23996cc94fe1cfb96f2e44b22c9817d32e9e333384ff4c",
-      "postmanRequests": ["continueStaffSession"]
+      "postmanRequests": [
+        "continueStaffSession"
+      ]
     },
     {
       "method": "POST",
@@ -3122,7 +4412,10 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["challengeId", "expiresAt"]
+        "200": [
+          "challengeId",
+          "expiresAt"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -3135,9 +4428,16 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "70cc09594ac01266ac2276ccb06aaeb58e6e34037f805b931ab3a3882907a511",
-      "postmanRequests": ["staffTotpChallenge"]
+      "postmanRequests": [
+        "staffTotpChallenge"
+      ]
     },
     {
       "method": "POST",
@@ -3158,7 +4458,11 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["challengeId", "expiresAt", "setupUri"]
+        "200": [
+          "challengeId",
+          "expiresAt",
+          "setupUri"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -3171,9 +4475,16 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "d96127079189c554c1b2facdb94a45c94028d4f7b6d1dc3177742d4276771153",
-      "postmanRequests": ["startTotpEnrollment"]
+      "postmanRequests": [
+        "startTotpEnrollment"
+      ]
     },
     {
       "method": "POST",
@@ -3192,9 +4503,16 @@
       "releaseGate": "R0",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["challengeId", "code"],
+      "requestFields": [
+        "challengeId",
+        "code"
+      ],
       "successResponseFields": {
-        "200": ["csrfToken", "expiresAt", "step"]
+        "200": [
+          "csrfToken",
+          "expiresAt",
+          "step"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -3209,9 +4527,18 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "2bb651ea0be4b657c3c909a09f5a68ece04e7b3757b8203e9328ce5be84253da",
-      "postmanRequests": ["confirmTotpEnrollment"]
+      "postmanRequests": [
+        "confirmTotpEnrollment"
+      ]
     },
     {
       "method": "POST",
@@ -3230,7 +4557,10 @@
       "releaseGate": "R0",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["challengeId", "code"],
+      "requestFields": [
+        "challengeId",
+        "code"
+      ],
       "successResponseFields": {
         "200": [
           "absoluteExpiresAt",
@@ -3255,9 +4585,18 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "d72c440d66df8620e6a2c2e641a09bf307762d1da1fd289e122c57fd1919a410",
-      "postmanRequests": ["verifyStaffTotp"]
+      "postmanRequests": [
+        "verifyStaffTotp"
+      ]
     },
     {
       "method": "POST",
@@ -3276,9 +4615,15 @@
       "releaseGate": "R0",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["token"],
+      "requestFields": [
+        "token"
+      ],
       "successResponseFields": {
-        "200": ["csrfToken", "expiresAt", "step"]
+        "200": [
+          "csrfToken",
+          "expiresAt",
+          "step"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -3293,9 +4638,18 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "6b20278df14bcaff40ddbab3ce232380471e72d280c8ae1bc934dd103c3238ca",
-      "postmanRequests": ["acceptStaffInvitation"]
+      "postmanRequests": [
+        "acceptStaffInvitation"
+      ]
     },
     {
       "method": "POST",
@@ -3314,9 +4668,15 @@
       "releaseGate": "R0",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["firstName", "lastName"],
+      "requestFields": [
+        "firstName",
+        "lastName"
+      ],
       "successResponseFields": {
-        "201": ["employeeNumber", "userId"]
+        "201": [
+          "employeeNumber",
+          "userId"
+        ]
       },
       "targetStatusCodes": [
         "201",
@@ -3331,9 +4691,18 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "6b94b2577699df604292c94bf5327642614deb50ad1492f3f356d877dbd616db",
-      "postmanRequests": ["activateStaff"]
+      "postmanRequests": [
+        "activateStaff"
+      ]
     },
     {
       "method": "POST",
@@ -3352,9 +4721,15 @@
       "releaseGate": "R0",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["action", "code"],
+      "requestFields": [
+        "action",
+        "code"
+      ],
       "successResponseFields": {
-        "200": ["resendAfterSeconds", "state"]
+        "200": [
+          "resendAfterSeconds",
+          "state"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -3369,9 +4744,18 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "3b774faa42f00ca6a766709dc2a81521e55187da050b633a887107d2e845fb09",
-      "postmanRequests": ["staffEmailProof"]
+      "postmanRequests": [
+        "staffEmailProof"
+      ]
     },
     {
       "method": "POST",
@@ -3392,7 +4776,9 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["url"]
+        "200": [
+          "url"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -3406,9 +4792,17 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "429", "500", "502", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "429",
+        "500",
+        "502",
+        "503"
+      ],
       "targetOperationSha256": "b78a900a50d18912074e02473718706fe8621caf3881bbc00a467371d66b6178",
-      "postmanRequests": ["startStaffPassword"]
+      "postmanRequests": [
+        "startStaffPassword"
+      ]
     },
     {
       "method": "POST",
@@ -3429,7 +4823,9 @@
       "releaseOpenInControlled": true,
       "requestFields": [],
       "successResponseFields": {
-        "200": ["resendAfterSeconds"]
+        "200": [
+          "resendAfterSeconds"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -3443,9 +4839,17 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "429", "500", "502", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "429",
+        "500",
+        "502",
+        "503"
+      ],
       "targetOperationSha256": "10d7c5fe187cf0389c36080e344da482e3203ae5bd728f7b6226494351487e1d",
-      "postmanRequests": ["sendStaffPhoneOtp"]
+      "postmanRequests": [
+        "sendStaffPhoneOtp"
+      ]
     },
     {
       "method": "POST",
@@ -3464,9 +4868,15 @@
       "releaseGate": "R0",
       "releaseOpenByDefault": false,
       "releaseOpenInControlled": true,
-      "requestFields": ["code"],
+      "requestFields": [
+        "code"
+      ],
       "successResponseFields": {
-        "200": ["csrfToken", "expiresAt", "step"]
+        "200": [
+          "csrfToken",
+          "expiresAt",
+          "step"
+        ]
       },
       "targetStatusCodes": [
         "200",
@@ -3481,9 +4891,18 @@
         "503"
       ],
       "controlledOnlyStatusCodes": [],
-      "targetOnlyStatusCodes": ["409", "413", "415", "429", "500", "503"],
+      "targetOnlyStatusCodes": [
+        "409",
+        "413",
+        "415",
+        "429",
+        "500",
+        "503"
+      ],
       "targetOperationSha256": "0e9ad96cf58d4748b417b907585cd12c8ce0c8838bd8999d4d85a27af527f02c",
-      "postmanRequests": ["verifyStaffPhoneOtp"]
+      "postmanRequests": [
+        "verifyStaffPhoneOtp"
+      ]
     }
   ]
 }
