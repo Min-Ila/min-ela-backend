@@ -11,10 +11,7 @@ import { OrderStopEntity } from '../entities/order-stop.entity.js';
 import { OrderTransportDetailsEntity } from '../entities/order-transport-details.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { versionConflict } from './draft-update.js';
-import type {
-  DraftAuditReference,
-  OrderDraftDeletionPort,
-} from './order-draft-deletion.port.js';
+import type { OrderDraftDeletionPort } from './order-draft-deletion.port.js';
 
 function protectedDraft(): BusinessException {
   return new BusinessException(
@@ -22,18 +19,6 @@ function protectedDraft(): BusinessException {
     'This draft has protected records and cannot be deleted.',
     HttpStatus.CONFLICT,
   );
-}
-
-/** Minimal audit metadata, never raw request_config or address details. */
-export function draftAuditReference(order: OrderEntity): DraftAuditReference {
-  return {
-    id: order.id,
-    orderNumber: order.orderNumber,
-    serviceId: order.serviceId,
-    packageId: order.packageId,
-    status: order.status,
-    version: order.version,
-  };
 }
 
 function isForeignKeyViolation(error: unknown): boolean {

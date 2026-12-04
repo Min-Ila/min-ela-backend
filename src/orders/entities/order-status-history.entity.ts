@@ -6,7 +6,7 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   Unique,
 } from 'typeorm';
 
@@ -30,7 +30,7 @@ import { OrderEntity } from './order.entity.js';
   `"reason" IS NULL OR char_length(btrim("reason")) BETWEEN 1 AND 2000`,
 )
 export class OrderStatusHistoryEntity {
-  @PrimaryColumn({ type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   @Column({ name: 'order_id', type: 'uuid' })

@@ -13,6 +13,10 @@ import {
 export const CUSTOMER_PROVISION_SCOPE = 'customer.provision';
 export const PHONE_CHANGE_SCOPE = 'account.phone.change';
 export const EMAIL_SYNC_SCOPE = 'account.email.sync';
+export const ORDER_DRAFT_CREATE_SCOPE = 'orders.draft.create';
+export const ORDER_DRAFT_UPDATE_SCOPE = 'orders.draft.update';
+export const ORDER_DRAFT_DELETE_SCOPE = 'orders.draft.delete';
+export const ORDER_DRAFT_RESTART_SCOPE = 'orders.draft.restart';
 
 // The original pair is shared across every OTP purpose so existing proof IDs
 // keep the same durable uniqueness guarantee after deployment.
@@ -207,13 +211,24 @@ export class IdempotencyService {
     const [batch]: { count: number }[] = await manager.query(
       `WITH expired AS (
         SELECT id FROM idempotency_keys
-      WHERE actor_key LIKE 'auth0:%' AND scope IN ($1, $2, $3)
+      WHERE actor_key LIKE 'auth0:%' AND scope = ANY($1::varchar[])
           AND status = 'COMPLETED' AND expires_at <= clock_timestamp()
-        ORDER BY expires_at, id LIMIT $4 FOR UPDATE SKIP LOCKED
+        ORDER BY expires_at, id LIMIT $2 FOR UPDATE SKIP LOCKED
       ), removed AS (
         DELETE FROM idempotency_keys WHERE id IN (SELECT id FROM expired) RETURNING id
       ) SELECT count(*)::int AS count FROM removed`,
-      [CUSTOMER_PROVISION_SCOPE, PHONE_CHANGE_SCOPE, EMAIL_SYNC_SCOPE, limit],
+      [
+        [
+          CUSTOMER_PROVISION_SCOPE,
+          PHONE_CHANGE_SCOPE,
+          EMAIL_SYNC_SCOPE,
+          ORDER_DRAFT_CREATE_SCOPE,
+          ORDER_DRAFT_UPDATE_SCOPE,
+          ORDER_DRAFT_DELETE_SCOPE,
+          ORDER_DRAFT_RESTART_SCOPE,
+        ],
+        limit,
+      ],
     );
     return batch.count;
   }

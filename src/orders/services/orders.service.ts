@@ -19,10 +19,11 @@ import {
   ORDER_DRAFT_DELETION_PORT,
 } from './order-draft-deletion.port.js';
 import type { OrderDraftDeletionPort } from './order-draft-deletion.port.js';
+import { ORDER_AUDIT_PORT, draftAuditReference } from './order-audit.port.js';
+import type { OrderAuditPort } from './order-audit.port.js';
 import {
   assertDraftDiscardable,
   deleteDraftAggregate,
-  draftAuditReference,
 } from './draft-deletion.js';
 import type { DraftStorageResponseDto } from '../dto/draft-storage.dto.js';
 import type { EvaluatedDraftRequirements } from '../validators/draft-rules.types.js';
@@ -37,6 +38,14 @@ import type { OrderSummaryResponseDto } from '../dto/order-summary-response.dto.
 import type { PaginatedOrdersResponseDto } from '../dto/paginated-orders-response.dto.js';
 import { OrderEntity } from '../entities/order.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
+import {
+  IdempotencyService,
+  ORDER_DRAFT_CREATE_SCOPE,
+  ORDER_DRAFT_UPDATE_SCOPE,
+  ORDER_DRAFT_DELETE_SCOPE,
+  ORDER_DRAFT_RESTART_SCOPE,
+} from '../../idempotency/idempotency.service.js';
+import { runDraftCommand } from './draft-idempotency.js';
 import { ORDER_CATALOG_PORT } from './order-catalog.port.js';
 import type { OrderCatalogPort } from './order-catalog.port.js';
 
@@ -78,6 +87,9 @@ export class OrdersService {
     private readonly geography: OrderGeographyPort,
     @Inject(ORDER_DRAFT_DELETION_PORT)
     private readonly draftDeletion: OrderDraftDeletionPort,
+    @Inject(ORDER_AUDIT_PORT)
+    private readonly audit: OrderAuditPort,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   /**
@@ -88,6 +100,8 @@ export class OrdersService {
   async createDraft(
     identity: JwtIdentity,
     dto: CreateDraftOrderDto,
+    requestId: string,
+    idempotencyKey: string | undefined,
   ): Promise<StartDraftResult> {
     const customerId = (
       await this.requireCustomer(
@@ -97,48 +111,73 @@ export class OrdersService {
     ).id;
     this.assertServiceId(dto.serviceId);
 
+    const context = {
+      subject: identity.auth0Id,
+      userId: customerId,
+      scope: ORDER_DRAFT_CREATE_SCOPE,
+      key: idempotencyKey,
+      payload: { serviceId: dto.serviceId },
+    };
+    const statusOf = (body: StartDraftResult) =>
+      body.created ? HttpStatus.CREATED : HttpStatus.OK;
     try {
-      return await this.dataSource.transaction(async (manager) => {
-        const orders = manager.getRepository(OrderEntity);
-        const existing = await this.findDraft(
-          orders,
-          customerId,
-          dto.serviceId,
-        );
-        if (existing) {
-          return { created: false, order: this.toSummary(existing) };
-        }
-
-        // Catalog owns the service identity and activation decision.
-        await this.catalog.assertServiceCanStartDraft(dto.serviceId, manager);
-
-        const saved = await this.insertEmptyDraft(
-          manager,
-          customerId,
-          dto.serviceId,
-        );
-        return { created: true, order: this.toSummary(saved) };
-      });
-    } catch (error) {
-      // The failing transaction has already rolled back. Only recover from
-      // the exact one-draft-per-customer/service constraint, not all 23505s.
-      if (!this.isDraftConflict(error)) throw error;
-
-      const existing = await this.findDraft(
-        this.dataSource.getRepository(OrderEntity),
-        customerId,
-        dto.serviceId,
+      return await runDraftCommand(
+        this.dataSource,
+        this.idempotency,
+        context,
+        async (manager) => {
+          const orders = manager.getRepository(OrderEntity);
+          const existing = await this.findDraft(
+            orders,
+            customerId,
+            dto.serviceId,
+          );
+          if (existing)
+            return { created: false, order: this.toSummary(existing) };
+          await this.catalog.assertServiceCanStartDraft(dto.serviceId, manager);
+          const saved = await this.insertEmptyDraft(
+            manager,
+            customerId,
+            dto.serviceId,
+          );
+          await this.audit.appendDraftAudit(
+            {
+              action: 'DRAFT_CREATED',
+              actorId: customerId,
+              requestId,
+              before: null,
+              after: draftAuditReference(saved),
+            },
+            manager,
+          );
+          return { created: true, order: this.toSummary(saved) };
+        },
+        statusOf,
       );
-      if (!existing) {
-        // A winning draft may have subsequently been discarded or progressed.
-        // Do not silently create another order or retry a mutation here.
-        throw new BusinessException(
-          'DRAFT_CONFLICT',
-          'The draft changed concurrently. Refresh and try again.',
-          HttpStatus.CONFLICT,
-        );
-      }
-      return { created: false, order: this.toSummary(existing) };
+    } catch (error) {
+      if (!this.isDraftConflict(error)) throw error;
+      // The unique-index loser rolls back its original command. Persist the
+      // winner's existing response in a fresh transaction under the same key.
+      return runDraftCommand(
+        this.dataSource,
+        this.idempotency,
+        context,
+        async (manager) => {
+          const existing = await this.findDraft(
+            manager.getRepository(OrderEntity),
+            customerId,
+            dto.serviceId,
+          );
+          if (!existing)
+            throw new BusinessException(
+              'DRAFT_CONFLICT',
+              'The draft changed concurrently. Refresh and try again.',
+              HttpStatus.CONFLICT,
+            );
+          return { created: false, order: this.toSummary(existing) };
+        },
+        statusOf,
+      );
     }
   }
 
@@ -304,6 +343,8 @@ export class OrdersService {
     identity: JwtIdentity,
     orderId: string,
     patch: UpdateDraftOrderDto,
+    requestId: string,
+    idempotencyKey: string | undefined,
   ): Promise<{
     changed: boolean;
     order: OrderSummaryResponseDto;
@@ -315,39 +356,64 @@ export class OrdersService {
       PermissionRegistry.ORDERS_UPDATE.code,
     );
     this.assertMutationInput(orderId, patch.expectedVersion);
-    return this.dataSource.transaction(async (manager) => {
-      const order = await this.lockOwnedDraft(
-        manager,
-        customer.id,
-        orderId,
-        patch.expectedVersion,
-      );
-      const contactName =
-        [customer.firstName, customer.lastName]
-          .filter(Boolean)
-          .join(' ')
-          .trim() || null;
-      const result = await updateDraftAggregate(
-        manager,
-        order,
-        {
-          id: customer.id,
-          contactName:
-            contactName && contactName.length <= 200 ? contactName : null,
-          contactPhone: customer.phone || null,
-        },
-        patch,
-        this.catalog,
-        this.geography,
-        new Date(),
-      );
-      return {
-        changed: result.changed,
-        order: this.toSummary(result.order),
-        requirements: result.requirements,
-        temporaryStorage: result.temporaryStorage,
-      };
-    });
+    return runDraftCommand(
+      this.dataSource,
+      this.idempotency,
+      {
+        subject: identity.auth0Id,
+        userId: customer.id,
+        scope: ORDER_DRAFT_UPDATE_SCOPE,
+        key: idempotencyKey,
+        payload: { orderId: orderId.toLowerCase(), patch },
+      },
+      async (manager) => {
+        const order = await this.lockOwnedDraft(
+          manager,
+          customer.id,
+          orderId,
+          patch.expectedVersion,
+        );
+        const before = draftAuditReference(order);
+        const contactName =
+          [customer.firstName, customer.lastName]
+            .filter(Boolean)
+            .join(' ')
+            .trim() || null;
+        const result = await updateDraftAggregate(
+          manager,
+          order,
+          {
+            id: customer.id,
+            contactName:
+              contactName && contactName.length <= 200 ? contactName : null,
+            contactPhone: customer.phone || null,
+          },
+          patch,
+          this.catalog,
+          this.geography,
+          new Date(),
+        );
+        if (result.changed) {
+          await this.audit.appendDraftAudit(
+            {
+              action: 'DRAFT_UPDATED',
+              actorId: customer.id,
+              requestId,
+              before,
+              after: draftAuditReference(result.order),
+            },
+            manager,
+          );
+        }
+        return {
+          changed: result.changed,
+          order: this.toSummary(result.order),
+          requirements: result.requirements,
+          temporaryStorage: result.temporaryStorage,
+        };
+      },
+      () => HttpStatus.OK,
+    );
   }
 
   /** Explicitly discard an unused owned draft. No service activation check. */
@@ -355,32 +421,52 @@ export class OrdersService {
     identity: JwtIdentity,
     orderId: string,
     query: DeleteDraftOrderQueryDto,
+    requestId: string,
+    idempotencyKey: string | undefined,
   ): Promise<void> {
     const customer = await this.requireCustomer(
       identity,
       ORDER_DRAFT_DELETE_PERMISSION,
     );
     this.assertMutationInput(orderId, query.expectedVersion);
-    await this.dataSource.transaction(async (manager) => {
-      const draft = await this.lockOwnedDraft(
-        manager,
-        customer.id,
-        orderId,
-        query.expectedVersion,
-      );
-      await assertDraftDiscardable(manager, draft, this.draftDeletion);
-      const before = draftAuditReference(draft);
-      await deleteDraftAggregate(manager, draft, query.expectedVersion);
-      await this.draftDeletion.appendDraftDeletionAudit(
-        {
-          action: 'DRAFT_DELETED',
-          actorId: customer.id,
-          before,
-          after: null,
+    await runDraftCommand(
+      this.dataSource,
+      this.idempotency,
+      {
+        subject: identity.auth0Id,
+        userId: customer.id,
+        scope: ORDER_DRAFT_DELETE_SCOPE,
+        key: idempotencyKey,
+        payload: {
+          orderId: orderId.toLowerCase(),
+          expectedVersion: query.expectedVersion,
         },
-        manager,
-      );
-    });
+      },
+      async (manager) => {
+        const draft = await this.lockOwnedDraft(
+          manager,
+          customer.id,
+          orderId,
+          query.expectedVersion,
+        );
+        await assertDraftDiscardable(manager, draft, this.draftDeletion);
+        const before = draftAuditReference(draft);
+        await deleteDraftAggregate(manager, draft, query.expectedVersion);
+        await this.audit.appendDraftAudit(
+          {
+            action: 'DRAFT_DELETED',
+            actorId: customer.id,
+            requestId,
+            before,
+            after: null,
+          },
+          manager,
+        );
+        // Shared idempotency storage requires an object; HTTP DELETE still returns 204 without a body.
+        return {};
+      },
+      () => HttpStatus.NO_CONTENT,
+    );
   }
 
   /** Restart is explicitly requested, never triggered automatically by create. */
@@ -388,6 +474,8 @@ export class OrdersService {
     identity: JwtIdentity,
     orderId: string,
     body: DraftVersionDto,
+    requestId: string,
+    idempotencyKey: string | undefined,
   ): Promise<OrderSummaryResponseDto> {
     const customer = await this.requireCustomer(
       identity,
@@ -399,36 +487,55 @@ export class OrdersService {
     );
     this.assertMutationInput(orderId, body.expectedVersion);
     try {
-      return await this.dataSource.transaction(async (manager) => {
-        const draft = await this.lockOwnedDraft(
-          manager,
-          customer.id,
-          orderId,
-          body.expectedVersion,
-        );
-        await assertDraftDiscardable(manager, draft, this.draftDeletion);
-
-        // A deactivated service can still be discarded, but not restarted.
-        // Check before deleting even though everything is in one transaction.
-        await this.catalog.assertServiceCanStartDraft(draft.serviceId, manager);
-        const before = draftAuditReference(draft);
-        await deleteDraftAggregate(manager, draft, body.expectedVersion);
-        const replacement = await this.insertEmptyDraft(
-          manager,
-          customer.id,
-          draft.serviceId,
-        );
-        await this.draftDeletion.appendDraftDeletionAudit(
-          {
-            action: 'DRAFT_RESTARTED',
-            actorId: customer.id,
-            before,
-            after: draftAuditReference(replacement),
+      return await runDraftCommand(
+        this.dataSource,
+        this.idempotency,
+        {
+          subject: identity.auth0Id,
+          userId: customer.id,
+          scope: ORDER_DRAFT_RESTART_SCOPE,
+          key: idempotencyKey,
+          payload: {
+            orderId: orderId.toLowerCase(),
+            expectedVersion: body.expectedVersion,
           },
-          manager,
-        );
-        return this.toSummary(replacement);
-      });
+        },
+        async (manager) => {
+          const draft = await this.lockOwnedDraft(
+            manager,
+            customer.id,
+            orderId,
+            body.expectedVersion,
+          );
+          await assertDraftDiscardable(manager, draft, this.draftDeletion);
+
+          // A deactivated service can still be discarded, but not restarted.
+          // Check before deleting even though everything is in one transaction.
+          await this.catalog.assertServiceCanStartDraft(
+            draft.serviceId,
+            manager,
+          );
+          const before = draftAuditReference(draft);
+          await deleteDraftAggregate(manager, draft, body.expectedVersion);
+          const replacement = await this.insertEmptyDraft(
+            manager,
+            customer.id,
+            draft.serviceId,
+          );
+          await this.audit.appendDraftAudit(
+            {
+              action: 'DRAFT_RESTARTED',
+              actorId: customer.id,
+              requestId,
+              before,
+              after: draftAuditReference(replacement),
+            },
+            manager,
+          );
+          return this.toSummary(replacement);
+        },
+        () => HttpStatus.CREATED,
+      );
     } catch (error) {
       // Do not recover restart by returning an unrelated draft. A failed
       // restart rolls back the complete deletion and insertion.

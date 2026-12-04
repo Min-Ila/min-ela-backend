@@ -104,35 +104,32 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [OrdersController],
-     providers: [
-  { provide: OrdersService, useValue: service },
-  {
-    provide: ConfigService,
-    useValue: {
-      get: (key: string) => testConfig[key],
-      getOrThrow: (key: string) => {
-        const value = testConfig[key];
+      providers: [
+        { provide: OrdersService, useValue: service },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (key: string) => testConfig[key],
+            getOrThrow: (key: string) => {
+              const value = testConfig[key];
 
-        if (value === undefined || value === null) {
-          throw new Error(`Missing test config: ${key}`);
-        }
+              if (value === undefined || value === null) {
+                throw new Error(`Missing test config: ${key}`);
+              }
 
-        return value;
-      },
-    },
-  },
-],
-
-    })
-      .overrideGuard(JwtAuthGuard)
-      .useValue(
-        new JwtAuthGuard({
-          verifyAccessToken,
-        } as unknown as JwtVerificationService),
-      )
-      .compile();
+              return value;
+            },
+          },
+        },
+      ],
+    }).compile();
 
     app = moduleRef.createNestApplication<NestExpressApplication>();
+    app.useGlobalGuards(
+      new JwtAuthGuard({
+        verifyAccessToken,
+      } as unknown as JwtVerificationService),
+    );
     configureApp(app);
     await app.init();
     server = app.getHttpServer() as Parameters<typeof request>[0];
@@ -150,6 +147,7 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
   it('protects routes before invoking the service', async () => {
     const response = await request(server)
       .post('/v1/orders')
+      .set('Idempotency-Key', 'draft-http-key')
       .send({ serviceId: 3 });
     expect(response.status).toBe(401);
     expect(response.body).toMatchObject({
@@ -164,21 +162,32 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
       .mockResolvedValueOnce({ created: false, order: summary });
     const first = await request(server)
       .post('/v1/orders')
+      .set('Idempotency-Key', 'draft-http-key')
       .set('Authorization', 'Bearer verified')
+      .set('x-request-id', 'untrusted-client-correlation')
       .send({ serviceId: 3 });
     expect(first.status).toBe(201);
+    expect(first.headers['x-request-id']).not.toBe(
+      'untrusted-client-correlation',
+    );
     expect(first.headers.location).toBe(`/v1/orders/${ORDER}`);
     expect(first.body).toEqual({ created: true, order: summary });
     const second = await request(server)
       .post('/v1/orders')
+      .set('Idempotency-Key', 'draft-http-key')
       .set('Authorization', 'Bearer verified')
       .send({ serviceId: 3 });
     expect(second.status).toBe(200);
     expect(second.headers.location).toBeUndefined();
     expect(second.body).toEqual({ created: false, order: summary });
-    expect(service.createDraft).toHaveBeenCalledWith(identity, {
-      serviceId: 3,
-    });
+    expect(service.createDraft).toHaveBeenCalledWith(
+      identity,
+      {
+        serviceId: 3,
+      },
+      first.headers['x-request-id'],
+      'draft-http-key',
+    );
   });
 
   it('rejects spoofed identity, string body IDs and invalid UUIDs before service calls', async () => {
@@ -189,6 +198,7 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
     ]) {
       const response = await request(server)
         .post('/v1/orders')
+        .set('Idempotency-Key', 'draft-http-key')
         .set('Authorization', 'Bearer verified')
         .send(body);
       expect(response.status).toBe(400);
@@ -293,12 +303,19 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
           'DRAFT_VALIDATION_FAILED',
           'Invalid draft changes',
           422,
-          [{ code: 'FIELD_NOT_APPLICABLE', field: 'boxQuantity', message: 'This field is not applicable.' }],
+          [
+            {
+              code: 'FIELD_NOT_APPLICABLE',
+              field: 'boxQuantity',
+              message: 'This field is not applicable.',
+            },
+          ],
         ),
       );
     const patch = { expectedVersion: 1, boxQuantity: 4 };
     const success = await request(server)
       .patch(`/v1/orders/${ORDER}`)
+      .set('Idempotency-Key', 'draft-http-key')
       .set('Authorization', 'Bearer verified')
       .send(patch);
     expect(success.status).toBe(200);
@@ -308,9 +325,16 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
       requirements,
       temporaryStorage: noStorage,
     });
-    expect(service.updateDraft).toHaveBeenCalledWith(identity, ORDER, patch);
+    expect(service.updateDraft).toHaveBeenCalledWith(
+      identity,
+      ORDER,
+      patch,
+      success.headers['x-request-id'],
+      'draft-http-key',
+    );
     const conflict = await request(server)
       .patch(`/v1/orders/${ORDER}`)
+      .set('Idempotency-Key', 'draft-http-key')
       .set('Authorization', 'Bearer verified')
       .send(patch);
     expect(conflict.status).toBe(409);
@@ -324,28 +348,41 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
     expect(conflict.headers['x-request-id']).toBeTruthy();
     const invalid = await request(server)
       .patch(`/v1/orders/${ORDER}`)
+      .set('Idempotency-Key', 'draft-http-key')
       .set('Authorization', 'Bearer verified')
       .send(patch);
     expect(invalid.status).toBe(422);
     expect(invalid.body.error.details).toEqual([
-      { code: 'FIELD_NOT_APPLICABLE', field: 'boxQuantity', message: 'This field is not applicable.' },
+      {
+        code: 'FIELD_NOT_APPLICABLE',
+        field: 'boxQuantity',
+        message: 'This field is not applicable.',
+      },
     ]);
   });
 
   it('requires a delete version and sends no response body on success', async () => {
     const invalid = await request(server)
       .delete(`/v1/orders/${ORDER}`)
+      .set('Idempotency-Key', 'draft-http-key')
       .set('Authorization', 'Bearer verified');
     expect(invalid.status).toBe(400);
     expect(service.deleteDraft).not.toHaveBeenCalled();
     const response = await request(server)
       .delete(`/v1/orders/${ORDER}?expectedVersion=1`)
+      .set('Idempotency-Key', 'draft-http-key')
       .set('Authorization', 'Bearer verified');
     expect(response.status).toBe(204);
     expect(response.text).toBe('');
-    expect(service.deleteDraft).toHaveBeenCalledWith(identity, ORDER, {
-      expectedVersion: 1,
-    });
+    expect(service.deleteDraft).toHaveBeenCalledWith(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+      },
+      response.headers['x-request-id'],
+      'draft-http-key',
+    );
   });
 
   it('restarts using the explicit version only and returns the replacement Location', async () => {
@@ -353,14 +390,21 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
     service.restartDraft.mockResolvedValue(replacement);
     const response = await request(server)
       .post(`/v1/orders/${ORDER}/restart`)
+      .set('Idempotency-Key', 'draft-http-key')
       .set('Authorization', 'Bearer verified')
       .send({ expectedVersion: 1 });
     expect(response.status).toBe(201);
     expect(response.headers.location).toBe(`/v1/orders/${NEW}`);
     expect(response.body).toEqual(replacement);
-    expect(service.restartDraft).toHaveBeenCalledWith(identity, ORDER, {
-      expectedVersion: 1,
-    });
+    expect(service.restartDraft).toHaveBeenCalledWith(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+      },
+      response.headers['x-request-id'],
+      'draft-http-key',
+    );
   });
 
   it('documents all six candidate operations, bearer auth and both create statuses in Swagger', () => {
