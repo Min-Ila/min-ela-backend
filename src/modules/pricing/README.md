@@ -1,44 +1,76 @@
-# Pricing (M10)
+﻿# Pricing (M10)
 
-Pricing owns temporal SYP price rates, tax rate reads, and the four service
-calculators. Consumers import PricingModule and inject PricingService; internal
-readers, calculators and administration commands are not Nest exports.
+Pricing owns the temporal SYP price and tax rate contracts and the four service
+calculators. Import `PricingModule` and inject `PricingService`, its sole Nest
+export. Repositories, readers, and rate administration commands are private.
 
-- calculate(input, manager?): trusted service-specific facts, explicit asOf,
-  pre-tax breakdown, rate provenance and separate refundable deposit.
-- calculateTax(input, manager?): explicit trusted tax classifications and adjusted
-  bases. Unknown classification or missing required rate fails closed. Tax
-  policy, reconciliation and production rates require approval.
-- Caller transactions should use REPEATABLE READ or stronger when consistent
-  Catalog and tariff snapshots are required. No quote persistence here.
-- Quotes owns authorization, order version, immutable snapshots and lifecycle;
-  Geography owns routes; Operations owns approved trip counts and safe capacity;
-  Handover owns actual timing. Full Moving deposit applicability must be trusted.
+- `calculate(input, manager?)` returns the pre-tax breakdown and exact tariff
+  provenance for a server-selected `asOf`. Deposits are reported separately
+  where applicable.
+- `calculateTax(input, manager?)` requires trusted classifications and adjusted
+  taxable bases. A taxable line needs an approved code and effective rate.
+  Unknown or missing policy fails closed.
+- Without a caller manager, price calculation uses a repeatable-read
+  transaction. When a caller needs one Catalog, tariff, and tax snapshot, pass
+  the same repeatable-read or stronger transaction manager to both methods.
+  Obtain external facts before opening the transaction.
 
-## Development only
+## Furniture Moving Quotes prerequisites
 
-Apply migrations and existing Catalog seeds first. The separate
-pricing-development.run script previews 24 tariff keys by default. Explicit
---apply inserts missing keys, preserves existing history and rejects a key with
-no active compatible version. Never run against production. It does not activate
-services/packages or insert tax rates.
+1. **Orders** supplies authorized, versioned order facts for the active
+   Furniture Moving Catalog service, including an explicit Single Trip
+   decision and the two server-verified floor/elevator facts. Single Trip
+   maps to `{ flow: 'SINGLE_TRIP', count: 1 }`. Consultation approval is a
+   separate workflow and is unnecessary for Single Trip.
+2. **Geography** supplies the confirmed full road distance from the saved pickup
+   to drop-off coordinates through its public routing contract. A failed
+   route blocks calculation. A confirmed zero distance is valid.
+3. **Catalog and Pricing** provide an active service and SYP rates effective
+   at the same server-selected instant. Required rates are the service's
+   `FURNITURE_TRIP_BASE`, the global `TRANSPORT_DISTANCE`, and the service's
+   elevator-specific floor tariff for each non-ground address. Rate scope is
+   global for delivery zones and componentless.
+4. **Finance** supplies approved tax applicability per line, applicable codes
+   and configured rates, and the production rounding and reconciliation rules.
+   The pre-tax subtotal is available for integration, but missing tax policy
+   must block issuance rather than default to zero.
+5. **Quotes** owns order/version revalidation, authorization, issuance, immutable
+   snapshots, and consent. Freeze the trusted calculation inputs, exact charge
+   and tax amounts, and rate provenance. Booking is a separate workflow.
+
+## Development fixtures
+
+Build the app, apply migrations to an explicitly selected local development
+or test database, and run the existing Catalog service and package seeders.
+With `NODE_ENV=development` and matching local database environment variables,
+preview with `node dist/database/seeds/pricing-development.run.js <database>`.
+Add `--apply` to insert missing fixture keys. The script previews 24 tariff
+keys, preserves existing history, and stops when a key lacks an active
+compatible version. It does not activate Catalog records or insert tax rates.
+
+For a disposable Furniture Moving check, activate the seeded Furniture Moving
+service in that fixture database. One trip, 10 km by road, origin floor 3 with
+no elevator, and destination floor 2 with a passenger elevator yields
+**3,500.00 SYP before tax** using the development tariffs.
 
 ## Admin HTTP (v1)
 
-| Method | Path | Permission |
-|---|---|---|
-| GET | /admin/price-rates | pricing.rates.read |
-| POST | /admin/price-rates | pricing.rates.create |
-| POST | /admin/price-rates/{rateId}/replace | pricing.rates.replace |
-| POST | /admin/price-rates/{rateId}/retire | pricing.rates.retire |
-| GET | /admin/tax-rates | pricing.taxes.read |
+| ID      | Method and path                          | Permission              |
+| ------- | ---------------------------------------- | ----------------------- |
+| ADM-025 | GET /admin/price-rates                   | `pricing.rates.read`    |
+| ADM-026 | POST /admin/price-rates                  | `pricing.rates.create`  |
+| ADM-027 | POST /admin/price-rates/{rateId}/replace | `pricing.rates.replace` |
+| ADM-028 | POST /admin/price-rates/{rateId}/retire  | `pricing.rates.retire`  |
+| ADM-029 | GET /admin/tax-rates                     | `pricing.taxes.read`    |
 
-All require the global access policy, ADMIN, ALL and server-verified MFA.
-Write commands require Idempotency-Key; mutation and audit are transactional.
-Standalone retirement fails closed until an alternative can be proven; replace
-atomically instead. Tax mutations are deferred. Current IAM verifier has no MFA
-attestation, so real Admin requests fail closed until the owner completes IAM.
+All require the global access policy, an ADMIN role, an ALL grant for the
+operation, and server-verified MFA. Writes require `Idempotency-Key`, and
+mutation and audit commit together. Under current policy, standalone
+retirement rejects with a conflict when an alternative cannot be proven. Use
+atomic replacement. Tax administration is read-only.
 
-Before merge: verify IAM integration, add pricing scopes to shared expired-key
-cleanup with its owner, regenerate OpenAPI/Swagger/Postman handoff and update
-the shared HTTP route-inventory assertions. Run complete integration verification.
+Live Admin calls remain blocked until IAM supplies verified MFA attestation.
+The Idempotency owner must also add the Pricing scopes to the shared
+expired-key cleanup before operational rollout. Neither limitation blocks
+a trusted backend caller from testing the pre-tax calculation with approved
+development fixtures.

@@ -168,7 +168,7 @@ export class PricingAdminController {
   @ApiParam({ name: 'rateId', type: String, format: 'uuid' })
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiBody({ schema: rateBody })
-  @ApiOkResponse({ schema: envelope({ type: 'object', properties: {
+  @ApiOkResponse({ schema: envelope({ type: 'object', required: ['retiredRateId', 'newRate'], properties: {
     retiredRateId: { type: 'string', format: 'uuid' }, newRate: rateSchema,
   } }) })
   @ApiNotFoundResponse()
@@ -188,7 +188,6 @@ export class PricingAdminController {
   @ApiParam({ name: 'rateId', type: String, format: 'uuid' })
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiBody({ schema: { type: 'object', additionalProperties: false, required: ['reason'], properties: { reason: { type: 'string' } } } })
-  @ApiOkResponse({ schema: envelope(rateSchema) })
   @ApiConflictResponse({ description: 'Replacement required or rate not current' })
   @ApiNotFoundResponse()
   async retire(@Param('rateId') rateId: string, @Body() input: unknown,
