@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Min-Ela API v1",
-    "description": "Frontend handoff for 51 versioned API operations, including gated admin contracts. Email sync has two request examples. Keep customer and staff access tokens and fixture values in a private local environment.",
+    "description": "Frontend handoff for 56 versioned API operations, including gated admin contracts. Email sync has two request examples. Keep customer and staff access tokens and fixture values in a private local environment.",
     "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -97,7 +97,7 @@
       "key": "staffAccessToken",
       "value": "",
       "type": "string",
-      "description": "Eligible staff API token. Admin Geography, Catalog and Files also require server-verified Admin MFA."
+      "description": "Eligible staff API token. Admin Geography, Catalog, Files, and Pricing also require server-verified Admin MFA."
     },
     {
       "key": "addressId",
@@ -188,6 +188,36 @@
       "value": "",
       "type": "string",
       "description": "Unique key for a new draft restart command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "rateId",
+      "value": "",
+      "type": "string",
+      "description": "UUID of the current rate to replace or attempt to retire."
+    },
+    {
+      "key": "pricingServiceId",
+      "value": "",
+      "type": "string",
+      "description": "Active Furniture Moving service ID for the example; enter a number."
+    },
+    {
+      "key": "priceRateCreateKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new create request. Reuse it for retries."
+    },
+    {
+      "key": "priceRateReplaceKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new replace request. Reuse it for retries."
+    },
+    {
+      "key": "priceRateRetireKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new retire request. Reuse it for retries."
     }
   ],
   "item": [
@@ -2672,6 +2702,143 @@
             }
           },
           "response": []
+        }
+      ]
+    },
+    {
+      "name": "Admin - Pricing",
+      "description": "ADM-025?029. Requires the operation-specific ADMIN ALL grant and server-verified MFA. Current IAM does not attest MFA, so deployed calls remain gated. Mutation examples are disposable development fixtures.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{staffAccessToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "ADM-025 List price rate history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/admin/price-rates?page=1&limit=20",
+            "description": "Requires pricing.rates.read. Optional rateType, serviceId, packageId, zoneId, currencyCode (SYP), and activeAt filters. Returns data, meta, and requestId."
+          }
+        },
+        {
+          "name": "ADM-026 Create price rate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{priceRateCreateKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/admin/price-rates",
+            "description": "Requires pricing.rates.create. Creates a rate immediately when the key is free. If a current rate already exists, use replace.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rateType\": \"FURNITURE_TRIP_BASE\",\n  \"serviceId\": {{pricingServiceId}},\n  \"amount\": \"1000\",\n  \"currencyCode\": \"SYP\",\n  \"pricingUnit\": \"PER_TRIP\",\n  \"reason\": \"Development example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "ADM-027 Replace current price rate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{priceRateReplaceKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/admin/price-rates/{{rateId}}/replace",
+            "description": "Requires pricing.rates.replace. Keep the same tariff key, resolve rateId from the listing, and provide a new reason. Returns retiredRateId and newRate.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rateType\": \"FURNITURE_TRIP_BASE\",\n  \"serviceId\": {{pricingServiceId}},\n  \"amount\": \"1000\",\n  \"currencyCode\": \"SYP\",\n  \"pricingUnit\": \"PER_TRIP\",\n  \"reason\": \"Development replacement\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "ADM-028 Attempt standalone retirement",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{priceRateRetireKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/admin/price-rates/{{rateId}}/retire",
+            "description": "Requires pricing.rates.retire. Current policy returns 409 when a replacement cannot be proven. Use atomic replacement.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Development retirement check\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "ADM-029 List tax rate history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/admin/tax-rates?page=1&limit=20",
+            "description": "Requires pricing.taxes.read. Optional code and activeAt filters. Read only. An empty list does not imply a zero tax rate."
+          }
         }
       ]
     }

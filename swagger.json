@@ -9494,6 +9494,970 @@
         ],
         "x-runtime-status": "not-registered"
       }
+    },
+    "/v1/admin/price-rates": {
+      "get": {
+        "operationId": "PricingAdminController_listPriceRates_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "activeAt",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "currencyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "SYP"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "zoneId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "packageId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "serviceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "rateType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "BOX_RENTAL_DAILY",
+                "TRANSPORT_DISTANCE",
+                "TRANSPORT_MINIMUM",
+                "BOX_DEPOSIT",
+                "BOX_DAMAGE",
+                "BOX_LOSS",
+                "COMPANY_PACKING_PER_BOX",
+                "FURNITURE_TRIP_BASE",
+                "FLOOR_NONE",
+                "FLOOR_PASSENGER",
+                "FLOOR_FREIGHT",
+                "FULL_MOVING_EXTRA_BOX_DAY",
+                "FULL_MOVING_EXTRA_TRIP",
+                "FULL_MOVING_PACKING",
+                "FULL_MOVING_DISASSEMBLY",
+                "FULL_MOVING_ASSEMBLY",
+                "FULL_MOVING_ARRANGEMENT",
+                "PACKAGE_BASE"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "requestId",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "rateType": {
+                            "type": "string",
+                            "enum": [
+                              "BOX_RENTAL_DAILY",
+                              "TRANSPORT_DISTANCE",
+                              "TRANSPORT_MINIMUM",
+                              "BOX_DEPOSIT",
+                              "BOX_DAMAGE",
+                              "BOX_LOSS",
+                              "COMPANY_PACKING_PER_BOX",
+                              "FURNITURE_TRIP_BASE",
+                              "FLOOR_NONE",
+                              "FLOOR_PASSENGER",
+                              "FLOOR_FREIGHT",
+                              "FULL_MOVING_EXTRA_BOX_DAY",
+                              "FULL_MOVING_EXTRA_TRIP",
+                              "FULL_MOVING_PACKING",
+                              "FULL_MOVING_DISASSEMBLY",
+                              "FULL_MOVING_ASSEMBLY",
+                              "FULL_MOVING_ARRANGEMENT",
+                              "PACKAGE_BASE"
+                            ]
+                          },
+                          "componentId": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647,
+                            "nullable": true
+                          },
+                          "serviceId": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647,
+                            "nullable": true
+                          },
+                          "packageId": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647,
+                            "nullable": true
+                          },
+                          "deliveryZoneId": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647,
+                            "nullable": true
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "100.0000"
+                          },
+                          "currencyCode": {
+                            "type": "string",
+                            "enum": [
+                              "SYP"
+                            ]
+                          },
+                          "pricingUnit": {
+                            "type": "string",
+                            "enum": [
+                              "FIXED",
+                              "PER_UNIT",
+                              "PER_DAY",
+                              "PER_PERIOD",
+                              "PER_UNIT_DAY",
+                              "PER_KM",
+                              "PER_TRIP",
+                              "PER_HOUR",
+                              "PER_SQUARE_METER"
+                            ]
+                          },
+                          "effectiveFrom": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "effectiveTo": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limit",
+                        "total",
+                        "totalPages"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPages": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or idempotency key"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Eligible ADMIN, ALL grant and verified MFA required"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List price rate history",
+        "tags": [
+          "Admin Pricing"
+        ]
+      },
+      "post": {
+        "operationId": "PricingAdminController_create_v1",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rateType",
+                  "amount",
+                  "currencyCode",
+                  "pricingUnit",
+                  "reason"
+                ],
+                "properties": {
+                  "rateType": {
+                    "type": "string",
+                    "enum": [
+                      "BOX_RENTAL_DAILY",
+                      "TRANSPORT_DISTANCE",
+                      "TRANSPORT_MINIMUM",
+                      "BOX_DEPOSIT",
+                      "BOX_DAMAGE",
+                      "BOX_LOSS",
+                      "COMPANY_PACKING_PER_BOX",
+                      "FURNITURE_TRIP_BASE",
+                      "FLOOR_NONE",
+                      "FLOOR_PASSENGER",
+                      "FLOOR_FREIGHT",
+                      "FULL_MOVING_EXTRA_BOX_DAY",
+                      "FULL_MOVING_EXTRA_TRIP",
+                      "FULL_MOVING_PACKING",
+                      "FULL_MOVING_DISASSEMBLY",
+                      "FULL_MOVING_ASSEMBLY",
+                      "FULL_MOVING_ARRANGEMENT",
+                      "PACKAGE_BASE"
+                    ]
+                  },
+                  "componentId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647,
+                    "nullable": true
+                  },
+                  "serviceId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647,
+                    "nullable": true
+                  },
+                  "packageId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647,
+                    "nullable": true
+                  },
+                  "deliveryZoneId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647,
+                    "nullable": true
+                  },
+                  "amount": {
+                    "type": "string",
+                    "example": "100.0000"
+                  },
+                  "currencyCode": {
+                    "type": "string",
+                    "enum": [
+                      "SYP"
+                    ]
+                  },
+                  "pricingUnit": {
+                    "type": "string",
+                    "enum": [
+                      "FIXED",
+                      "PER_UNIT",
+                      "PER_DAY",
+                      "PER_PERIOD",
+                      "PER_UNIT_DAY",
+                      "PER_KM",
+                      "PER_TRIP",
+                      "PER_HOUR",
+                      "PER_SQUARE_METER"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "rateType": {
+                          "type": "string",
+                          "enum": [
+                            "BOX_RENTAL_DAILY",
+                            "TRANSPORT_DISTANCE",
+                            "TRANSPORT_MINIMUM",
+                            "BOX_DEPOSIT",
+                            "BOX_DAMAGE",
+                            "BOX_LOSS",
+                            "COMPANY_PACKING_PER_BOX",
+                            "FURNITURE_TRIP_BASE",
+                            "FLOOR_NONE",
+                            "FLOOR_PASSENGER",
+                            "FLOOR_FREIGHT",
+                            "FULL_MOVING_EXTRA_BOX_DAY",
+                            "FULL_MOVING_EXTRA_TRIP",
+                            "FULL_MOVING_PACKING",
+                            "FULL_MOVING_DISASSEMBLY",
+                            "FULL_MOVING_ASSEMBLY",
+                            "FULL_MOVING_ARRANGEMENT",
+                            "PACKAGE_BASE"
+                          ]
+                        },
+                        "componentId": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647,
+                          "nullable": true
+                        },
+                        "serviceId": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647,
+                          "nullable": true
+                        },
+                        "packageId": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647,
+                          "nullable": true
+                        },
+                        "deliveryZoneId": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647,
+                          "nullable": true
+                        },
+                        "amount": {
+                          "type": "string",
+                          "example": "100.0000"
+                        },
+                        "currencyCode": {
+                          "type": "string",
+                          "enum": [
+                            "SYP"
+                          ]
+                        },
+                        "pricingUnit": {
+                          "type": "string",
+                          "enum": [
+                            "FIXED",
+                            "PER_UNIT",
+                            "PER_DAY",
+                            "PER_PERIOD",
+                            "PER_UNIT_DAY",
+                            "PER_KM",
+                            "PER_TRIP",
+                            "PER_HOUR",
+                            "PER_SQUARE_METER"
+                          ]
+                        },
+                        "effectiveFrom": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "effectiveTo": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or idempotency key"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Eligible ADMIN, ALL grant and verified MFA required"
+          },
+          "409": {
+            "description": ""
+          },
+          "422": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create an immediately effective price rate",
+        "tags": [
+          "Admin Pricing"
+        ]
+      }
+    },
+    "/v1/admin/price-rates/{rateId}/replace": {
+      "post": {
+        "operationId": "PricingAdminController_replace_v1",
+        "parameters": [
+          {
+            "name": "rateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rateType",
+                  "amount",
+                  "currencyCode",
+                  "pricingUnit",
+                  "reason"
+                ],
+                "properties": {
+                  "rateType": {
+                    "type": "string",
+                    "enum": [
+                      "BOX_RENTAL_DAILY",
+                      "TRANSPORT_DISTANCE",
+                      "TRANSPORT_MINIMUM",
+                      "BOX_DEPOSIT",
+                      "BOX_DAMAGE",
+                      "BOX_LOSS",
+                      "COMPANY_PACKING_PER_BOX",
+                      "FURNITURE_TRIP_BASE",
+                      "FLOOR_NONE",
+                      "FLOOR_PASSENGER",
+                      "FLOOR_FREIGHT",
+                      "FULL_MOVING_EXTRA_BOX_DAY",
+                      "FULL_MOVING_EXTRA_TRIP",
+                      "FULL_MOVING_PACKING",
+                      "FULL_MOVING_DISASSEMBLY",
+                      "FULL_MOVING_ASSEMBLY",
+                      "FULL_MOVING_ARRANGEMENT",
+                      "PACKAGE_BASE"
+                    ]
+                  },
+                  "componentId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647,
+                    "nullable": true
+                  },
+                  "serviceId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647,
+                    "nullable": true
+                  },
+                  "packageId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647,
+                    "nullable": true
+                  },
+                  "deliveryZoneId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647,
+                    "nullable": true
+                  },
+                  "amount": {
+                    "type": "string",
+                    "example": "100.0000"
+                  },
+                  "currencyCode": {
+                    "type": "string",
+                    "enum": [
+                      "SYP"
+                    ]
+                  },
+                  "pricingUnit": {
+                    "type": "string",
+                    "enum": [
+                      "FIXED",
+                      "PER_UNIT",
+                      "PER_DAY",
+                      "PER_PERIOD",
+                      "PER_UNIT_DAY",
+                      "PER_KM",
+                      "PER_TRIP",
+                      "PER_HOUR",
+                      "PER_SQUARE_METER"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "retiredRateId",
+                        "newRate"
+                      ],
+                      "properties": {
+                        "retiredRateId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "newRate": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "rateType": {
+                              "type": "string",
+                              "enum": [
+                                "BOX_RENTAL_DAILY",
+                                "TRANSPORT_DISTANCE",
+                                "TRANSPORT_MINIMUM",
+                                "BOX_DEPOSIT",
+                                "BOX_DAMAGE",
+                                "BOX_LOSS",
+                                "COMPANY_PACKING_PER_BOX",
+                                "FURNITURE_TRIP_BASE",
+                                "FLOOR_NONE",
+                                "FLOOR_PASSENGER",
+                                "FLOOR_FREIGHT",
+                                "FULL_MOVING_EXTRA_BOX_DAY",
+                                "FULL_MOVING_EXTRA_TRIP",
+                                "FULL_MOVING_PACKING",
+                                "FULL_MOVING_DISASSEMBLY",
+                                "FULL_MOVING_ASSEMBLY",
+                                "FULL_MOVING_ARRANGEMENT",
+                                "PACKAGE_BASE"
+                              ]
+                            },
+                            "componentId": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647,
+                              "nullable": true
+                            },
+                            "serviceId": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647,
+                              "nullable": true
+                            },
+                            "packageId": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647,
+                              "nullable": true
+                            },
+                            "deliveryZoneId": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647,
+                              "nullable": true
+                            },
+                            "amount": {
+                              "type": "string",
+                              "example": "100.0000"
+                            },
+                            "currencyCode": {
+                              "type": "string",
+                              "enum": [
+                                "SYP"
+                              ]
+                            },
+                            "pricingUnit": {
+                              "type": "string",
+                              "enum": [
+                                "FIXED",
+                                "PER_UNIT",
+                                "PER_DAY",
+                                "PER_PERIOD",
+                                "PER_UNIT_DAY",
+                                "PER_KM",
+                                "PER_TRIP",
+                                "PER_HOUR",
+                                "PER_SQUARE_METER"
+                              ]
+                            },
+                            "effectiveFrom": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "effectiveTo": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or idempotency key"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Eligible ADMIN, ALL grant and verified MFA required"
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          },
+          "422": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace a current rate without changing its history",
+        "tags": [
+          "Admin Pricing"
+        ]
+      }
+    },
+    "/v1/admin/price-rates/{rateId}/retire": {
+      "post": {
+        "description": "MVP rejects standalone retirement when no compatible alternative can be proven; use replace.",
+        "operationId": "PricingAdminController_retire_v1",
+        "parameters": [
+          {
+            "name": "rateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid input or idempotency key"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Eligible ADMIN, ALL grant and verified MFA required"
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": "Replacement required or rate not current"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retire a rate",
+        "tags": [
+          "Admin Pricing"
+        ]
+      }
+    },
+    "/v1/admin/tax-rates": {
+      "get": {
+        "operationId": "PricingAdminController_listTaxRates_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "activeAt",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "requestId",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "ratePercent": {
+                            "type": "string"
+                          },
+                          "effectiveFrom": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "effectiveTo": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limit",
+                        "total",
+                        "totalPages"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPages": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or idempotency key"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Eligible ADMIN, ALL grant and verified MFA required"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List tax rate history (read only)",
+        "tags": [
+          "Admin Pricing"
+        ]
+      }
     }
   },
   "info": {

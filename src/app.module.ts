@@ -12,6 +12,7 @@ import { GeographyModule } from './geography/geography.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { FilesModule } from './modules/files/files.module.js';
+import { PricingModule } from './modules/pricing/pricing.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 
 @Module({
@@ -34,6 +35,7 @@ import { OrdersModule } from './orders/orders.module.js';
     FilesModule,
     CatalogModule,
     OrdersModule,
+    PricingModule,
   ],
   controllers: [AppController],
 })

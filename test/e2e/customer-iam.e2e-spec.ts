@@ -1228,6 +1228,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'POST /v1/admin/files/uploads',
         'POST /v1/admin/files/{fileId}/finalize',
         'DELETE /v1/admin/files/{fileId}',
+        'GET /v1/admin/price-rates',
+        'POST /v1/admin/price-rates',
+        'POST /v1/admin/price-rates/{rateId}/replace',
+        'POST /v1/admin/price-rates/{rateId}/retire',
+        'GET /v1/admin/tax-rates',
       ];
       const expectedOperations = [
         ...publicOperations,
@@ -1274,6 +1279,9 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         ['patch', '/v1/orders/{orderId}'],
         ['delete', '/v1/orders/{orderId}'],
         ['post', '/v1/orders/{orderId}/restart'],
+        ['post', '/v1/admin/price-rates'],
+        ['post', '/v1/admin/price-rates/{rateId}/replace'],
+        ['post', '/v1/admin/price-rates/{rateId}/retire'],
       ] as const) {
         expect(document.paths[path][method]).toMatchObject({
           parameters: expect.arrayContaining([
@@ -1285,6 +1293,24 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           ]),
         });
       }
+
+      const swagger = JSON.parse(
+        await readHandoff('swagger.json'),
+      ) as typeof document;
+      for (const path of [
+        '/v1/admin/price-rates',
+        '/v1/admin/price-rates/{rateId}/replace',
+        '/v1/admin/price-rates/{rateId}/retire',
+        '/v1/admin/tax-rates',
+      ]) {
+        expect(swagger.paths[path]).toEqual(document.paths[path]);
+      }
+      expect(
+        document.paths['/v1/admin/price-rates/{rateId}/retire'].post,
+      ).toMatchObject({ responses: { 409: expect.any(Object) } });
+      expect(
+        document.paths['/v1/admin/price-rates/{rateId}/retire'].post,
+      ).not.toHaveProperty('responses.200');
 
       const collection = JSON.parse(
         await readHandoff('postman_collection.json'),
@@ -1528,7 +1554,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       await http().get('/v1/addresses').set(owner.headers).expect(403);
     });
 
-    it('enforces staff eligibility, ALL and trusted MFA for Geography, Catalog and Files', async () => {
+    it('enforces staff eligibility, ALL and trusted MFA for Geography, Catalog, Files and Pricing', async () => {
       const customer = actor();
       const admin = actor();
       await insertAccount(customer);
@@ -1549,6 +1575,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           expect(body).toMatchObject({ error: { code: 'FORBIDDEN' } }),
         );
       const file = randomUUID();
+      const rate = randomUUID();
       for (const [method, path] of [
         ['get', '/v1/admin/areas'],
         ['patch', '/v1/admin/areas/delivery-zone'],
@@ -1563,6 +1590,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         ['post', '/v1/admin/files/uploads'],
         ['post', `/v1/admin/files/${file}/finalize`],
         ['delete', `/v1/admin/files/${file}`],
+        ['get', '/v1/admin/price-rates'],
+        ['post', '/v1/admin/price-rates'],
+        ['post', `/v1/admin/price-rates/${rate}/replace`],
+        ['post', `/v1/admin/price-rates/${rate}/retire`],
+        ['get', '/v1/admin/tax-rates'],
       ] as const) {
         await http()[method](path).expect(401);
         await http()[method](path).set(customer.headers).expect(403);

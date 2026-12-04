@@ -4,6 +4,7 @@ import { EntityManager } from 'typeorm';
 
 import { Package } from './entities/package.entity.js';
 import type { PackagePropertyCategory } from './entities/package.entity.js';
+import { ServiceComponent } from './entities/service-component.entity.js';
 import { Service } from './entities/service.entity.js';
 
 export interface CatalogServiceReadModel {
@@ -36,6 +37,8 @@ export interface CatalogPackageReadModel {
   includesAssembly: boolean;
   includesArrangement: boolean;
 }
+
+export type CatalogComponentReadModel = Pick<ServiceComponent, 'id' | 'code'>;
 
 export type CatalogReadOptions =
   | { manager?: EntityManager; lock?: false }
@@ -102,6 +105,19 @@ export class CatalogReader {
       includesAssembly: item.includesAssembly,
       includesArrangement: item.includesArrangement,
     };
+  }
+
+  async findComponentById(
+    id: number,
+    options: CatalogReadOptions = {},
+  ): Promise<CatalogComponentReadModel | null> {
+    const component = await this.managerFor(options).findOne(ServiceComponent, {
+      where: { id },
+      select: { id: true, code: true },
+      ...(options.lock && { lock: { mode: options.lock } }),
+    });
+
+    return component ? { id: component.id, code: component.code } : null;
   }
 
   private managerFor(options: CatalogReadOptions): EntityManager {
