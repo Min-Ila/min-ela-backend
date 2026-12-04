@@ -30,6 +30,10 @@ function sharedTariff(unit: PricingUnit): RateDefinition {
   return { units: [unit], scopes: commercialScopes, component: 'optional' };
 }
 
+function fullMovingTariff(unit: PricingUnit): RateDefinition {
+  return { units: [unit], scopes: ['SERVICE'], component: 'forbidden' };
+}
+
 // Pricing Decisions §§2–5 and §9.3 describe these tariff concepts and units.
 // Except for documented identifiers such as PACKAGE_BASE and BOX_DAMAGE,
 // the identifiers here are developer-owned names for those concepts.
@@ -45,6 +49,12 @@ export const RATE_REGISTRY = {
   FLOOR_NONE: sharedTariff('PER_UNIT'),
   FLOOR_PASSENGER: sharedTariff('PER_UNIT'),
   FLOOR_FREIGHT: sharedTariff('PER_UNIT'),
+  FULL_MOVING_EXTRA_BOX_DAY: fullMovingTariff('PER_UNIT_DAY'),
+  FULL_MOVING_EXTRA_TRIP: fullMovingTariff('PER_TRIP'),
+  FULL_MOVING_PACKING: fullMovingTariff('PER_UNIT'),
+  FULL_MOVING_DISASSEMBLY: fullMovingTariff('FIXED'),
+  FULL_MOVING_ASSEMBLY: fullMovingTariff('FIXED'),
+  FULL_MOVING_ARRANGEMENT: fullMovingTariff('FIXED'),
   PACKAGE_BASE: {
     units: ['FIXED'],
     scopes: ['PACKAGE'],

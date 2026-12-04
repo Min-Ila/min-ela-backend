@@ -1,12 +1,13 @@
-﻿import type { EntityManager } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { CatalogReader } from '../catalog/catalog-reader.js';
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import { PricingAdminInputError } from './pricing-admin.dto.js';
 import { PricingRateCompatibility } from './pricing-rate-compatibility.js';
-import { RATE_REGISTRY } from './rate-registry.js';
+import { PRICING_UNITS, RATE_REGISTRY } from './rate-registry.js';
 import type { RateType } from './rate-registry.js';
+import { resolveRate } from './rate-resolver.js';
 
 const ids = {
   box: 11,
@@ -195,21 +196,27 @@ describe('PricingRateCompatibility', () => {
 
   const matrix = [
     ['BOX_RENTAL_DAILY', 'PER_UNIT_DAY', 'GENERAL', [ids.box, ids.moving]],
-    ['BOX_DEPOSIT', 'PER_UNIT', 'GENERAL', [ids.box, ids.moving]],
-    ['BOX_DAMAGE', 'PER_UNIT', 'GENERAL', [ids.box, ids.moving]],
-    ['BOX_LOSS', 'PER_UNIT', 'GENERAL', [ids.box, ids.moving]],
+    ['BOX_DEPOSIT', 'PER_UNIT', 'GENERAL', [ids.box, ids.moving, ids.full]],
+    ['BOX_DAMAGE', 'PER_UNIT', 'GENERAL', [ids.box, ids.moving, ids.full]],
+    ['BOX_LOSS', 'PER_UNIT', 'GENERAL', [ids.box, ids.moving, ids.full]],
     [
       'TRANSPORT_DISTANCE',
       'PER_KM',
       'GENERAL',
-      [ids.box, ids.moving, ids.furniture],
+      [ids.box, ids.moving, ids.furniture, ids.full],
     ],
     ['TRANSPORT_MINIMUM', 'PER_TRIP', 'GENERAL', [ids.box, ids.moving]],
     ['COMPANY_PACKING_PER_BOX', 'PER_UNIT', 'SERVICE', [ids.moving]],
     ['FURNITURE_TRIP_BASE', 'PER_TRIP', 'SERVICE', [ids.furniture]],
-    ['FLOOR_NONE', 'PER_UNIT', 'SERVICE', [ids.furniture]],
-    ['FLOOR_PASSENGER', 'PER_UNIT', 'SERVICE', [ids.furniture]],
-    ['FLOOR_FREIGHT', 'PER_UNIT', 'SERVICE', [ids.furniture]],
+    ['FLOOR_NONE', 'PER_UNIT', 'SERVICE', [ids.furniture, ids.full]],
+    ['FLOOR_PASSENGER', 'PER_UNIT', 'SERVICE', [ids.furniture, ids.full]],
+    ['FLOOR_FREIGHT', 'PER_UNIT', 'SERVICE', [ids.furniture, ids.full]],
+    ['FULL_MOVING_EXTRA_BOX_DAY', 'PER_UNIT_DAY', 'SERVICE', [ids.full]],
+    ['FULL_MOVING_EXTRA_TRIP', 'PER_TRIP', 'SERVICE', [ids.full]],
+    ['FULL_MOVING_PACKING', 'PER_UNIT', 'SERVICE', [ids.full]],
+    ['FULL_MOVING_DISASSEMBLY', 'FIXED', 'SERVICE', [ids.full]],
+    ['FULL_MOVING_ASSEMBLY', 'FIXED', 'SERVICE', [ids.full]],
+    ['FULL_MOVING_ARRANGEMENT', 'FIXED', 'SERVICE', [ids.full]],
     ['PACKAGE_BASE', 'FIXED', 'PACKAGE', [ids.full]],
   ] as const;
 
@@ -239,7 +246,11 @@ describe('PricingRateCompatibility', () => {
       for (const serviceId of services.keys()) {
         if (consumers.includes(serviceId)) {
           await expect(
-            validator.validate(rate, manager, serviceId),
+            validator.validate(
+              scope === 'SERVICE' ? { ...rate, serviceId } : rate,
+              manager,
+              serviceId,
+            ),
           ).resolves.toMatchObject({
             pricingUnit,
             componentId: null,
@@ -271,7 +282,7 @@ describe('PricingRateCompatibility', () => {
           input(rateType, { ...fields, pricingUnit }),
           manager,
         );
-        if (scope === 'PACKAGE')
+        if (RATE_REGISTRY[rateType].component === 'forbidden')
           await expect(invalid).rejects.toBeInstanceOf(PricingAdminInputError);
         else
           await expect(invalid).rejects.toMatchObject({
@@ -286,7 +297,7 @@ describe('PricingRateCompatibility', () => {
         { ...rate, componentId: ids.component },
         manager,
       );
-      if (scope === 'PACKAGE')
+      if (RATE_REGISTRY[rateType].component === 'forbidden')
         await expect(componentBound).rejects.toBeInstanceOf(
           PricingAdminInputError,
         );
@@ -306,4 +317,64 @@ describe('PricingRateCompatibility', () => {
       }
     },
   );
+
+  it('keeps exactly the approved tariff keys and nine pricing units', () => {
+    expect(Object.keys(RATE_REGISTRY).sort()).toEqual(
+      matrix.map(([type]) => type).sort(),
+    );
+    expect(matrix).toHaveLength(18);
+    expect(PRICING_UNITS).toEqual([
+      'FIXED',
+      'PER_UNIT',
+      'PER_DAY',
+      'PER_PERIOD',
+      'PER_UNIT_DAY',
+      'PER_KM',
+      'PER_TRIP',
+      'PER_HOUR',
+      'PER_SQUARE_METER',
+    ]);
+  });
+
+  it.each(['FLOOR_NONE', 'FLOOR_PASSENGER', 'FLOOR_FREIGHT'] as const)(
+    'rejects a Furniture Moving %s tariff for a Full Moving consumer',
+    async (type) => {
+      const { validator, manager } = fixture();
+      await expect(
+        validator.validate(
+          input(type, { serviceId: ids.furniture }),
+          manager,
+          ids.full,
+        ),
+      ).rejects.toMatchObject({ code: 'RATE_SERVICE_INCOMPATIBLE' });
+    },
+  );
+
+  it('resolves a new tariff from the service scope through the existing resolver', () => {
+    const rateType = 'FULL_MOVING_EXTRA_TRIP';
+    const candidate = {
+      id: 'rate',
+      rateType,
+      currencyCode: 'SYP',
+      amount: '1000',
+      pricingUnit: 'PER_TRIP',
+      componentId: null,
+      deliveryZoneId: null,
+      packageId: null,
+      serviceId: ids.full,
+      effectiveFrom: new Date(0),
+      effectiveTo: null,
+    };
+    expect(
+      resolveRate(
+        {
+          rateType,
+          currencyCode: 'SYP',
+          serviceId: ids.full,
+          asOf: new Date(1),
+        },
+        [candidate],
+      ),
+    ).toEqual({ rate: candidate, priority: 4, scope: 'SERVICE' });
+  });
 });

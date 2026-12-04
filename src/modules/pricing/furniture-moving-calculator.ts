@@ -1,4 +1,3 @@
-import { ElevatorType } from '../../geography/constants/address.enums.js';
 import type { RouteResult } from '../../geography/services/routing.service.js';
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import {
@@ -7,17 +6,13 @@ import {
   readRoadMeters,
   roundMoney,
 } from './calculation-decimals.js';
+import { floorTariffs, readFloorFacts } from './calculation-floors.js';
+import type { FloorFacts, FloorInput } from './calculation-floors.js';
 import { getCommercialRateRule } from './commercial-rate-rules.js';
 import { isRateAmount, MAX_PRICING_REFERENCE_ID } from './rate-input-rules.js';
 import { RATE_REGISTRY, SUPPORTED_CURRENCY } from './rate-registry.js';
 import type { PricingUnit } from './rate-registry.js';
 import type { ResolvedRate } from './rate-resolver.js';
-
-const floorTariffs = {
-  [ElevatorType.NONE]: 'FLOOR_NONE',
-  [ElevatorType.PASSENGER]: 'FLOOR_PASSENGER',
-  [ElevatorType.FREIGHT]: 'FLOOR_FREIGHT',
-} as const;
 
 const tariffTypes = [
   'FURNITURE_TRIP_BASE',
@@ -28,11 +23,6 @@ const tariffTypes = [
 type TariffType = (typeof tariffTypes)[number];
 type ChargeKind =
   'TRIP_BASE' | 'DISTANCE' | 'ORIGIN_FLOORS' | 'DESTINATION_FLOORS';
-
-interface FloorInput {
-  readonly floorNo: number;
-  readonly elevatorType: ElevatorType;
-}
 
 export interface FurnitureMovingInput {
   /** Authoritative Catalog service projection. */
@@ -49,10 +39,6 @@ export interface FurnitureMovingInput {
   readonly origin: FloorInput;
   readonly destination: FloorInput;
   readonly rates: Readonly<Partial<Record<TariffType, ResolvedRate>>>;
-}
-
-interface FloorFacts extends FloorInput {
-  readonly billableFloors: number;
 }
 
 interface FurnitureCharge {
@@ -119,31 +105,20 @@ function getFloorFacts(
   input: FloorInput,
   side: 'Origin' | 'Destination',
 ): FloorFacts {
-  if (
-    !input ||
-    !Number.isInteger(input.floorNo) ||
-    input.floorNo < -10 ||
-    input.floorNo > 200
-  ) {
+  const facts = readFloorFacts(input);
+  if (facts === 'FLOOR_INVALID') {
     throw new FurnitureMovingCalculationError(
-      'FLOOR_INVALID',
+      facts,
       side + ' floor must be an integer from -10 to 200',
     );
   }
-  if (
-    typeof input.elevatorType !== 'string' ||
-    !Object.hasOwn(floorTariffs, input.elevatorType)
-  ) {
+  if (facts === 'ELEVATOR_INVALID') {
     throw new FurnitureMovingCalculationError(
-      'ELEVATOR_INVALID',
+      facts,
       side + ' elevator type is invalid',
     );
   }
-  return {
-    floorNo: input.floorNo,
-    elevatorType: input.elevatorType,
-    billableFloors: Math.abs(input.floorNo),
-  };
+  return facts;
 }
 
 function validateTariff(
