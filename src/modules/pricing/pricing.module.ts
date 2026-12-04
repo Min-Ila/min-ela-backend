@@ -9,6 +9,8 @@ import { TaxRate } from './entities/tax-rate.entity.js';
 import { PricingAdminQueries } from './pricing-admin-queries.js';
 import { PricingRateCommands } from './pricing-rate-commands.js';
 import { PricingRateCompatibility } from './pricing-rate-compatibility.js';
+import { PricingAdminController } from './pricing-admin.controller.js';
+import { PricingAdminGuard } from './pricing-admin.guard.js';
 import { PricingRateReader } from './pricing-rate-reader.js';
 import { PricingTaxRateReader } from './pricing-tax-rate-reader.js';
 import { PricingService } from './pricing.service.js';
@@ -20,7 +22,9 @@ import { PricingService } from './pricing.service.js';
     AuditModule,
     IdempotencyModule,
   ],
+  controllers: [PricingAdminController],
   providers: [
+    PricingAdminGuard,
     PricingRateReader,
     PricingTaxRateReader,
     PricingAdminQueries,
