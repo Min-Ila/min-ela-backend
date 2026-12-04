@@ -429,10 +429,11 @@ describe.skipIf(testPort === undefined)(
         const unrelated = () =>
           db.query(
             `SELECT oid, relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
-           AND relkind = 'r' AND relname NOT IN ('price_rates','tax_rates') ORDER BY relname`,
+           AND relkind = 'r' AND relname NOT IN ('price_rates','tax_rates','quotes','quote_lines') ORDER BY relname`,
           );
         const before = await unrelated();
-        // The Orders permission migration follows Pricing in the merged history.
+        // Quotes depends on Pricing, and the Orders permission migration follows Pricing.
+        await db.undoLastMigration();
         await db.undoLastMigration();
         await db.undoLastMigration();
         expect(
@@ -446,6 +447,7 @@ describe.skipIf(testPort === undefined)(
         expect((await db.runMigrations()).map(({ name }) => name)).toEqual([
           'CreatePricingTables1796256000001',
           'GrantOrderDraftDelete1796342400000',
+          'CreateQuotes1796342400001',
         ]);
         expect(await unrelated()).toEqual(before);
         expect(await db.getRepository(PriceRate).count()).toBe(0);
