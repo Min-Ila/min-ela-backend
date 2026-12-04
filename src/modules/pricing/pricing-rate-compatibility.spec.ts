@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { CatalogReader } from '../catalog/catalog-reader.js';
-import { ServiceComponentCode as Component } from '../catalog/constants/service-component-code.js';
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import { PricingAdminInputError } from './pricing-admin.dto.js';
 import { PricingRateCompatibility } from './pricing-rate-compatibility.js';
@@ -123,37 +122,6 @@ describe('PricingRateCompatibility', () => {
     );
   });
 
-  it.each([
-    [null, 'RATE_COMPONENT_NOT_FOUND'],
-    [
-      { id: ids.component, code: Component.ARRANGEMENT },
-      'RATE_COMPONENT_INCOMPATIBLE',
-    ],
-    [
-      { id: ids.component, code: Component.PACKING },
-      'RATE_COMPONENT_BINDING_UNRESOLVED',
-    ],
-  ])(
-    'validates explicit packing component reference %o without approving a binding',
-    async (component, code) => {
-      const { validator, manager, catalog } = fixture();
-      catalog.findComponentById.mockResolvedValue(component);
-      await expect(
-        validator.validate(
-          input('COMPANY_PACKING_PER_BOX', {
-            serviceId: ids.moving,
-            componentId: ids.component,
-          }),
-          manager,
-        ),
-      ).rejects.toMatchObject({ code });
-      expect(catalog.findComponentById).toHaveBeenCalledExactlyOnceWith(
-        ids.component,
-        { manager },
-      );
-    },
-  );
-
   it('validates a Full Moving package and its owning service with the caller manager', async () => {
     const { validator, manager, catalog } = fixture();
     catalog.findPackageById.mockResolvedValue({
@@ -225,36 +193,117 @@ describe('PricingRateCompatibility', () => {
     },
   );
 
-  it('separates known global-only tariffs from missing public zone validation', async () => {
-    const { validator, manager } = fixture();
-    await expect(
-      validator.validate(
-        input('PACKAGE_BASE', { packageId: ids.pkg, deliveryZoneId: 1 }),
-        manager,
-      ),
-    ).rejects.toMatchObject({ code: 'RATE_ZONE_PROHIBITED' });
-    await expect(
-      validator.validate(input('BOX_DEPOSIT', { deliveryZoneId: 1 }), manager),
-    ).rejects.toMatchObject({ code: 'RATE_ZONE_LOOKUP_UNAVAILABLE' });
-  });
+  const matrix = [
+    ['BOX_RENTAL_DAILY', 'PER_UNIT_DAY', 'GENERAL', [ids.box, ids.moving]],
+    ['BOX_DEPOSIT', 'PER_UNIT', 'GENERAL', [ids.box, ids.moving]],
+    ['BOX_DAMAGE', 'PER_UNIT', 'GENERAL', [ids.box, ids.moving]],
+    ['BOX_LOSS', 'PER_UNIT', 'GENERAL', [ids.box, ids.moving]],
+    [
+      'TRANSPORT_DISTANCE',
+      'PER_KM',
+      'GENERAL',
+      [ids.box, ids.moving, ids.furniture],
+    ],
+    ['TRANSPORT_MINIMUM', 'PER_TRIP', 'GENERAL', [ids.box, ids.moving]],
+    ['COMPANY_PACKING_PER_BOX', 'PER_UNIT', 'SERVICE', [ids.moving]],
+    ['FURNITURE_TRIP_BASE', 'PER_TRIP', 'SERVICE', [ids.furniture]],
+    ['FLOOR_NONE', 'PER_UNIT', 'SERVICE', [ids.furniture]],
+    ['FLOOR_PASSENGER', 'PER_UNIT', 'SERVICE', [ids.furniture]],
+    ['FLOOR_FREIGHT', 'PER_UNIT', 'SERVICE', [ids.furniture]],
+    ['PACKAGE_BASE', 'FIXED', 'PACKAGE', [ids.full]],
+  ] as const;
 
-  it.each([
-    ['TRANSPORT_DISTANCE', ids.full],
-    ['TRANSPORT_MINIMUM', ids.moving],
-    ['BOX_DEPOSIT', ids.box],
-    ['BOX_DAMAGE', ids.box],
-    ['BOX_LOSS', ids.box],
-    ['FURNITURE_TRIP_BASE', ids.furniture],
-    ['FLOOR_NONE', ids.furniture],
-    ['FLOOR_PASSENGER', ids.full],
-    ['FLOOR_FREIGHT', ids.furniture],
-  ] as const)(
-    'fails closed until the storage scope for %s is approved',
-    async (rateType, serviceId) => {
-      const { validator, manager } = fixture();
+  it.each(matrix)(
+    'enforces the complete approved rule for %s',
+    async (rateType, pricingUnit, scope, permittedIds) => {
+      const { validator, manager, catalog } = fixture();
+      const scopeFields =
+        scope === 'PACKAGE'
+          ? { packageId: ids.pkg }
+          : scope === 'SERVICE'
+            ? { serviceId: permittedIds[0] }
+            : {};
+      catalog.findPackageById.mockResolvedValue({
+        id: ids.pkg,
+        serviceId: ids.full,
+      } as Awaited<ReturnType<CatalogReader['findPackageById']>>);
+      const rate = input(rateType, { ...scopeFields, pricingUnit });
+      if (scope === 'GENERAL') {
+        await expect(validator.validate(rate, manager)).resolves.toMatchObject({
+          serviceId: null,
+          packageId: null,
+        });
+        expect(catalog.findServiceById).not.toHaveBeenCalled();
+      }
+      const consumers: readonly number[] = permittedIds;
+      for (const serviceId of services.keys()) {
+        if (consumers.includes(serviceId)) {
+          await expect(
+            validator.validate(rate, manager, serviceId),
+          ).resolves.toMatchObject({
+            pricingUnit,
+            componentId: null,
+            deliveryZoneId: null,
+          });
+          expect(catalog.findServiceById).toHaveBeenLastCalledWith(serviceId, {
+            manager,
+          });
+        } else {
+          await expect(
+            validator.validate(rate, manager, serviceId),
+          ).rejects.toMatchObject({
+            code:
+              scope === 'PACKAGE'
+                ? 'RATE_PACKAGE_SERVICE_MISMATCH'
+                : 'RATE_SERVICE_INCOMPATIBLE',
+          });
+        }
+      }
+
+      const scopeInputs = {
+        GENERAL: {},
+        SERVICE: { serviceId: ids.moving },
+        PACKAGE: { packageId: ids.pkg },
+      };
+      for (const [otherScope, fields] of Object.entries(scopeInputs)) {
+        if (otherScope === scope) continue;
+        const invalid = validator.validate(
+          input(rateType, { ...fields, pricingUnit }),
+          manager,
+        );
+        if (scope === 'PACKAGE')
+          await expect(invalid).rejects.toBeInstanceOf(PricingAdminInputError);
+        else
+          await expect(invalid).rejects.toMatchObject({
+            code: 'RATE_SCOPE_INCOMPATIBLE',
+          });
+      }
       await expect(
-        validator.validate(input(rateType, { serviceId }), manager),
-      ).rejects.toMatchObject({ code: 'RATE_SCOPE_POLICY_UNRESOLVED' });
+        validator.validate({ ...rate, deliveryZoneId: 1 }, manager),
+      ).rejects.toMatchObject({ code: 'RATE_ZONE_PROHIBITED' });
+
+      const componentBound = validator.validate(
+        { ...rate, componentId: ids.component },
+        manager,
+      );
+      if (scope === 'PACKAGE')
+        await expect(componentBound).rejects.toBeInstanceOf(
+          PricingAdminInputError,
+        );
+      else
+        await expect(componentBound).rejects.toMatchObject({
+          code: 'RATE_COMPONENT_INCOMPATIBLE',
+        });
+      expect(catalog.findComponentById).not.toHaveBeenCalled();
+
+      for (const patch of [
+        { currencyCode: 'USD' },
+        { pricingUnit: 'PER_HOUR' },
+      ]) {
+        await expect(
+          validator.validate({ ...rate, ...patch }, manager),
+        ).rejects.toBeInstanceOf(PricingAdminInputError);
+      }
     },
   );
 });

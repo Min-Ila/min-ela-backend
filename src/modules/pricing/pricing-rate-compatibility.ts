@@ -2,95 +2,48 @@
 import type { EntityManager } from 'typeorm';
 
 import { CatalogReader } from '../catalog/catalog-reader.js';
-import { ServiceComponentCode as Component } from '../catalog/constants/service-component-code.js';
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import { validateRateInputStructure } from './pricing-admin.dto.js';
 import type { RateScope, RateType } from './rate-registry.js';
 
 interface CommercialRule {
   services: readonly string[];
-  scope?: RateScope;
-  globalOnly?: true;
-  component?: Component;
+  scope: RateScope;
 }
 
 const boxServices = [ServiceSlug.BOX_RENTAL, ServiceSlug.BOX_RENTAL_MOVING];
 const furniture = [ServiceSlug.FURNITURE_MOVING];
-const moving = [...furniture, ServiceSlug.FULL_MOVING];
 
-// MVP Addendum, Boxes and Transport / Full Moving. An absent scope means
-// the tariff's commercial scope is still pending, even for a known service.
+// Approved MVP administration policy. The generic resolver retains its broader vocabulary.
 const rules: Record<RateType, CommercialRule> = {
-  BOX_RENTAL_DAILY: {
-    services: boxServices,
-    scope: 'GENERAL',
-    globalOnly: true,
-    component: Component.BOX_RENTAL,
-  },
+  BOX_RENTAL_DAILY: { services: boxServices, scope: 'GENERAL' },
+  BOX_DEPOSIT: { services: boxServices, scope: 'GENERAL' },
+  BOX_DAMAGE: { services: boxServices, scope: 'GENERAL' },
+  BOX_LOSS: { services: boxServices, scope: 'GENERAL' },
   TRANSPORT_DISTANCE: {
-    services: [...boxServices, ...moving],
-    globalOnly: true,
-    component: Component.TRANSPORTATION,
+    services: [...boxServices, ...furniture],
+    scope: 'GENERAL',
   },
-  TRANSPORT_MINIMUM: {
-    services: boxServices,
-    globalOnly: true,
-    component: Component.TRANSPORTATION,
-  },
-  BOX_DEPOSIT: { services: boxServices, component: Component.BOX_RENTAL },
-  BOX_DAMAGE: {
-    services: [ServiceSlug.BOX_RENTAL],
-    component: Component.BOX_RENTAL,
-  },
-  BOX_LOSS: {
-    services: [ServiceSlug.BOX_RENTAL],
-    component: Component.BOX_RENTAL,
-  },
+  TRANSPORT_MINIMUM: { services: boxServices, scope: 'GENERAL' },
   COMPANY_PACKING_PER_BOX: {
     services: [ServiceSlug.BOX_RENTAL_MOVING],
     scope: 'SERVICE',
-    globalOnly: true,
-    component: Component.PACKING,
   },
-  FURNITURE_TRIP_BASE: {
-    services: furniture,
-    globalOnly: true,
-    component: Component.TRANSPORTATION,
-  },
-  FLOOR_NONE: {
-    services: moving,
-    globalOnly: true,
-    component: Component.TRANSPORTATION,
-  },
-  FLOOR_PASSENGER: {
-    services: moving,
-    globalOnly: true,
-    component: Component.TRANSPORTATION,
-  },
-  FLOOR_FREIGHT: {
-    services: moving,
-    globalOnly: true,
-    component: Component.TRANSPORTATION,
-  },
-  PACKAGE_BASE: {
-    services: [ServiceSlug.FULL_MOVING],
-    scope: 'PACKAGE',
-    globalOnly: true,
-  },
+  FURNITURE_TRIP_BASE: { services: furniture, scope: 'SERVICE' },
+  FLOOR_NONE: { services: furniture, scope: 'SERVICE' },
+  FLOOR_PASSENGER: { services: furniture, scope: 'SERVICE' },
+  FLOOR_FREIGHT: { services: furniture, scope: 'SERVICE' },
+  PACKAGE_BASE: { services: [ServiceSlug.FULL_MOVING], scope: 'PACKAGE' },
 };
 
 type Code =
   | 'RATE_SERVICE_NOT_FOUND'
   | 'RATE_PACKAGE_NOT_FOUND'
-  | 'RATE_COMPONENT_NOT_FOUND'
   | 'RATE_PACKAGE_SERVICE_MISMATCH'
   | 'RATE_SERVICE_INCOMPATIBLE'
   | 'RATE_SCOPE_INCOMPATIBLE'
   | 'RATE_COMPONENT_INCOMPATIBLE'
-  | 'RATE_ZONE_PROHIBITED'
-  | 'RATE_ZONE_LOOKUP_UNAVAILABLE'
-  | 'RATE_SCOPE_POLICY_UNRESOLVED'
-  | 'RATE_COMPONENT_BINDING_UNRESOLVED';
+  | 'RATE_ZONE_PROHIBITED';
 
 export class RateCompatibilityError extends Error {
   constructor(
@@ -134,16 +87,23 @@ export class PricingRateCompatibility {
           ? 'SERVICE'
           : 'GENERAL';
 
-    if (rule.scope && scope !== rule.scope) {
+    if (scope !== rule.scope) {
       throw new RateCompatibilityError(
         'RATE_SCOPE_INCOMPATIBLE',
         'The tariff requires its approved commercial scope',
       );
     }
-    if (rate.deliveryZoneId !== null && rule.globalOnly) {
+    if (rate.deliveryZoneId !== null) {
       throw new RateCompatibilityError(
         'RATE_ZONE_PROHIBITED',
         'The MVP tariff applies globally',
+      );
+    }
+
+    if (rate.componentId !== null) {
+      throw new RateCompatibilityError(
+        'RATE_COMPONENT_INCOMPATIBLE',
+        'The MVP tariff has no component binding',
       );
     }
 
@@ -191,41 +151,6 @@ export class PricingRateCompatibility {
       assertServiceCompatible(rule, service.slug);
     }
 
-    if (rate.componentId !== null) {
-      const component = await this.catalog.findComponentById(rate.componentId, {
-        manager,
-      });
-      if (!component)
-        throw new RateCompatibilityError(
-          'RATE_COMPONENT_NOT_FOUND',
-          'Catalog component does not exist',
-        );
-      if (rule.component && component.code !== rule.component) {
-        throw new RateCompatibilityError(
-          'RATE_COMPONENT_INCOMPATIBLE',
-          'The component code is incompatible with the tariff',
-        );
-      }
-    }
-
-    if (rate.deliveryZoneId !== null) {
-      throw new RateCompatibilityError(
-        'RATE_ZONE_LOOKUP_UNAVAILABLE',
-        'A public delivery-zone lookup is required',
-      );
-    }
-    if (!rule.scope) {
-      throw new RateCompatibilityError(
-        'RATE_SCOPE_POLICY_UNRESOLVED',
-        'The commercial scope for this tariff is pending approval',
-      );
-    }
-    if (rate.componentId !== null) {
-      throw new RateCompatibilityError(
-        'RATE_COMPONENT_BINDING_UNRESOLVED',
-        'The component-ID binding for this tariff is pending approval',
-      );
-    }
     return rate;
   }
 }
