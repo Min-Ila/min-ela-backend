@@ -56,6 +56,11 @@ import { GeographicValidator } from "./validators/geographic.validator.js";
     AddressesService,
     GeographyAccessService,
   ],
-  exports: [AreasService, AddressesService, RoutingService],
+  exports: [
+    AreasService,
+    AddressesService,
+    RoutingService,
+    DeliveryZonesService,
+  ],
 })
 export class GeographyModule {}

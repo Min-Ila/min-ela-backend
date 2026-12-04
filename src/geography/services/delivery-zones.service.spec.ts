@@ -55,6 +55,54 @@ describe("DeliveryZonesService", () => {
     );
   });
 
+  it("finds a delivery zone using a minimal projection", async () => {
+    repository.findOne.mockResolvedValue(makeZone(true));
+
+    await expect(service.findById(1)).resolves.toEqual({
+      id: 1,
+      isServiceable: true,
+    });
+
+    expect(repository.findOne).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 1 },
+      select: { id: true, isServiceable: true },
+    });
+  });
+
+  it("returns null when a delivery zone does not exist", async () => {
+    repository.findOne.mockResolvedValue(null);
+
+    await expect(service.findById(999)).resolves.toBeNull();
+
+    expect(repository.findOne).toHaveBeenCalledWith({
+      where: { id: 999 },
+      select: { id: true, isServiceable: true },
+    });
+  });
+
+  it("uses the supplied transaction manager for the lookup", async () => {
+    const transactionRepository = {
+      findOne: vi.fn().mockResolvedValue(makeZone(false)),
+    };
+    const transactionManager = {
+      getRepository: vi.fn().mockReturnValue(transactionRepository),
+    } as unknown as EntityManager;
+
+    await expect(service.findById(1, transactionManager)).resolves.toEqual({
+      id: 1,
+      isServiceable: false,
+    });
+
+    expect(transactionManager.getRepository).toHaveBeenCalledExactlyOnceWith(
+      DeliveryZone,
+    );
+    expect(transactionRepository.findOne).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 1 },
+      select: { id: true, isServiceable: true },
+    });
+    expect(repository.findOne).not.toHaveBeenCalled();
+  });
+
   it("returns all delivery zones", async () => {
     repository.find.mockResolvedValue([
       makeZone(false),
