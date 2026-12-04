@@ -1,17 +1,23 @@
 import {
+  Inject,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { PermissionRegistry } from '../../permissions/permission-registry.js';
 import { CatalogImagePurpose } from '../files/constants/catalog-image-policy.js';
-import type { VerifiedFileActor } from '../files/services/files.service.js';
 import {
-  auditCatalogChanges,
-  CatalogImagesService,
-} from './catalog-images.service.js';
-import type { CatalogAdminWrite } from './catalog-images.service.js';
+  CATALOG_IMAGE_AUDIT,
+  catalogCoverSnapshot,
+  type CatalogImageAudit,
+} from './catalog-audit.adapter.js';
+import { CatalogImagesService } from './catalog-images.service.js';
+import {
+  CatalogAccessService,
+  type CatalogMutationContext,
+} from './controllers/admin-catalog.guard.js';
 import { In } from 'typeorm';
 import type { FindOptionsOrder, Repository } from 'typeorm';
 
@@ -38,6 +44,8 @@ export class ServicesService {
     private readonly services: Repository<Service>,
     private readonly serviceComponents: ServiceComponentsService,
     private readonly images: CatalogImagesService,
+    private readonly access: CatalogAccessService,
+    @Inject(CATALOG_IMAGE_AUDIT) private readonly audit: CatalogImageAudit,
   ) {}
 
   async listActiveServices(): Promise<ServicePublicResponseDto[]> {
@@ -51,17 +59,14 @@ export class ServicesService {
     );
   }
 
-  async listAdminServices(
-    actor?: VerifiedFileActor,
-  ): Promise<ServiceAdminResponseDto[]> {
+  async listAdminServices(): Promise<ServiceAdminResponseDto[]> {
     const services = await this.services.find({ order: serviceDisplayOrder });
 
     return Promise.all(
       services.map(async (service) => {
-        const imageUrl = await this.images.adminUrl(
+        const imageUrl = await this.images.coverUrl(
           service.imageFileId,
           coverPurpose,
-          actor,
         );
         return {
           ...this.toAdminResponse(service),
@@ -74,99 +79,92 @@ export class ServicesService {
   async updateService(
     serviceId: number,
     patch: UpdateServiceDto,
-    actor?: VerifiedFileActor,
-    adminWrite?: CatalogAdminWrite,
+    context: CatalogMutationContext,
   ): Promise<ServiceAdminResponseDto> {
-    const imageEdit =
-      patch.imageFileId === undefined
-        ? undefined
-        : await this.images.authorizeEdit(coverPurpose, actor);
-
-    return this.services.manager.transaction(async (manager) => {
-      // Take the target file lock before writing the catalog reference.
-      if (imageEdit)
-        await this.images.lockReplacement(
-          manager,
-          patch.imageFileId,
-          coverPurpose,
-        );
-      const repository = manager.getRepository(Service);
-      const service = await repository.findOne({
-        where: { id: serviceId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!service) {
-        throw new NotFoundException('Service not found');
-      }
-
-      const changes: UpdateServiceDto = {};
-      if (patch.isActive !== undefined && patch.isActive !== service.isActive) {
-        if (!adminWrite)
-          throw new ServiceUnavailableException(
-            'Central catalog auditing is unavailable',
+    const requestedCover =
+      patch.imageFileId?.toLowerCase() ?? patch.imageFileId;
+    return this.images.retryCoverChange(
+      (observation) =>
+        this.services.manager.transaction(async (manager) => {
+          const actorId = await this.access.requireCurrentAdmin(
+            manager,
+            context.authentication,
+            PermissionRegistry.CATALOG_SERVICES_UPDATE.code,
           );
-        if (patch.isActive) {
-          const codes = serviceComponentsBySlug.get(service.slug);
+          const repository = manager.getRepository(Service);
+          const service = await this.images.lockResource(
+            repository,
+            { id: serviceId },
+            requestedCover,
+            coverPurpose,
+            observation,
+          );
+          if (!service) {
+            throw new NotFoundException('Service not found');
+          }
+
+          const changes: UpdateServiceDto = {};
           if (
-            !codes ||
-            (await manager
-              .getRepository(ServiceComponent)
-              .countBy({ code: In(codes) })) !== codes.length
+            patch.isActive !== undefined &&
+            patch.isActive !== service.isActive
           ) {
-            throw new InternalServerErrorException(
-              'Invalid catalog component configuration',
+            if (patch.isActive) {
+              const codes = serviceComponentsBySlug.get(service.slug);
+              if (
+                !codes ||
+                (await manager
+                  .getRepository(ServiceComponent)
+                  .countBy({ code: In(codes) })) !== codes.length
+              ) {
+                throw new InternalServerErrorException(
+                  'Invalid catalog component configuration',
+                );
+              }
+              throw new ServiceUnavailableException(
+                'Service activation requires Pricing integration',
+              );
+            }
+            changes.isActive = false;
+          }
+          for (const field of ['nameAr', 'nameEn', 'description'] as const) {
+            const value = patch[field];
+            if (value !== undefined && value !== service[field]) {
+              changes[field] = value;
+            }
+          }
+          if (
+            patch.displayOrder !== undefined &&
+            patch.displayOrder !== service.displayOrder
+          ) {
+            changes.displayOrder = patch.displayOrder;
+          }
+
+          const imageFileId = this.images.checkCoverChange(
+            service.imageFileId,
+            requestedCover,
+            observation,
+          );
+          if (imageFileId !== undefined) changes.imageFileId = imageFileId;
+
+          if (Object.keys(changes).length > 0) {
+            await repository.update(serviceId, changes);
+            await this.audit.recordCatalogChange(
+              manager,
+              { actorId, request: context.request },
+              {
+                action: 'CATALOG_SERVICE_UPDATED',
+                entityType: 'service',
+                entityId: String(service.id),
+                afterValue: catalogCoverSnapshot(changes),
+              },
             );
           }
-          throw new ServiceUnavailableException(
-            'Service activation requires Pricing integration',
-          );
-        }
-        changes.isActive = false;
-      }
-      for (const field of ['nameAr', 'nameEn', 'description'] as const) {
-        const value = patch[field];
-        if (value !== undefined && value !== service[field]) {
-          changes[field] = value;
-        }
-      }
-      if (
-        patch.displayOrder !== undefined &&
-        patch.displayOrder !== service.displayOrder
-      ) {
-        changes.displayOrder = patch.displayOrder;
-      }
 
-      if (
-        imageEdit &&
-        patch.imageFileId !== undefined &&
-        patch.imageFileId !== service.imageFileId
-      ) {
-        changes.imageFileId = patch.imageFileId;
-        if (!adminWrite)
-          await imageEdit.audit.record(manager, {
-            purpose: coverPurpose,
-            entityId: serviceId,
-            actorId: imageEdit.actor.userId,
-            before: { imageFileId: service.imageFileId },
-            after: { imageFileId: patch.imageFileId },
-          });
-      }
-
-      if (Object.keys(changes).length > 0) {
-        if (adminWrite)
-          await auditCatalogChanges(
-            adminWrite,
-            manager,
-            'service',
-            serviceId,
-            service,
-            changes,
-          );
-        await repository.update(serviceId, changes);
-      }
-
-      return this.toAdminResponse({ ...service, ...changes });
-    });
+          return this.toAdminResponse({ ...service, ...changes });
+        }),
+      requestedCover,
+      coverPurpose,
+    );
   }
 
   async getActiveService(serviceId: number): Promise<Service> {
@@ -208,7 +206,7 @@ export class ServicesService {
   private async toPublicWithImage(
     service: Service,
   ): Promise<ServicePublicResponseDto> {
-    const imageUrl = await this.images.publicUrl(
+    const imageUrl = await this.images.coverUrl(
       service.imageFileId,
       coverPurpose,
     );

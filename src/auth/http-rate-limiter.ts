@@ -8,7 +8,7 @@ import { BusinessException } from '../common/exceptions/business.exception.js';
 import type { Environment } from '../config/env.validation.js';
 import { RedisService } from '../redis/redis.service.js';
 
-type RatePolicy = keyof typeof LIMITS;
+export type RatePolicy = keyof typeof LIMITS;
 export const RateLimit = Reflector.createDecorator<RatePolicy>();
 
 // Per-window ceilings for each independently named operation.
@@ -19,6 +19,13 @@ const LIMITS = {
   authentication: { ip: 30, identity: 15, global: 600 },
   // Location resolution checks local polygon boundaries before querying the DB.
   'location-resolve': { ip: 30, identity: 30, global: 600 },
+  'staff-admin-read': { ip: 300, identity: 120, windowMs: 60_000 },
+  'staff-admin-write': { ip: 300, identity: 30, windowMs: 60_000 },
+  'staff-entry': { ip: 30, identity: 30, windowMs: 600_000 },
+  'staff-login': { ip: 10, identity: 10, windowMs: 600_000 },
+  'staff-session': { ip: 300, identity: 60, windowMs: 60_000 },
+  'staff-proof-send': { ip: 300, identity: 5, windowMs: 3_600_000 },
+  'staff-proof-verify': { ip: 300, identity: 10, windowMs: 900_000 },
 } as const;
 
 // Rejected requests do not spend another bucket's quota. Return the longest
@@ -70,7 +77,24 @@ export class HttpRateLimiter {
     if (!ip) throw this.unavailable();
 
     const prefix = `${this.namespace}:${policy}`;
-    const { ip: ipLimit, global } = LIMITS[policy];
+    const limit = LIMITS[policy];
+    if ('windowMs' in limit) {
+      await this.check(
+        [`${this.namespace}:staff:ip:${this.tag(ip)}`],
+        [300],
+        response,
+        60_000,
+      );
+      if (limit.ip < 300)
+        await this.check(
+          [`${prefix}:ip:${this.tag(ip)}`],
+          [limit.ip],
+          response,
+          limit.windowMs,
+        );
+      return;
+    }
+    const { ip: ipLimit, global } = limit;
     await this.check(
       [`${prefix}:ip:${this.tag(ip)}`, `${prefix}:global`],
       [ipLimit, global],
@@ -83,10 +107,12 @@ export class HttpRateLimiter {
     subject: string,
     response: Response,
   ): Promise<void> {
+    const limit = LIMITS[policy];
     await this.check(
       [`${this.namespace}:${policy}:identity:${this.tag(subject)}`],
-      [LIMITS[policy].identity],
+      [limit.identity],
       response,
+      'windowMs' in limit ? limit.windowMs : this.windowMs,
     );
   }
 
@@ -94,12 +120,13 @@ export class HttpRateLimiter {
     keys: string[],
     limits: number[],
     response: Response,
+    windowMs = this.windowMs,
   ): Promise<void> {
     let retryMs: unknown;
     try {
       retryMs = await this.redis
         .getClient()
-        .eval(TAKE_QUOTA, keys.length, ...keys, this.windowMs, ...limits);
+        .eval(TAKE_QUOTA, keys.length, ...keys, windowMs, ...limits);
     } catch {
       throw this.unavailable();
     }

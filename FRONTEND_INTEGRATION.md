@@ -1,24 +1,26 @@
 # Min-Ela Frontend Integration
 
-يغطي العقد المدمج **45 عملية HTTP**، منها 9 عامة و36 محمية تشمل عقود الإدارة المقيّدة. شغّل الخادم محلياً على `http://localhost:3000` أو استخدم أصل API المخصّص لبيئة الاختبار. تبدأ مسارات التطبيق بـ`/v1`. [الإعداد والتشغيل](README.md#local-setup) · [دليل Auth0 وتدفقات الحساب](AUTH_FLOW.md)
+The Batch 03 handoff provides the current Staff and Admin guidance, full target inventory and Postman environment. The original repository handoff is archived with its OpenAPI and Postman snapshots. The guidance below covers Customer and public routes. [Batch 03 handoff](docs/frontend/batch-03/FRONTEND_INTEGRATION.md) · [Original repository handoff](docs/frontend/batch-03/baseline/FRONTEND_INTEGRATION.md)
+
+يعرض التطبيق بالإعدادات الافتراضية **53 عملية HTTP**، منها 25 مساراً إدارياً يخضع لقيود الإصدار. يصف عقد Batch 03 المستهدف 90 عملية، منها 46 إدارية. شغّل الخادم محلياً على `http://localhost:3000` أو استخدم أصل API المخصّص لبيئة الاختبار. تبدأ مسارات التطبيق بـ`/v1`. [الإعداد والتشغيل](README.md#local-setup) · [دليل Auth0 وتدفقات الحساب](AUTH_FLOW.md)
 
 ## استخدام العقد
 
 - راجع `/docs` أثناء التطوير أو استخدم [openapi.json](openapi.json) المصدّر من `/docs-json`. مخطط OpenAPI يحدد أجسام الطلب والاستجابة والأنواع. يولّد الاختبار العقد من Nest ويقارنه بالملف.
-- تتضمن مجموعة Postman 46 طلباً تغطي العمليات الـ45، مع مثالين لمزامنة البريد. اضبط `baseUrl` دون `/v1`، واحفظ `accessToken` للعميل و`staffAccessToken` للإدارة والقيم المؤقتة محلياً في بيئة خاصة. نفّذ الطلبات فرادى باستخدام حسابات اختبار. [مجموعة Postman](postman_collection.json)
-- استخدم `Authorization: Bearer <API_ACCESS_TOKEN>` للعمليات المحمية. استخدم `Content-Type: application/json` عند إرسال جسم JSON. أرسل `Idempotency-Key` عند provisioning وتأكيد تغيير الهاتف وتأكيد بريد Google.
+- تتضمن مجموعة Postman الافتراضية 54 طلباً تغطي العمليات الـ53، مع مثالين لمزامنة البريد. اضبط `baseUrl` دون `/v1` واحفظ `accessToken` للعميل والقيم المؤقتة محلياً في بيئة خاصة. تتضمن مجموعة Batch 03 المستهدفة 91 طلباً. [مجموعة Postman الافتراضية](postman_collection.json) · [المجموعة المستهدفة](docs/frontend/batch-03/postman_collection.json)
+- استخدم `Authorization: Bearer <API_ACCESS_TOKEN>` لعمليات العملاء المحمية. تتطلب عمليات Staff والإدارة جلسة Staff عبر HTTPS، مع `Origin` و`X-CSRF-Token` للطلبات غير الآمنة. استخدم `Content-Type: application/json` عند إرسال جسم JSON. أرسل `Idempotency-Key` عند provisioning وتأكيد تغيير الهاتف وتأكيد بريد Google. [عقد Staff والإدارة](docs/frontend/batch-03/FRONTEND_INTEGRATION.md)
 - يحمل الرد `X-Request-Id` للتشخيص و`Cache-Control: no-store`. يرد `Retry-After` بالثواني مع حد HTTP عند إرساله من الخادم. اضبط أصل SPA ضمن CORS، واقرأ الرأسين المكشوفين للمتصفح. [أكواد الأخطاء](API_ERROR_CODES.md)
 
 ## Geography وCatalog وFiles
 
-| المسارات | الإتاحة |
-|---|---|
-| `GET /v1/governorates` و`GET /v1/governorates/{id}/areas` | عامة. استخدم المعرّف الرقمي للمحافظة ومعرّف المنطقة النصي. |
-| `POST /v1/locations/resolve` | عام. أرسل `latitude` و`longitude` كرقمين حتى ست منازل عشرية. يعيد المنطقة والمحافظة و`isCovered` استناداً إلى الحدود المحلية، من دون حفظ عنوان. الحد الافتراضي لكل دقيقة 30 طلباً لكل IP و600 إجمالاً. يعيد `429` مع `Retry-After` عند بلوغ الحد. |
-| `/v1/addresses` و`/v1/addresses/{id}` | حساب عميل نشط من تطبيق واتصال مؤهلين، وصلاحية `addresses.*` بالنطاق `OWN`. تُستخدم UUID للعناوين ويعيد طلب عنوان عميل آخر `404`. |
-| `GET /v1/services` و`GET /v1/services/{serviceId}` و`GET /v1/services/{serviceId}/packages` و`GET /v1/packages/{packageId}` | عامة. تعرض الخدمات والباقات النشطة بمعرّفات رقمية. تحتاج قاعدة جديدة إلى بيانات Catalog ونشر السجلات المعتمدة قبل ظهورها. |
-| `/v1/admin/governorates` و`/v1/admin/areas` و`/v1/admin/delivery-zones` | عقود إدارية تتطلب حساب `ADMIN` نشطاً من تطبيق Staff واتصال مؤهلين وصلاحية `ALL` وAdmin MFA موثّقاً من الخادم. تبقى مغلقة في الإنتاج إلى حين دعم إثبات Admin MFA. تُحفظ تغييرات الكتابة وسجلات التدقيق معاً. |
-| `/v1/admin/services` و`/v1/admin/service-components` و`/v1/admin/packages` و`/v1/admin/files` ومساراتها الفرعية | عقود إدارية معروضة في OpenAPI ومغلقة حالياً بانتظار Staff IAM وAdmin MFA الموثّق من الخادم. تتطلب الكتابة تكامل التدقيق أيضاً. صلاحية تعديل مكوّنات الخدمات مؤجلة في المصفوفة. |
+| المسارات                                                                                                                    | الإتاحة                                                                                                                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/governorates` و`GET /v1/governorates/{id}/areas`                                                                   | عامة. استخدم المعرّف الرقمي للمحافظة ومعرّف المنطقة النصي.                                                                                                                                                                                       |
+| `POST /v1/locations/resolve`                                                                                                | عام. أرسل `latitude` و`longitude` كرقمين حتى ست منازل عشرية. يعيد المنطقة والمحافظة و`isCovered` استناداً إلى الحدود المحلية، من دون حفظ عنوان. الحد الافتراضي لكل دقيقة 30 طلباً لكل IP و600 إجمالاً. يعيد `429` مع `Retry-After` عند بلوغ الحد. |
+| `/v1/addresses` و`/v1/addresses/{id}`                                                                                       | حساب عميل نشط من تطبيق واتصال مؤهلين، وصلاحية `addresses.*` بالنطاق `OWN`. تُستخدم UUID للعناوين ويعيد طلب عنوان عميل آخر `404`.                                                                                                                |
+| `GET /v1/services` و`GET /v1/services/{serviceId}` و`GET /v1/services/{serviceId}/packages` و`GET /v1/packages/{packageId}` | عامة. تعرض الخدمات والباقات النشطة بمعرّفات رقمية. تحتاج قاعدة جديدة إلى بيانات Catalog ونشر السجلات المعتمدة قبل ظهورها.                                                                                                                       |
+| `/v1/admin/governorates` و`/v1/admin/areas` و`/v1/admin/delivery-zones`                                                     | تخضع لبوابة الإصدار R4. يتطلب الوصول جلسة Staff صالحة لحساب `ADMIN` نشطاً وصلاحية `ALL` المطابقة للعملية. تُحفظ تغييرات الكتابة وسجلات التدقيق معاً.                                                                                              |
+| `/v1/admin/services` و`/v1/admin/service-components` و`/v1/admin/packages` و`/v1/admin/files` ومساراتها الفرعية             | تخضع عمليات Catalog لبوابة R5 وعمليات Files لبوابة R6. يحدد العقد المستهدف صلاحية `ALL` لكل عملية، بما فيها تعديل مكوّنات الخدمات.                                                                                                              |
 
 تحدد وثيقة OpenAPI طرق HTTP ومعرّفات المسارات وأجسام الطلب والاستجابة. مثال رفع الصورة يستخدم `multipart/form-data` مع الحقول `file` و`purpose` و`mimeType` و`sizeBytes`، ويدعم `checksum` اختيارياً. [OpenAPI](openapi.json) · [أكواد الأخطاء](API_ERROR_CODES.md)
 

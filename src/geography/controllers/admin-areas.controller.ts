@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Patch, Res, UseGuards } from "@nestjs/common";
+import { RequireAdminRelease } from '../../admin/admin-release.js';
+import {
+  Body,
+  Controller,
+  Get,
+  Patch,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 
 import {
   ApiTags,
@@ -9,79 +18,79 @@ import {
   ApiUnauthorizedResponse,
   ApiForbiddenResponse,
   ApiInternalServerErrorResponse,
-} from "@nestjs/swagger";
-import type { Response } from "express";
+} from '@nestjs/swagger';
+import type { Response } from 'express';
 
-import { RequirePermission } from "../../auth/access-policy.js";
-import { requireServerRequestId } from "../../common/require-server-request-id.js";
-import { PermissionScope } from "../../roles/permission-scope.enum.js";
-import { CurrentIdentity } from "../../auth/current-identity.decorator.js";
-import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
+import {
+  AuthenticationIntent,
+  RequirePermission,
+} from '../../auth/access-policy.js';
+import { AuditCorrelation } from '../../audit/audit-event.js';
+import { PermissionScope } from '../../roles/permission-scope.enum.js';
+import type { AuthRequest } from '../../auth/auth-request.interface.js';
 
-import { PermissionRegistry as P } from "../../permissions/permission-registry.js";
-import { GeographyAdminGuard } from "./geography-admin.guard.js";
+import { PermissionRegistry as P } from '../../permissions/permission-registry.js';
+import { GeographyAdminGuard } from './geography-admin.guard.js';
 
-import { AreasService } from "../services/areas.service.js";
-import { GeographyAccessService } from "../services/geography-access.service.js";
+import { AreasService } from '../services/areas.service.js';
 
-import { AdminAreaView } from "../dto/admin-area-view.dto.js";
-import { AssignAreasToDeliveryZoneDto } from "../dto/assign-areas-to-delivery-zone.dto.js";
+import { AdminAreaView } from '../dto/admin-area-view.dto.js';
+import { AssignAreasToDeliveryZoneDto } from '../dto/assign-areas-to-delivery-zone.dto.js';
 
-@ApiTags("Admin / Areas")
+@ApiTags('Admin / Areas')
 @ApiBearerAuth()
 @ApiUnauthorizedResponse()
 @ApiForbiddenResponse({
-  description: "Eligible ADMIN with the ALL grant and verified MFA required",
+  description: 'Trusted Staff Admin session and the exact ALL grant required',
 })
 @UseGuards(GeographyAdminGuard)
-@Controller("admin/areas")
+@RequireAdminRelease('R4')
+@Controller('admin/areas')
 export class AdminAreasController {
-  constructor(
-    private readonly areasService: AreasService,
-    private readonly geographyAccessService: GeographyAccessService,
-  ) {}
+  constructor(private readonly areasService: AreasService) {}
 
   @Get()
-  @RequirePermission(P.AREAS_READ.code, [PermissionScope.ALL])
+  @RequirePermission(
+    P.AREAS_READ.code,
+    [PermissionScope.ALL],
+    AuthenticationIntent.STAFF_PROTECTED,
+    { challengeWhenMissing: true },
+  )
   @ApiOkResponse({
     type: AdminAreaView,
     isArray: true,
   })
-  async findAll(
-    @CurrentIdentity() identity: JwtIdentity,
-  ): Promise<AdminAreaView[]> {
-    await this.geographyAccessService.requireAdmin(identity, P.AREAS_READ.code);
-
+  findAll(): Promise<AdminAreaView[]> {
     return this.areasService.findAllForAdmin();
   }
 
-  @Patch("delivery-zone")
+  @Patch('delivery-zone')
   @ApiInternalServerErrorResponse({
     description:
-      "The assignments and their audit records could not be committed",
+      'The assignments and their audit records could not be committed',
   })
-  @RequirePermission(P.AREAS_UPDATE.code, [PermissionScope.ALL])
+  @RequirePermission(
+    P.AREAS_UPDATE.code,
+    [PermissionScope.ALL],
+    AuthenticationIntent.STAFF_PROTECTED,
+    { challengeWhenMissing: true },
+  )
   @ApiOkResponse({
     type: AdminAreaView,
     isArray: true,
   })
   @ApiNotFoundResponse({
-    description: "AREAS_NOT_FOUND or DELIVERY_ZONE_NOT_FOUND",
+    description: 'AREAS_NOT_FOUND or DELIVERY_ZONE_NOT_FOUND',
   })
   @ApiBadRequestResponse()
   async assignDeliveryZone(
-    @CurrentIdentity() identity: JwtIdentity,
+    @Req() { authentication }: AuthRequest,
     @Body() dto: AssignAreasToDeliveryZoneDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AdminAreaView[]> {
-    const actorId = await this.geographyAccessService.requireAdmin(
-      identity,
-      P.AREAS_UPDATE.code,
-    );
-
     return this.areasService.assignDeliveryZone(dto, {
-      actorId,
-      requestId: requireServerRequestId(response),
+      authentication,
+      request: AuditCorrelation.fromResponse(response),
     });
   }
 }

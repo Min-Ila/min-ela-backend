@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DataSource, EntityManager, Repository } from "typeorm";
 
+import { AuditCorrelation } from "../../audit/audit-event.js";
+import { ForbiddenException } from "@nestjs/common";
+import type { GeographyAccessService } from "./geography-access.service.js";
 import { AuditService } from "../../audit/audit.service.js";
 import { Governorate } from "../entities/governorate.entity.js";
 import { GovernoratesService } from "./governorates.service.js";
@@ -17,12 +20,21 @@ describe("GovernoratesService", () => {
     getRepository: () => repository,
   } as unknown as EntityManager;
   const dataSource = {
-    transaction: async (work: (manager: EntityManager) => Promise<unknown>) =>
-      work(manager),
+    transaction: async (
+      _isolation: string,
+      work: (manager: EntityManager) => Promise<unknown>,
+    ) => work(manager),
   } as DataSource;
   const audit = new AuditService();
   const append = vi.spyOn(audit, "append");
-  const context = { actorId: "local-admin", requestId: "request-1" };
+  const requireCurrentAdmin = vi.fn();
+  const context = {
+    authentication: undefined,
+    actorId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    request: AuditCorrelation.fromResponse({
+      getHeader: () => "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    }),
+  };
 
   function makeGovernorate(isActive = false): Governorate {
     return Object.assign(new Governorate(), {
@@ -37,11 +49,13 @@ describe("GovernoratesService", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     append.mockResolvedValue(undefined);
+    requireCurrentAdmin.mockResolvedValue(context.actorId);
 
     service = new GovernoratesService(
       repository as unknown as Repository<Governorate>,
       dataSource,
       audit,
+      { requireCurrentAdmin } as unknown as GeographyAccessService,
     );
   });
 
@@ -98,7 +112,10 @@ describe("GovernoratesService", () => {
 
     expect(result.isActive).toBe(true);
     expect(append).toHaveBeenCalledExactlyOnceWith(manager, {
-      ...context,
+      principal: { type: "USER", actorId: context.actorId },
+      request: context.request,
+      eventCategory: "BUSINESS",
+      eventVersion: 1,
       action: "GOVERNORATE_STATUS_CHANGED",
       entityType: "governorate",
       entityId: "1",
@@ -127,6 +144,20 @@ describe("GovernoratesService", () => {
     });
 
     expect(repository.save).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
+  });
+
+  it("checks the exact grant in the transaction before domain lookup", async () => {
+    requireCurrentAdmin.mockRejectedValue(new ForbiddenException());
+    await expect(
+      service.changeStatus(1, { isActive: true }, context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(requireCurrentAdmin).toHaveBeenCalledExactlyOnceWith(
+      manager,
+      context.authentication,
+      "governorates.update",
+    );
+    expect(repository.findOne).not.toHaveBeenCalled();
     expect(append).not.toHaveBeenCalled();
   });
 });

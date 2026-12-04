@@ -6,6 +6,10 @@ import { fileURLToPath } from 'node:url';
 import type { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import {
+  AuditCorrelation,
+  userAuditContext,
+} from '../../../src/audit/audit-event.js';
 import { AuditService } from '../../../src/audit/audit.service.js';
 import {
   AuditLogEntity,
@@ -30,7 +34,10 @@ import { UserEntity } from '../../../src/users/user.entity.js';
 import { UserStatus } from '../../../src/users/user-status.enum.js';
 import { UsersService } from '../../../src/users/users.service.js';
 
-import { migrateTestDatabase, migrations } from '../../support/postgres.js';
+import {
+  connectEmptyTestDatabase,
+  migrations,
+} from '../../support/postgres.js';
 
 const testPort = process.env.POSTGRES_TEST_PORT;
 
@@ -56,7 +63,8 @@ describe.skipIf(testPort === undefined)(
     };
 
     beforeAll(async () => {
-      ({ db, applied: migrated } = await migrateTestDatabase('min_ela_test'));
+      db = await connectEmptyTestDatabase('min_ela_test');
+      migrated = (await db.runMigrations()).map(({ name }) => name);
       roleId = (
         await db
           .getRepository(RoleEntity)
@@ -134,6 +142,7 @@ describe.skipIf(testPort === undefined)(
           })
           .sort(),
       );
+      expect(migrations).toHaveLength(31);
       expect(migrated).toEqual(migrations.map((migration) => migration.name));
       const entityFiles: string[] = [];
       for await (const file of glob('**/*.entity.ts', {
@@ -162,10 +171,14 @@ describe.skipIf(testPort === undefined)(
         'addresses',
         'areas',
         'audit_logs',
+        'auth_account_security',
+        'auth_mfa_factors',
+        'auth_sessions',
         'delivery_zones',
         'files',
         'governorates',
         'idempotency_keys',
+        'identity_provider_operations',
         'migrations',
         'packages',
         'permissions',
@@ -173,6 +186,8 @@ describe.skipIf(testPort === undefined)(
         'roles',
         'service_components',
         'services',
+        'staff_onboardings',
+        'staff_profiles',
         'users',
         'warehouses',
       ]);
@@ -182,6 +197,7 @@ describe.skipIf(testPort === undefined)(
         Object.values(RoleCode).sort(),
       );
       const permissions = await db.getRepository(PermissionEntity).find();
+      expect(permissions).toHaveLength(158);
       const catalog = ({ code, name }: { code: string; name: string }) =>
         `${code}:${name}`;
       expect(permissions.map(catalog).sort()).toEqual(
@@ -191,6 +207,7 @@ describe.skipIf(testPort === undefined)(
       const grants = await db.getRepository(RolePermissionEntity).find({
         relations: { role: true, permission: true },
       });
+      expect(grants).toHaveLength(196);
       expect(
         grants
           .map(
@@ -219,12 +236,114 @@ describe.skipIf(testPort === undefined)(
       );
       const adminId = roles.find(({ code }) => code === RoleCode.ADMIN)?.id;
       if (!adminId) throw new Error('ADMIN role is missing');
+      for (const { id } of roles) {
+        for (const code of [
+          'customers.contacts.search',
+          'customers.contacts.reveal',
+          'customers.addresses.read',
+          'audit.details.read',
+          'catalog.components.update',
+        ]) {
+          await expect(rolesService.getPermissionScope(id, code)).resolves.toBe(
+            id === adminId ? PermissionScope.ALL : null,
+          );
+        }
+        await expect(
+          rolesService.getPermissionScope(id, 'areas.create'),
+        ).resolves.toBeNull();
+      }
+      await expect(
+        rolesService.getPermissionScope(roleId, 'addresses.read'),
+      ).resolves.toBe(PermissionScope.OWN);
       await expect(
         rolesService.getPermissionScope(adminId, 'refunds.complete'),
       ).resolves.toBe(PermissionScope.ALL);
       await expect(
         rolesService.getPermissionScope(roleId, 'refunds.complete'),
       ).resolves.toBeNull();
+    });
+
+    it('adds the approved File evidence columns and partial indexes', async () => {
+      const columns = await db.query(
+        `SELECT column_name, data_type, character_maximum_length, is_nullable, column_default
+           FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'files'
+          ORDER BY ordinal_position`,
+      );
+      expect(columns).toHaveLength(23);
+      expect(columns.slice(11)).toEqual(
+        [
+          ['provider_asset_id', 'character varying', 200, 'YES', null],
+          ['provider_revision', 'character varying', 100, 'YES', null],
+          [
+            'original_verified_at',
+            'timestamp with time zone',
+            null,
+            'YES',
+            null,
+          ],
+          ['scan_passed_at', 'timestamp with time zone', null, 'YES', null],
+          ['scan_policy_version', 'character varying', 50, 'YES', null],
+          ['reconcile_generation', 'bigint', null, 'NO', '1'],
+          [
+            'reconcile_state',
+            'character varying',
+            16,
+            'NO',
+            "'IDLE'::character varying",
+          ],
+          ['reconcile_attempts', 'integer', null, 'NO', '0'],
+          ['reconcile_after', 'timestamp with time zone', null, 'YES', null],
+          ['reconcile_lease_token', 'uuid', null, 'YES', null],
+          [
+            'reconcile_lease_expires_at',
+            'timestamp with time zone',
+            null,
+            'YES',
+            null,
+          ],
+          ['reconcile_outcome_code', 'character varying', 50, 'YES', null],
+        ].map(
+          ([
+            column_name,
+            data_type,
+            character_maximum_length,
+            is_nullable,
+            column_default,
+          ]) => ({
+            column_name,
+            data_type,
+            character_maximum_length,
+            is_nullable,
+            column_default,
+          }),
+        ),
+      );
+      expect(
+        await db.query(
+          `SELECT index_class.relname AS name, pg_get_indexdef(indexrelid, 1, true) AS first,
+                pg_get_indexdef(indexrelid, 2, true) AS second, indnatts AS columns,
+                pg_get_expr(indpred, indrelid) AS predicate
+           FROM pg_index JOIN pg_class AS index_class ON index_class.oid = indexrelid
+          WHERE indrelid = 'public.files'::regclass AND indpred IS NOT NULL
+          ORDER BY name`,
+        ),
+      ).toEqual([
+        {
+          name: 'idx_files_reconcile_due',
+          first: 'reconcile_after',
+          second: 'id',
+          columns: 2,
+          predicate: "((reconcile_state)::text = 'DUE'::text)",
+        },
+        {
+          name: 'idx_files_reconcile_running',
+          first: 'reconcile_lease_expires_at',
+          second: 'id',
+          columns: 2,
+          predicate: "((reconcile_state)::text = 'RUNNING'::text)",
+        },
+      ]);
     });
 
     it('round-trips an account with generated defaults and uses case-insensitive lookups', async () => {
@@ -317,6 +436,55 @@ describe.skipIf(testPort === undefined)(
       expect(await repository.countBy({ phone })).toBe(1);
     });
 
+    it('expands audit on a fresh install with nullable metadata and bounded checks', async () => {
+      const columns = await db.query(`
+        SELECT column_name, data_type, character_maximum_length, is_nullable, column_default
+        FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'audit_logs'
+          AND column_name IN ('actor_ref', 'event_category', 'event_version',
+                             'operation_id', 'reason_code', 'purpose_code')
+        ORDER BY column_name
+      `);
+      expect(columns).toEqual(
+        [
+          ['actor_ref', 'character varying', 200],
+          ['event_category', 'character varying', 16],
+          ['event_version', 'smallint', null],
+          ['operation_id', 'uuid', null],
+          ['purpose_code', 'character varying', 50],
+          ['reason_code', 'character varying', 50],
+        ].map(([column_name, data_type, character_maximum_length]) => ({
+          column_name,
+          data_type,
+          character_maximum_length,
+          is_nullable: 'YES',
+          column_default: null,
+        })),
+      );
+      expect(
+        await db.query(`
+        SELECT e.enumlabel AS value
+        FROM pg_enum e
+        JOIN pg_type t ON t.oid = e.enumtypid
+        JOIN pg_namespace n ON n.oid = t.typnamespace
+        WHERE n.nspname = 'public' AND t.typname = 'workflow_actor_type_enum'
+        ORDER BY e.enumsortorder
+      `),
+      ).toEqual(
+        ['USER', 'SYSTEM', 'WORKER', 'BOOTSTRAP'].map((value) => ({ value })),
+      );
+
+      const checks = await db.query(`
+        SELECT conname FROM pg_catalog.pg_constraint
+        WHERE conrelid = 'public.audit_logs'::regclass AND contype = 'c'
+        ORDER BY conname
+      `);
+      expect(checks).toEqual([
+        { conname: 'CHK_audit_logs_event_category' },
+        { conname: 'CHK_audit_logs_event_version' },
+      ]);
+    });
+
     it('enforces both new foreign keys and the actor-independent durable proof constraint', async () => {
       const proofId = randomUUID();
       const missingUserId = randomUUID();
@@ -373,6 +541,9 @@ describe.skipIf(testPort === undefined)(
           actorType: WorkflowActorType.USER,
           entityType: 'user',
           action: 'USER_CREATED',
+          eventCategory: 'SECURITY',
+          eventVersion: 1,
+          requestId: randomUUID(),
         }),
       ).rejects.toMatchObject({ code: '23503', constraint: 'FK_audit_actor' });
     });
@@ -467,11 +638,15 @@ describe.skipIf(testPort === undefined)(
           });
         }
         await new AuditService().append(manager, {
-          actorId: String(account.id),
+          ...userAuditContext(
+            account.id,
+            AuditCorrelation.fromResponse({ getHeader: () => randomUUID() }),
+          ),
+          eventCategory: 'SECURITY',
           entityId: String(account.id),
           action: 'USER_EMAIL_UPDATED',
           entityType: 'user',
-          requestId: randomUUID(),
+          afterValue: { changedFields: ['email'], recoveryProtectionHours: 24 },
         });
         return { expired, expiredSecond, live, pending, unrelated };
       });

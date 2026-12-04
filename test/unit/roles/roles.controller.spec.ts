@@ -53,9 +53,18 @@ describe('RolesController', () => {
 
   describe('findAll', () => {
     it('should return all roles', async () => {
-      rolesService.findAll.mockResolvedValue([mockRole]);
+      const roles = [
+        { id: 1, code: RoleCode.ADMIN, name: 'Stored Admin' },
+        mockRole,
+        { id: 10, code: RoleCode.OPERATIONS, name: 'Stored Operations' },
+        { id: 12, code: RoleCode.INVENTORY, name: 'Stored Inventory' },
+        { id: 20, code: RoleCode.FIELD_TEAM_LEADER, name: 'Stored Leader' },
+      ];
+      rolesService.findAll.mockResolvedValue(
+        roles.map((role) => ({ ...role, users: [{ id: 'private' }] })),
+      );
 
-      expect(await controller.findAll()).toEqual([mockRole]);
+      expect(await controller.findAll()).toEqual(roles);
 
       expect(rolesService.findAll).toHaveBeenCalledTimes(1);
     });

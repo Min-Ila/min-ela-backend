@@ -1,5 +1,7 @@
+import type { QueryRunner } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 
+import { SeedPermissions1796052802842 } from '../../../src/database/migrations/1796052802842-SeedPermissions.js';
 import { PermissionRegistry as P } from '../../../src/permissions/permission-registry.js';
 
 import type { PermissionCode } from '../../../src/permissions/permission-registry.js';
@@ -12,6 +14,44 @@ import {
 import { RoleCode } from '../../../src/roles/role-code.enum.js';
 import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
 
+const privacyCodes = [
+  'customers.contacts.search',
+  'customers.contacts.reveal',
+  'customers.addresses.read',
+  'audit.details.read',
+] as const;
+
+interface Definition {
+  code: string;
+  name: string;
+}
+
+interface GrantTriple {
+  roleCode: string;
+  permissionCode: string;
+  scope: string;
+}
+
+async function readHistoricalSeed() {
+  // Capture the historical seed's bound data without a database connection.
+  const payloads: unknown[][] = [];
+  const query: QueryRunner['query'] = async (_sql, parameters?: unknown) => {
+    if (!Array.isArray(parameters) || typeof parameters[0] !== 'string') {
+      throw new Error('Expected a historical RBAC seed payload');
+    }
+    const rows = JSON.parse(parameters[0]);
+    payloads.push(rows);
+    return rows;
+  };
+  await new SeedPermissions1796052802842().up({ query } as QueryRunner);
+  expect(payloads).toHaveLength(2);
+  const [definitions, grants] = payloads;
+  return {
+    definitions: definitions as Definition[],
+    grants: grants as GrantTriple[],
+  };
+}
+
 describe('Permission Registry & Matrix', () => {
   const roles = Object.values(RoleCode);
   const permissions = Object.values(P);
@@ -21,6 +61,9 @@ describe('Permission Registry & Matrix', () => {
   );
 
   const allGrants = Object.values(PermissionMatrix).flat();
+  const triples = roles.flatMap((roleCode) =>
+    PermissionMatrix[roleCode].map((grant) => ({ roleCode, ...grant })),
+  );
 
   function getScope(
     role: RoleCode,
@@ -37,8 +80,30 @@ describe('Permission Registry & Matrix', () => {
   // ==========================================
 
   describe('Permission Registry', () => {
-    it('should contain permissions', () => {
-      expect(permissions.length).toBeGreaterThan(0);
+    it('should contain 158 permission definitions', () => {
+      expect(permissions).toHaveLength(158);
+    });
+
+    it('adds only the privacy definitions and preserves every historical code and name', async () => {
+      const historical = await readHistoricalSeed();
+      expect(historical.definitions).toHaveLength(154);
+      const baselineCodes = new Set(
+        historical.definitions.map(({ code }) => code),
+      );
+      const normalize = ({ code, name }: Definition) => `${code}/${name}`;
+      expect(
+        permissions
+          .filter(({ code }) => baselineCodes.has(code))
+          .map(normalize)
+          .sort(),
+      ).toEqual(historical.definitions.map(normalize).sort());
+      expect(
+        permissions
+          .filter(({ code }) => !baselineCodes.has(code))
+          .map(({ code }) => code)
+          .sort(),
+      ).toEqual([...privacyCodes].sort());
+      expect(registeredCodes.has('areas.create')).toBe(true);
     });
 
     it('should have unique permission codes', () => {
@@ -80,15 +145,83 @@ describe('Permission Registry & Matrix', () => {
 
   describe('Matrix Integrity', () => {
     it('should contain exactly the five approved roles', () => {
-      expect(Object.keys(PermissionMatrix).sort()).toEqual(
-        [
-          'ADMIN',
-          'CUSTOMER',
-          'OPERATIONS',
-          'INVENTORY',
-          'FIELD_TEAM_LEADER',
-        ].sort(),
-      );
+      const fixedRoles = [
+        'ADMIN',
+        'CUSTOMER',
+        'OPERATIONS',
+        'INVENTORY',
+        'FIELD_TEAM_LEADER',
+      ].sort();
+      expect([...roles].sort()).toEqual(fixedRoles);
+      expect(Object.keys(PermissionMatrix).sort()).toEqual(fixedRoles);
+    });
+
+    it('adds only the ADMIN component update grant to the M03 baseline', async () => {
+      const historical = await readHistoricalSeed();
+      expect(historical.grants).toHaveLength(192);
+      const normalize = ({ roleCode, permissionCode, scope }: GrantTriple) =>
+        `${roleCode}/${permissionCode}/${scope}`;
+      const baseline = new Set(historical.grants.map(normalize));
+      expect(baseline.delete('ADMIN/areas.create/ALL')).toBe(true);
+      for (const code of privacyCodes) baseline.add(`ADMIN/${code}/ALL`);
+      expect(baseline.size).toBe(195);
+
+      const current = new Set(triples.map(normalize));
+      expect([...baseline].filter((grant) => !current.has(grant))).toEqual([]);
+      expect([...current].filter((grant) => !baseline.has(grant))).toEqual([
+        'ADMIN/catalog.components.update/ALL',
+      ]);
+    });
+
+    it('matches the M04 role and scope totals', () => {
+      expect(allGrants).toHaveLength(196);
+      expect(
+        Object.fromEntries(
+          roles.map((role) => [role, PermissionMatrix[role].length]),
+        ),
+      ).toEqual({
+        ADMIN: 80,
+        CUSTOMER: 35,
+        OPERATIONS: 34,
+        INVENTORY: 21,
+        FIELD_TEAM_LEADER: 26,
+      });
+      const countByScope = (grants: typeof allGrants) =>
+        Object.fromEntries(
+          Object.values(PermissionScope).map((scope) => [
+            scope,
+            grants.filter((grant) => grant.scope === scope).length,
+          ]),
+        );
+      expect(countByScope(allGrants)).toEqual({
+        ALL: 79,
+        OWN: 54,
+        WAREHOUSE: 43,
+        ASSIGNED: 20,
+        TEAM: 0,
+      });
+      expect(countByScope([...PermissionMatrix[RoleCode.ADMIN]])).toEqual({
+        ALL: 74,
+        OWN: 6,
+        WAREHOUSE: 0,
+        ASSIGNED: 0,
+        TEAM: 0,
+      });
+    });
+
+    it('keeps preparation completion exclusive to INVENTORY at WAREHOUSE scope', () => {
+      expect(
+        triples.filter(
+          ({ permissionCode }) =>
+            permissionCode === 'tasks.preparation.complete',
+        ),
+      ).toEqual([
+        {
+          roleCode: 'INVENTORY',
+          permissionCode: 'tasks.preparation.complete',
+          scope: 'WAREHOUSE',
+        },
+      ]);
     });
 
     it('should only grant registered permissions', () => {
@@ -139,6 +272,22 @@ describe('Permission Registry & Matrix', () => {
   // ==========================================
 
   describe('Deferred Permissions', () => {
+    it('leaves exactly three definitions ungranted', () => {
+      const grantedCodes = new Set<string>(
+        allGrants.map(({ permissionCode }) => permissionCode),
+      );
+      const ungranted = [...registeredCodes].filter(
+        (code) => !grantedCodes.has(code),
+      );
+      expect(grantedCodes.size).toBe(155);
+      expect(ungranted.sort()).toEqual([
+        'areas.create',
+        'pricing.taxes.create',
+        'pricing.taxes.replace',
+      ]);
+      expect([...DeferredPermissionCodes].sort()).toEqual(ungranted);
+    });
+
     it('should have unique deferred permission codes', () => {
       expect(new Set(DeferredPermissionCodes).size).toBe(
         DeferredPermissionCodes.length,

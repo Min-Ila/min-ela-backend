@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 import { z } from 'zod';
 
 const integer = (min: number, max: number) =>
@@ -6,6 +8,50 @@ const integer = (min: number, max: number) =>
     .transform(Number)
     .pipe(z.number().int().min(min).max(max));
 const port = integer(1, 65535);
+
+export const clamAvSettings = z
+  .object({
+    CLAMAV_HOST: z
+      .string()
+      .max(253)
+      .refine(
+        (host) =>
+          isIP(host) !== 0 ||
+          host
+            .split('.')
+            .every((label) =>
+              /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label),
+            ),
+      )
+      .optional(),
+    CLAMAV_PORT: port.optional(),
+    CLAMAV_SCAN_TIMEOUT_MS: integer(1, 60_000).optional(),
+    CLAMAV_MAX_CONCURRENT_SCANS: integer(1, 8).optional(),
+    CLAMAV_MAX_SIGNATURE_AGE_SECONDS: integer(1, 172_800).optional(),
+    CLAMAV_SCAN_POLICY_VERSION: z
+      .string()
+      .max(50)
+      .regex(/^[a-z0-9][a-z0-9._-]*$/i)
+      .optional(),
+  })
+  .superRefine((settings, context) => {
+    if (Object.values(settings).every((value) => value === undefined)) return;
+    for (const field of [
+      'CLAMAV_HOST',
+      'CLAMAV_SCAN_TIMEOUT_MS',
+      'CLAMAV_MAX_SIGNATURE_AGE_SECONDS',
+      'CLAMAV_SCAN_POLICY_VERSION',
+    ] as const) {
+      if (settings[field] === undefined) {
+        context.addIssue({
+          code: 'custom',
+          path: [field],
+          message: 'Required when configuring the private scanner',
+        });
+      }
+    }
+  });
+
 const boolean = z
   .enum(['true', 'false'])
   .transform((value) => value === 'true');
@@ -301,7 +347,8 @@ const envSchema = databaseSchema
         message: 'Requires an explicit allowlist',
       });
     }
-  });
+  })
+  .and(clamAvSettings);
 
 export type Environment = z.infer<typeof envSchema>;
 export type DatabaseEnvironment = z.infer<typeof databaseSchema>;

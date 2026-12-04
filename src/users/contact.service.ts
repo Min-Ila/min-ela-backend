@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
 import { z } from 'zod';
 
+import { type AuditRequest, userAuditContext } from '../audit/audit-event.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AccessContext } from '../auth/auth-request.interface.js';
 import { eligibleCustomerConnections } from '../auth/customer-application.js';
@@ -119,7 +120,7 @@ export class ContactService {
     );
   }
 
-  async syncEmail(actor: Actor, requestId: string) {
+  async syncEmail(actor: Actor, auditRequest: AuditRequest) {
     const before = await this.account(actor);
     const { provider, connection } = await this.provider(actor);
     const email = this.verifiedEmail(provider);
@@ -140,11 +141,11 @@ export class ContactService {
       if (before.revision !== current.revision) throw this.staleOperation();
       await this.users.updateContact(manager, current.user.id, 'email', email);
       await this.audit.append(manager, {
-        actorId: current.user.id,
+        ...userAuditContext(current.user.id, auditRequest),
+        eventCategory: 'SECURITY',
         action: 'USER_EMAIL_UPDATED',
         entityType: 'user',
         entityId: current.user.id,
-        requestId,
         afterValue: {
           changedFields: ['email'],
           recoveryProtectionHours: RECOVERY_PROTECTION_HOURS,
@@ -206,7 +207,7 @@ export class ContactService {
     operationId: string,
     code: string,
     key: string | undefined,
-    requestId: string,
+    auditRequest: AuditRequest,
   ) {
     this.requireCustomer(actor);
     this.emailAuthorization(actor, actor.identity.connection);
@@ -255,7 +256,7 @@ export class ContactService {
     assertFresh();
     if (email !== this.verifiedGoogleEmail(latest.provider))
       throw this.staleOperation();
-    return this.commitContactChange(actor, request, requestId, (current) => {
+    return this.commitContactChange(actor, request, auditRequest, (current) => {
       if (operation.revision !== current.revision) throw this.staleOperation();
       return {
         field: 'email',
@@ -392,7 +393,7 @@ export class ContactService {
     actor: Actor,
     operationId: string,
     key: string | undefined,
-    requestId: string,
+    auditRequest: AuditRequest,
   ) {
     this.requireCustomer(actor);
     const request = this.idempotency.identify(
@@ -405,7 +406,7 @@ export class ContactService {
     return this.commitContactChange(
       actor,
       request,
-      requestId,
+      auditRequest,
       async (account) => {
         const authorization = this.phoneAuthorization(actor, connection);
         const operation = await this.loadOperation(
@@ -443,7 +444,7 @@ export class ContactService {
   private async commitContactChange(
     actor: Actor,
     request: ContactRequest,
-    requestId: string,
+    auditRequest: AuditRequest,
     authorize: (account: Account) => ContactMutation | Promise<ContactMutation>,
   ) {
     const { auth0Id } = actor.identity;
@@ -491,19 +492,25 @@ export class ContactService {
             value,
           );
           await this.audit.append(manager, {
-            actorId: account.user.id,
-            action:
-              field === 'phone' ? 'USER_PHONE_UPDATED' : 'USER_EMAIL_UPDATED',
+            ...userAuditContext(account.user.id, auditRequest),
+            eventCategory: 'SECURITY',
             entityType: 'user',
             entityId: account.user.id,
-            requestId,
-            afterValue:
-              field === 'phone'
-                ? { changedFields: ['phone'], workflow: 'phone_change' }
-                : {
+            ...(field === 'phone'
+              ? {
+                  action: 'USER_PHONE_UPDATED',
+                  afterValue: {
+                    changedFields: ['phone'],
+                    workflow: 'phone_change',
+                  },
+                }
+              : {
+                  action: 'USER_EMAIL_UPDATED',
+                  afterValue: {
                     changedFields: ['email'],
                     recoveryProtectionHours: RECOVERY_PROTECTION_HOURS,
                   },
+                }),
           });
           await this.idempotency.complete(
             manager,

@@ -11,7 +11,7 @@ import {
   CLAIM_PROOF,
   FINISH_PROOF_CLAIM,
 } from './otp-proof.scripts.js';
-import { RESERVE_OTP, VERIFY_OTP } from './otp.scripts.js';
+import { RESERVE_OTP, VERIFY_OTP, VERIFY_STAFF_OTP } from './otp.scripts.js';
 
 const POLICY = {
   ttl: 300,
@@ -31,6 +31,17 @@ export interface PhoneClaim {
 }
 
 export type RegistrationPhoneClaim = PhoneClaim;
+
+export interface StaffContactOtp {
+  purpose: 'EMAIL' | 'PHONE';
+  onboardingId: string;
+  generation: string;
+  browserId: string;
+  subject: string;
+  loginAttemptId: string;
+  contact: string;
+  expiresAt: number;
+}
 
 export interface SocialOtpSession {
   tokenBinding: string;
@@ -90,6 +101,110 @@ export class OtpService {
     input: string,
   ): Promise<SendResult> {
     return this.send(auth0Id, input);
+  }
+
+  async sendStaffContactOtp(
+    input: StaffContactOtp,
+    email?: (contact: string, code: string) => Promise<unknown>,
+  ) {
+    const { prefix, binding, contact, subject } = this.staffContext(input);
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const ttl = Math.min(
+      POLICY.ttl,
+      Math.floor((input.expiresAt - Date.now()) / 1000),
+    );
+    if (ttl <= 0) throw this.invalidCode();
+    const challenge = `${prefix}:challenge:${binding}`;
+    const keys = [
+      challenge,
+      `${prefix}:unused:proof:${binding}`,
+      `${prefix}:cooldown:subject:${subject}`,
+      `${prefix}:cooldown:contact:${contact}`,
+      `${prefix}:sends:subject:${subject}`,
+      `${prefix}:sends:contact:${contact}`,
+      `${prefix}:sends:global`,
+      `${prefix}:verify:subject:${subject}`,
+      `${prefix}:unused:failure:${binding}`,
+      `${prefix}:unused:claim:${binding}`,
+      `${prefix}:attempts:${binding}`,
+    ];
+    const result = await this.redisOperation(() =>
+      this.redis
+        .getClient()
+        .eval(
+          RESERVE_OTP,
+          keys.length,
+          ...keys,
+          contact,
+          this.digest('staff-code', binding, code),
+          ttl,
+          POLICY.cooldown,
+          POLICY.window,
+          POLICY.sendLimit,
+          POLICY.globalLimit,
+          10,
+          '0',
+        ),
+    );
+    if (result === 'cooldown' || result === 'limited') throw this.rateLimit();
+    if (result !== 'reserved') throw this.unavailable();
+    try {
+      if (input.purpose === 'EMAIL') {
+        if (!email) throw this.unavailable();
+        await email(input.contact, code);
+      } else {
+        await this.sms.sendOtp(normalizePhoneNumber(input.contact), code);
+      }
+    } catch {
+      throw this.unavailable();
+    }
+    return { resendAfterSeconds: POLICY.cooldown };
+  }
+
+  async verifyStaffContactOtp(input: StaffContactOtp, code: string) {
+    if (!/^\d{6}$/.test(code) || Date.now() >= input.expiresAt)
+      throw this.invalidCode();
+    const { prefix, binding, subject } = this.staffContext(input);
+    const result = await this.redisOperation(() =>
+      this.redis
+        .getClient()
+        .eval(
+          VERIFY_STAFF_OTP,
+          3,
+          `${prefix}:challenge:${binding}`,
+          `${prefix}:attempts:${binding}`,
+          `${prefix}:verify:subject:${subject}`,
+          this.digest('staff-code', binding, code),
+        ),
+    );
+    if (result === 0) throw this.invalidCode();
+    if (result === -1) throw this.rateLimit();
+    if (
+      typeof result !== 'number' ||
+      !Number.isSafeInteger(result) ||
+      result < 0
+    )
+      throw this.unavailable();
+    return { expiresAt: Math.min(result, input.expiresAt) };
+  }
+
+  private staffContext(input: StaffContactOtp) {
+    return {
+      prefix: `${this.prefix}:staff:${input.purpose.toLowerCase()}`,
+      binding: this.digest(
+        'staff-binding',
+        input.purpose,
+        input.onboardingId,
+        input.generation,
+        input.browserId,
+        input.subject,
+        input.loginAttemptId,
+        input.contact,
+        String(input.expiresAt),
+      ),
+      contact: this.digest('staff-contact', input.purpose, input.contact),
+      subject: this.digest('staff-subject', input.purpose, input.subject),
+    };
   }
 
   async send(

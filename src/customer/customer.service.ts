@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { z } from 'zod';
 
+import { type AuditRequest, userAuditContext } from '../audit/audit-event.js';
 import { AuditService } from '../audit/audit.service.js';
 import { eligibleCustomerConnections } from '../auth/customer-application.js';
 import type { JwtIdentity } from '../auth/jwt-identity.interface.js';
@@ -74,7 +75,7 @@ export class CustomerService {
     identity: JwtIdentity,
     key: string | undefined,
     input: ProvisionCustomerDto,
-    requestId: string,
+    auditRequest: AuditRequest,
   ): Promise<{ status: number; body: MeView }> {
     const { auth0Id } = identity;
     const { firstName, lastName } = input;
@@ -136,11 +137,11 @@ export class CustomerService {
             role,
           });
           await this.audit.append(manager, {
-            actorId: user.id,
+            ...userAuditContext(user.id, auditRequest),
+            eventCategory: 'SECURITY',
             action: 'USER_CREATED',
             entityType: 'user',
             entityId: user.id,
-            requestId,
             afterValue: { role: role.code, status: user.status },
           });
           result = { status: HttpStatus.CREATED, body: toMeView(user) };

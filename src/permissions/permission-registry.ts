@@ -32,6 +32,23 @@ export const PermissionRegistry = {
   },
 
   // ==========================================
+  // Customer Administration
+  // ==========================================
+
+  CUSTOMERS_CONTACTS_SEARCH: {
+    code: 'customers.contacts.search',
+    name: 'البحث في بيانات اتصال العملاء',
+  },
+  CUSTOMERS_CONTACTS_REVEAL: {
+    code: 'customers.contacts.reveal',
+    name: 'كشف بيانات اتصال العميل',
+  },
+  CUSTOMERS_ADDRESSES_READ: {
+    code: 'customers.addresses.read',
+    name: 'عرض عناوين العميل',
+  },
+
+  // ==========================================
   // Roles & Permissions
   // ==========================================
 
@@ -94,6 +111,10 @@ export const PermissionRegistry = {
   FILES_DELETE: { code: 'files.delete', name: 'حذف ملف' },
 
   AUDIT_READ: { code: 'audit.read', name: 'عرض سجل التدقيق' },
+  AUDIT_DETAILS_READ: {
+    code: 'audit.details.read',
+    name: 'عرض تفاصيل سجل التدقيق',
+  },
 
   // ==========================================
   // Service Catalog

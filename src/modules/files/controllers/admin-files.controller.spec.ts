@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 
 import { Test } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import {
   afterAll,
@@ -13,23 +12,25 @@ import {
   vi,
 } from 'vitest';
 
-import { JwtVerificationService } from '../../../auth/jwt-verification.service.js';
+import { Reflector, APP_GUARD } from '@nestjs/core';
+import {
+  AccessPolicy,
+  AuthenticationIntent,
+} from '../../../auth/access-policy.js';
+import type { AuthRequest } from '../../../auth/auth-request.interface.js';
+import type { UserEntity } from '../../../users/user.entity.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { httpTestConfig } from '../../../../test/support/http.js';
 import { configureApp } from '../../../config/configure-app.js';
 import { PermissionRegistry } from '../../../permissions/permission-registry.js';
 import { PermissionScope } from '../../../roles/permission-scope.enum.js';
 import { RoleCode } from '../../../roles/role-code.enum.js';
-import { RolesService } from '../../../roles/roles.service.js';
 import { UserStatus } from '../../../users/user-status.enum.js';
-import { UsersService } from '../../../users/users.service.js';
 import {
   MAX_CATALOG_IMAGE_BYTES,
   CatalogImagePurpose,
 } from '../constants/catalog-image-policy.js';
-import { FileEntity } from '../entities/file.entity.js';
 import { FileStatus } from '../enums/file-status.enum.js';
-import { CloudinaryStorageService } from '../services/cloudinary-storage.service.js';
 import { FilesService } from '../services/files.service.js';
 import { AdminFilesController } from './admin-files.controller.js';
 import {
@@ -57,34 +58,65 @@ describe('AdminFilesController', () => {
     mimeType: 'image/png',
     sizeBytes: 3,
   };
-  const verifyAccessToken = vi.fn();
-  const findByAuth0Id = vi.fn();
+  const revalidate = vi.fn();
   const getPermissionScope = vi.fn();
   const files = {
     uploadCatalogImage: vi.fn(),
     finalizeCatalogImage: vi.fn(),
-    getAdminFileView: vi.fn(),
+    getStaffFileView: vi.fn(),
     deleteCatalogImage: vi.fn(),
   };
   let protectedApp: NestExpressApplication;
   let bindingApp: NestExpressApplication;
 
   beforeAll(async () => {
-    const verifier = {
-      provide: JwtVerificationService,
-      useValue: { verifyAccessToken },
-    };
+    const reflector = new Reflector();
     const protectedModule = await Test.createTestingModule({
       controllers: [AdminFilesController],
       providers: [
         httpTestConfig,
-        verifier,
         AdminFilesGuard,
-        FilesService,
-        { provide: getRepositoryToken(FileEntity), useValue: {} },
-        { provide: CloudinaryStorageService, useValue: {} },
-        { provide: UsersService, useValue: { findByAuth0Id } },
-        { provide: RolesService, useValue: { getPermissionScope } },
+        { provide: FilesService, useValue: files },
+        {
+          provide: APP_GUARD,
+          useValue: {
+            canActivate(context: ExecutionContext) {
+              const req = context.switchToHttp().getRequest<AuthRequest>();
+              if (
+                req.headers.cookie !== '__Host-staff_session=controller-fixture'
+              )
+                return true;
+              const policy = reflector.get(AccessPolicy, context.getHandler());
+              if (
+                policy?.kind !== 'permission' ||
+                policy.intent !== AuthenticationIntent.STAFF_PROTECTED
+              )
+                return true;
+              const account = {
+                id: userId,
+                auth0Id: identity.auth0Id,
+                roleId: 1,
+                status: UserStatus.ACTIVE,
+                role: { id: 1, code: RoleCode.ADMIN },
+              } as UserEntity;
+              req.authentication = {
+                kind: 'staff-session',
+                sessionId: 'controller-fixture',
+                account,
+              };
+              req.access = {
+                userId,
+                auth0Id: identity.auth0Id,
+                roleId: 1,
+                role: RoleCode.ADMIN,
+                permission: policy.code,
+                scope: getPermissionScope(1, policy.code),
+              };
+              req.revalidateStaffWrite = revalidate;
+              return true;
+            },
+          },
+        },
       ],
     }).compile();
     protectedApp =
@@ -95,11 +127,7 @@ describe('AdminFilesController', () => {
     // Isolate request binding for writes that are intentionally closed in production.
     const bindingModule = await Test.createTestingModule({
       controllers: [AdminFilesController],
-      providers: [
-        httpTestConfig,
-        verifier,
-        { provide: FilesService, useValue: files },
-      ],
+      providers: [httpTestConfig, { provide: FilesService, useValue: files }],
     })
       .overrideGuard(AdminFilesGuard)
       .useValue({
@@ -117,16 +145,9 @@ describe('AdminFilesController', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    verifyAccessToken.mockResolvedValue(identity);
-    findByAuth0Id.mockResolvedValue({
-      id: userId,
-      roleId: 1,
-      status: UserStatus.ACTIVE,
-      role: { id: 1, code: RoleCode.ADMIN },
-    });
     files.uploadCatalogImage.mockResolvedValue({ fileId });
     files.finalizeCatalogImage.mockResolvedValue(view);
-    files.getAdminFileView.mockResolvedValue(view);
+    files.getStaffFileView.mockResolvedValue(view);
   });
 
   afterAll(async () => {
@@ -143,67 +164,65 @@ describe('AdminFilesController', () => {
       .attach('file', image, 'cover.png');
   }
 
-  it('requires a bearer token and rejects unverified MFA', async () => {
+  it('rejects anonymous, bearer and client-asserted MFA credentials', async () => {
     const server = request(protectedApp.getHttpServer());
-    await server.get(`${path}/${fileId}`).expect(401);
+    await server.get(`${path}/${fileId}`).expect(403);
     await server
       .get(`${path}/${fileId}`)
       .set('Authorization', 'Bearer fixture')
       .set('X-MFA-Verified', 'true')
       .expect(403);
-    expect(findByAuth0Id).not.toHaveBeenCalled();
+    expect(getPermissionScope).not.toHaveBeenCalled();
   });
 
-  it('enforces the local grant and closes all writes while auditing is unavailable', async () => {
-    verifyAccessToken.mockResolvedValue({ ...identity, mfaVerified: true });
+  it('requires an admitted Staff session and the exact ALL grant', async () => {
     const server = request(protectedApp.getHttpServer());
-    await server
-      .get(`${path}/${fileId}`)
-      .set('Authorization', 'Bearer fixture')
-      .expect(403);
+    const cookie = '__Host-staff_session=controller-fixture';
+    getPermissionScope.mockReturnValue(PermissionScope.OWN);
+    await server.get(`${path}/${fileId}`).set('Cookie', cookie).expect(403);
     expect(getPermissionScope).toHaveBeenLastCalledWith(
       1,
       PermissionRegistry.FILES_READ.code,
     );
-    getPermissionScope.mockResolvedValue(PermissionScope.ALL);
+    expect(files.getStaffFileView).not.toHaveBeenCalled();
+    getPermissionScope.mockReturnValue(PermissionScope.ALL);
+    await server
+      .get(`${path}/${fileId}`)
+      .set('Cookie', cookie)
+      .expect(200, view);
+    expect(files.getStaffFileView).toHaveBeenCalledExactlyOnceWith(
+      fileId,
+      actor,
+      revalidate,
+    );
     await server
       .post(`${path}/uploads`)
       .set('Authorization', 'Bearer fixture')
-      .expect(503);
-    expect(getPermissionScope).toHaveBeenLastCalledWith(
-      1,
-      PermissionRegistry.FILES_UPLOAD.code,
-    );
+      .expect(403);
     await server
       .post(`${path}/${fileId}/finalize`)
       .set('Authorization', 'Bearer fixture')
-      .expect(503);
-    expect(getPermissionScope).toHaveBeenLastCalledWith(
-      1,
-      PermissionRegistry.FILES_FINALIZE.code,
-    );
+      .expect(403);
     await server
       .delete(`${path}/${fileId}`)
       .set('Authorization', 'Bearer fixture')
-      .expect(503);
-    expect(getPermissionScope).toHaveBeenLastCalledWith(
-      1,
-      PermissionRegistry.FILES_DELETE.code,
-    );
-    expect(findByAuth0Id).toHaveBeenCalledWith(identity.auth0Id);
+      .expect(403);
   });
 
-  it('accepts exactly 5 MiB, delegates with the local actor, and rejects one extra byte', async () => {
+  it('accepts exactly 5 MiB, passes the request correlation, and rejects one extra byte', async () => {
     const image = Buffer.alloc(MAX_CATALOG_IMAGE_BYTES);
-    await multipart(image).expect(201, { fileId });
-    const [bytes, input, uploader] = files.uploadCatalogImage.mock.calls[0];
+    await multipart(image)
+      .set('Idempotency-Key', 'catalog-upload-1')
+      .expect(201, { fileId });
+    const [bytes, input, context, key] = files.uploadCatalogImage.mock.calls[0];
     expect(Buffer.isBuffer(bytes) && bytes.equals(image)).toBe(true);
     expect(input).toEqual({
       mimeType: 'image/png',
       sizeBytes: image.length,
       purpose,
     });
-    expect(uploader).toBe(userId);
+    expect(context).toMatchObject({ request: expect.any(Object) });
+    expect(key).toBe('catalog-upload-1');
     await multipart(Buffer.alloc(MAX_CATALOG_IMAGE_BYTES + 1)).expect(413);
     expect(files.uploadCatalogImage).toHaveBeenCalledTimes(1);
   });
@@ -221,12 +240,16 @@ describe('AdminFilesController', () => {
     const auth = { Authorization: 'Bearer fixture' };
     await server.get(`${path}/invalid`).set(auth).expect(400);
     await server.get(`${path}/${fileId}`).set(auth).expect(200, view);
-    expect(files.getAdminFileView).toHaveBeenCalledExactlyOnceWith(
+    expect(files.getStaffFileView).toHaveBeenCalledExactlyOnceWith(
       fileId,
       actor,
+      undefined,
     );
     await server.post(`${path}/${fileId}/finalize`).set(auth).expect(200, view);
-    expect(files.finalizeCatalogImage).toHaveBeenCalledExactlyOnceWith(fileId);
+    expect(files.finalizeCatalogImage).toHaveBeenCalledExactlyOnceWith(
+      fileId,
+      expect.objectContaining({ request: expect.any(Object) }),
+    );
     await server
       .delete(`${path}/${fileId}`)
       .set(auth)
@@ -240,7 +263,7 @@ describe('AdminFilesController', () => {
     expect(files.deleteCatalogImage).toHaveBeenCalledExactlyOnceWith(
       fileId,
       'Retired cover',
-      actor,
+      expect.objectContaining({ request: expect.any(Object) }),
     );
   });
 });

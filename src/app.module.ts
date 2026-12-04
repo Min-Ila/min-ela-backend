@@ -12,6 +12,8 @@ import { GeographyModule } from './geography/geography.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { FilesModule } from './modules/files/files.module.js';
+import { AdminModule } from './admin/admin.module.js';
+import { StaffOnboardingModule } from './staff-onboarding/bootstrap.service.js';
 
 @Module({
   imports: [
@@ -32,6 +34,8 @@ import { FilesModule } from './modules/files/files.module.js';
     InventoryModule,
     FilesModule,
     CatalogModule,
+    AdminModule,
+    StaffOnboardingModule,
   ],
   controllers: [AppController],
 })

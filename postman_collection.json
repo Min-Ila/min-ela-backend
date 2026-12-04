@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Min-Ela API v1",
-    "description": "Frontend handoff for 45 versioned API operations, including gated admin contracts. Email sync has two request examples. Keep customer and staff access tokens and fixture values in a private local environment.",
+    "name": "Min-Ila Batch 03 current mount",
+    "description": "Use a private environment and separate Customer bearer and Staff cookie sessions. Release gates are documented per operation.",
     "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -94,12 +94,6 @@
       "description": "New key for the Google email confirmation. Reuse for its retry."
     },
     {
-      "key": "staffAccessToken",
-      "value": "",
-      "type": "string",
-      "description": "Eligible staff API token. Admin Geography, Catalog and Files also require server-verified Admin MFA."
-    },
-    {
       "key": "addressId",
       "value": "",
       "type": "string",
@@ -152,6 +146,42 @@
       "value": "",
       "type": "string",
       "description": "Size in bytes of the attached image."
+    },
+    {
+      "key": "staffBaseUrl",
+      "value": "https://staff.example.test"
+    },
+    {
+      "key": "staffOrigin",
+      "value": "https://staff.example.test"
+    },
+    {
+      "key": "staffCsrfToken",
+      "value": ""
+    },
+    {
+      "key": "idempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "customerEmail",
+      "value": ""
+    },
+    {
+      "key": "zoneName",
+      "value": ""
+    },
+    {
+      "key": "id",
+      "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
     }
   ],
   "item": [
@@ -2089,7 +2119,10 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/governorates",
-            "description": "Documented responses 200, 401, 403."
+            "description": "AdminGovernoratesController_findAll_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -2104,10 +2137,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/admin/governorates/{{governorateId}}/status",
-            "description": "Documented responses 200, 400, 401, 403, 404, 500.",
+            "description": "AdminGovernoratesController_changeStatus_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"isActive\": true\n}",
@@ -2116,6 +2157,9 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         },
@@ -2130,7 +2174,10 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/delivery-zones",
-            "description": "Documented responses 200, 401, 403."
+            "description": "DeliveryZonesController_findAll_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -2145,10 +2192,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/admin/delivery-zones",
-            "description": "Documented responses 201, 400, 401, 403, 409, 500.",
+            "description": "DeliveryZonesController_create_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Test delivery zone\"\n}",
@@ -2157,6 +2212,9 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         },
@@ -2172,10 +2230,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/admin/delivery-zones/{{deliveryZoneId}}/status",
-            "description": "Documented responses 200, 400, 401, 403, 404, 500.",
+            "description": "DeliveryZonesController_changeStatus_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"isServiceable\": true\n}",
@@ -2184,6 +2250,9 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         },
@@ -2198,7 +2267,10 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/areas",
-            "description": "Documented responses 200, 401, 403."
+            "description": "AdminAreasController_findAll_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -2213,10 +2285,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/admin/areas/delivery-zone",
-            "description": "Documented responses 200, 400, 401, 403, 404, 500.",
+            "description": "AdminAreasController_assignDeliveryZone_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"areaIds\": [\n    \"{{areaId}}\"\n  ],\n  \"deliveryZoneId\": null\n}",
@@ -2225,20 +2305,51 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
-        }
-      ],
-      "auth": {
-        "type": "bearer",
-        "bearer": [
-          {
-            "key": "token",
-            "value": "{{staffAccessToken}}",
-            "type": "string"
+        },
+        {
+          "name": "renameDeliveryZone",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/admin/delivery-zones/{{id}}/name",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"{{zoneName}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "renameDeliveryZone (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
           }
-        ]
-      }
+        }
+      ]
     },
     {
       "name": "Admin Catalog",
@@ -2255,7 +2366,10 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/services",
-            "description": "Documented responses 200, 401, 403."
+            "description": "AdminCatalogController_listServices_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -2270,10 +2384,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/admin/services/{{serviceId}}",
-            "description": "Documented responses 200, 400, 401, 403, 404, 409, 503.",
+            "description": "AdminCatalogController_updateService_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nameEn\": \"Updated service\",\n  \"reason\": \"Correct display name\"\n}",
@@ -2282,6 +2404,9 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         },
@@ -2296,7 +2421,10 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/service-components",
-            "description": "Documented responses 200, 401, 403."
+            "description": "AdminCatalogController_listComponents_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -2311,10 +2439,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/admin/service-components/{{componentId}}",
-            "description": "Documented responses 200, 400, 401, 403, 404, 503.",
+            "description": "AdminCatalogController_updateComponent_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nameEn\": \"Updated component\",\n  \"reason\": \"Correct display name\"\n}",
@@ -2323,6 +2459,9 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         },
@@ -2337,7 +2476,10 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/packages",
-            "description": "Documented responses 200, 400, 401, 403."
+            "description": "AdminCatalogController_listPackages_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -2352,10 +2494,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/admin/packages/{{packageId}}",
-            "description": "Documented responses 200, 400, 401, 403, 404, 409, 503.",
+            "description": "AdminCatalogController_updatePackage_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nameEn\": \"Updated package\",\n  \"reason\": \"Correct display name\"\n}",
@@ -2364,20 +2514,13 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         }
-      ],
-      "auth": {
-        "type": "bearer",
-        "bearer": [
-          {
-            "key": "token",
-            "value": "{{staffAccessToken}}",
-            "type": "string"
-          }
-        ]
-      }
+      ]
     },
     {
       "name": "Admin Files",
@@ -2391,10 +2534,18 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/admin/files/uploads",
-            "description": "Documented responses 201, 401, 403, 503.",
+            "description": "AdminFilesController_upload_v1 (R6). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -2419,6 +2570,9 @@
                   "value": "{{uploadSizeBytes}}"
                 }
               ]
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         },
@@ -2430,10 +2584,21 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/admin/files/{{fileId}}/finalize",
-            "description": "Documented responses 200, 401, 403, 503."
+            "description": "AdminFilesController_finalize_v1 (R6). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -2447,7 +2612,10 @@
               }
             ],
             "url": "{{baseUrl}}/v1/admin/files/{{fileId}}",
-            "description": "Documented responses 200, 401, 403, 503."
+            "description": "AdminFilesController_getFile_v1 (R6). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -2462,10 +2630,18 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
               }
             ],
             "url": "{{baseUrl}}/v1/admin/files/{{fileId}}",
-            "description": "Documented responses 204, 401, 403, 503.",
+            "description": "AdminFilesController_delete_v1 (R6). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Remove staging fixture\"\n}",
@@ -2474,20 +2650,195 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         }
-      ],
-      "auth": {
-        "type": "bearer",
-        "bearer": [
-          {
-            "key": "token",
-            "value": "{{staffAccessToken}}",
-            "type": "string"
+      ]
+    },
+    {
+      "name": "Admin Customers",
+      "item": [
+        {
+          "name": "listCustomers",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/admin/customers",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "listCustomers (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
           }
-        ]
-      }
+        },
+        {
+          "name": "getCustomer",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/admin/customers/{{userId}}",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "getCustomer (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "searchCustomerContact",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/admin/customers/contact-search",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"kind\":\"EMAIL\",\"value\":\"{{customerEmail}}\",\"purpose\":\"CUSTOMER_SUPPORT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "searchCustomerContact (R2). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "revealCustomerContact",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/admin/customers/{{userId}}/contact-reveal",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purpose\":\"CUSTOMER_SUPPORT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "revealCustomerContact (R2). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "readCustomerAddresses",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/admin/customers/{{userId}}/addresses/read",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purpose\":\"CUSTOMER_SUPPORT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "readCustomerAddresses (R2). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Audit",
+      "item": [
+        {
+          "name": "listAuditEvents",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/admin/audit-events",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "listAuditEvents (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "readAuditDetails",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/admin/audit-events/{{eventId}}/details",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purpose\":\"AUDIT_REVIEW\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "readAuditDetails (R2). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        }
+      ]
     }
   ]
 }

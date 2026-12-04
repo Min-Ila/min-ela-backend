@@ -4,7 +4,7 @@ Backend for Min-Ela, a moving and box-rental service. It uses a flat NestJS modu
 
 ## Frontend handoff
 
-The versioned API documents 45 operations across Customer IAM, health, Geography, Catalog, and Files. The handoff includes anonymous routes, customer operations, and admin contracts gated by staff access or Admin MFA. The social contact features start disabled pending live provider verification. [Frontend integration](FRONTEND_INTEGRATION.md) · [Auth0 setup](AUTH_FLOW.md) · [API errors](API_ERROR_CODES.md) · [OpenAPI](openapi.json) · [Postman](postman_collection.json) · [Provider verification](test/README.md#live-testing-social-contact-step-up)
+The default application mounts 53 HTTP operations. Batch 03 targets 90 operations, including 46 Admin operations. Consult the [versioned frontend handoff](docs/frontend/batch-03/FRONTEND_INTEGRATION.md), [current OpenAPI](openapi.json), [current Postman collection](postman_collection.json) and [integration verification plan](docs/frontend/batch-03/LIVE_VERIFICATION.md).
 
 ## Local setup
 
@@ -42,15 +42,15 @@ The repository contains backend diagnostics. For browser sign-in testing, use th
 
 ## HTTP configuration
 
-| Variable | Behavior |
-|---|---|
-| `NODE_ENV`, `PORT` | Development and port 3000 by default. In test mode the runtime skips loading dotenv files. |
-| `CORS_ALLOWED_ORIGINS` | Comma-separated exact origins with no paths or trailing slash. Omission allows localhost and 127.0.0.1 on port 5173 in development; production and test default to no cross-origin access. An empty value disables cross-origin access. Production accepts HTTPS origins only. |
-| `CORS_ALLOW_CREDENTIALS` | Defaults to `false`. Production requires an explicit allowlist to enable credentials. |
-| `TRUSTED_PROXY_ADDRESSES` | Comma-separated IP addresses or CIDRs for the deployment's trusted proxy hops. Omission uses the socket peer and ignores forwarded IPs. Configure the proxy to overwrite forwarding headers from untrusted clients and limit direct app access appropriately. |
-| `HTTP_BODY_LIMIT_BYTES` | JSON and form limit, defaults to 102400, valid range 1024–1048576. |
-| `SWAGGER_ENABLED` | Defaults to enabled in development and disabled in test. Production always disables Swagger and rejects `true`. Development paths are `/docs` and `/docs-json`. |
-| `HTTP_RATE_LIMIT_WINDOW_SECONDS` | Fixed window for the HTTP limiter, defaults to 60 seconds. |
+| Variable                         | Behavior                                                                                                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NODE_ENV`, `PORT`               | Development and port 3000 by default. In test mode the runtime skips loading dotenv files.                                                                                                                                                                                     |
+| `CORS_ALLOWED_ORIGINS`           | Comma-separated exact origins with no paths or trailing slash. Omission allows localhost and 127.0.0.1 on port 5173 in development; production and test default to no cross-origin access. An empty value disables cross-origin access. Production accepts HTTPS origins only. |
+| `CORS_ALLOW_CREDENTIALS`         | Defaults to `false`. Production requires an explicit allowlist to enable credentials.                                                                                                                                                                                          |
+| `TRUSTED_PROXY_ADDRESSES`        | Comma-separated IP addresses or CIDRs for the deployment's trusted proxy hops. Omission uses the socket peer and ignores forwarded IPs. Configure the proxy to overwrite forwarding headers from untrusted clients and limit direct app access appropriately.                  |
+| `HTTP_BODY_LIMIT_BYTES`          | JSON and form limit, defaults to 102400, valid range 1024–1048576.                                                                                                                                                                                                             |
+| `SWAGGER_ENABLED`                | Defaults to enabled in development and disabled in test. Production always disables Swagger and rejects `true`. Development paths are `/docs` and `/docs-json`.                                                                                                                |
+| `HTTP_RATE_LIMIT_WINDOW_SECONDS` | Fixed window for the HTTP limiter, defaults to 60 seconds.                                                                                                                                                                                                                     |
 
 The REST API defaults to URI version 1. `GET /v1/health/live` reports process liveness. `GET /v1/health/ready` returns 200 after PostgreSQL and Redis respond within the one-second readiness budget, or a sanitized 503. Each dependency has at most one probe in flight. All responses carry an application-generated `X-Request-Id`. Error bodies follow the `{ error: { code, message, details } }` contract.
 
@@ -60,7 +60,7 @@ The REST API defaults to URI version 1. `GET /v1/health/live` reports process li
 - `UsersModule` owns shared self-account operations and contact management. `CustomerModule` owns registration and provisioning. Both use `AuditModule` for transactional user events and `IdempotencyModule` for request replay and durable phone proof consumption.
 - `RolesModule` and `PermissionsModule` own role grants and the permission catalog respectively. The three RBAC read contracts and grants exist. The admin controllers require verified MFA before registration, so the routes remain inactive. Permission definitions and grants are code-managed.
 - `OtpModule` owns phone verification. Its callers import it directly. It depends on `RedisModule` for storage and `SmsModule` for sending; both provide infrastructure. The Syrian phone normalizer is shared.
-- `GeographyModule` owns governorates, areas, delivery zones, customer addresses and OSRM routing. Governorate and area reads and rate-limited map-pin resolution are public. Address operations require an eligible customer with `OWN` and enforce ownership at the record level. Administrative Geography requires an eligible Staff application and connection, an active local `ADMIN` account, the operation's `ALL` grant and server-verified Admin MFA. Admin Geography writes commit with their central audit records. The production verifier supplies no Admin MFA attestation today, so these routes remain closed in production.
+- `GeographyModule` owns governorates, areas, delivery zones, customer addresses and OSRM routing. Governorate and area reads and rate-limited map-pin resolution are public. Address operations require an eligible customer with `OWN` and enforce ownership at the record level. Administrative Geography requires an eligible Staff application and connection, an active local `ADMIN` account, the operation's `ALL` grant and server-verified Admin MFA. Admin Geography writes commit with their central audit records. The default release composition keeps Staff admission and Admin Geography closed.
 - `CatalogModule` lists public active services and packages. `FilesModule` implements catalog image storage with Cloudinary. Admin Catalog and Files require verified Admin MFA in addition to staff eligibility and the `ALL` grant. Their writes also require the central audit integrations. The component-update grant is deferred in the current matrix.
 - `InventoryModule` registers the warehouse persistence model and has no HTTP routes.
 - `DatabaseModule` configures TypeORM. Runtime and migration CLI discover all entities and migrations through the shared configuration.
@@ -71,13 +71,13 @@ Every controller method declares an access policy. Missing metadata demands auth
 
 Use `@RateLimit(policy)` on sensitive routes. It charges Redis buckets per IP and globally before JWT verification, then per verified subject. When a quota is exceeded the API returns 429 with `Retry-After`. The annotated route returns 503 when Redis is unavailable. These are engineering defaults per HTTP window, adjustable in `http-rate-limiter.ts`; the window is configurable via environment.
 
-| Policy | Per IP | Per identity | Global |
-|---|---:|---:|---:|
-| `otp-send` | 15 | 8 | 300 |
-| `otp-verify` | 30 | 15 | 600 |
-| `registration` | 20 | 10 | 300 |
-| `authentication` | 30 | 15 | 600 |
-| `location-resolve` | 30 | — | 600 |
+| Policy             | Per IP | Per identity | Global |
+| ------------------ | -----: | -----------: | -----: |
+| `otp-send`         |     15 |            8 |    300 |
+| `otp-verify`       |     30 |           15 |    600 |
+| `registration`     |     20 |           10 |    300 |
+| `authentication`   |     30 |           15 |    600 |
+| `location-resolve` |     30 |            — |    600 |
 
 Location resolution uses the IP and global buckets only. It returns 429 with `Retry-After` on quota exhaustion and 503 when Redis protection is unavailable.
 
@@ -106,16 +106,16 @@ Transactional audit writes use the caller's transaction. Creation records the ro
 
 `POST /v1/me/contacts/sync` synchronizes the normalized, verified Auth0 email for the current account. An empty request returns `unchanged` when the address matches. Password customers still use recent Auth0 password evidence for an email mutation or phone change. Google and Apple customers can use the existing phone-change routes with Backend Step-up OTP after it is enabled. Enabled Google email sync begins at `POST /v1/me/contacts/email/send-otp` and completes through `POST /v1/me/contacts/sync` with `{ operationId, code }` and `Idempotency-Key`. A successful change returns `{ "status": "updated" }`. Use `GET /v1/me` for current values. [Contact API contract](min-ela-docs/Min_Ela_API_Specification_v1.md#32-contact-management)
 
-| Setting | Behavior |
-|---|---|
-| `AUTH0_ALLOWED_CLIENT_IDS` | Global API Access Token client allowlist. |
-| `AUTH0_CUSTOMER_CLIENT_IDS`, `AUTH0_CUSTOMER_CONNECTIONS` | Required customer application IDs and exact Auth0 connection names. Every customer ID must also appear in the global API client allowlist. |
-| `AUTH0_CUSTOMER_CLIENT_CONNECTIONS` | JSON object mapping customer client IDs to connection-name arrays. Required for multiple customer clients in production or whenever the namespace is configured. Each configured customer client needs at least one entry from the connection allowlist. With one customer client, omitting the map assigns the whole customer connection list to that client. |
-| `AUTH0_STAFF_CLIENT_IDS`, `AUTH0_STAFF_CONNECTIONS` | Optional paired allowlists. Staff clients must be globally allowed and disjoint from customer clients. Staff connections must also be disjoint. Staff sign-in requires signed connection evidence. |
-| `AUTH0_ACCESS_CLAIM_NAMESPACE` | Required in production, including when recent authentication is disabled. Use an owned HTTPS URL without a trailing slash, fragment or query. When configured, registration and protected local account routes require its signed access-token connection claim. |
-| `AUTH0_RECENT_AUTHENTICATION_ENABLED` | Defaults to `false`. Gates password-authorized email mutations and new password phone-change operations. Enable after verifying real password evidence in the intended tenant. |
-| `SOCIAL_CONTACT_STEP_UP_ENABLED` | Defaults to `false`. Gates Google and Apple phone changes and requires the signed connection namespace. |
-| `GOOGLE_EMAIL_SYNC_ENABLED` | Defaults to `false`. Requires social step-up and the customer `google-oauth2` connection. Enable separately after validating same-subject verified email changes in the intended tenant. |
+| Setting                                                   | Behavior                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH0_ALLOWED_CLIENT_IDS`                                | Global API Access Token client allowlist.                                                                                                                                                                                                                                                                                                                      |
+| `AUTH0_CUSTOMER_CLIENT_IDS`, `AUTH0_CUSTOMER_CONNECTIONS` | Required customer application IDs and exact Auth0 connection names. Every customer ID must also appear in the global API client allowlist.                                                                                                                                                                                                                     |
+| `AUTH0_CUSTOMER_CLIENT_CONNECTIONS`                       | JSON object mapping customer client IDs to connection-name arrays. Required for multiple customer clients in production or whenever the namespace is configured. Each configured customer client needs at least one entry from the connection allowlist. With one customer client, omitting the map assigns the whole customer connection list to that client. |
+| `AUTH0_STAFF_CLIENT_IDS`, `AUTH0_STAFF_CONNECTIONS`       | Optional paired allowlists. Staff clients must be globally allowed and disjoint from customer clients. Staff connections must also be disjoint. Staff sign-in requires signed connection evidence.                                                                                                                                                             |
+| `AUTH0_ACCESS_CLAIM_NAMESPACE`                            | Required in production, including when recent authentication is disabled. Use an owned HTTPS URL without a trailing slash, fragment or query. When configured, registration and protected local account routes require its signed access-token connection claim.                                                                                               |
+| `AUTH0_RECENT_AUTHENTICATION_ENABLED`                     | Defaults to `false`. Gates password-authorized email mutations and new password phone-change operations. Enable after verifying real password evidence in the intended tenant.                                                                                                                                                                                 |
+| `SOCIAL_CONTACT_STEP_UP_ENABLED`                          | Defaults to `false`. Gates Google and Apple phone changes and requires the signed connection namespace.                                                                                                                                                                                                                                                        |
+| `GOOGLE_EMAIL_SYNC_ENABLED`                               | Defaults to `false`. Requires social step-up and the customer `google-oauth2` connection. Enable separately after validating same-subject verified email changes in the intended tenant.                                                                                                                                                                       |
 
 Production rejects a missing, malformed or disallowed signed connection claim with HTTP 403, including a globally listed connection assigned to a different customer client. Registration and contact operations also compare the claim with a fresh Management API profile for the same single, unblocked provider identity. Ordinary authenticated account operations use the signed application and connection together with the local account and its current grants.
 
@@ -142,7 +142,7 @@ Auth0 profile ownership remains with the upstream provider. Keep identity keyed 
 
 An actual local email update records `USER_EMAIL_UPDATED` with PostgreSQL's clock after acquiring the account lock. Its timestamp starts the local 24-hour recovery protection period. Eligibility would begin at or after the most recent marker plus 24 hours, provided trusted provider history and required proof also qualify. A return to an earlier address writes a new marker. The record survives Redis loss and external idempotency cleanup. Auth0's current profile cannot reveal every unobserved provider email change or restoration. The approved PostgreSQL schema records observed changes and leaves unknown provider history unresolved.
 
-Phone Recovery, Account Linking, Staff Contact Management and Staff Account Recovery are deferred to Post-MVP. Lost-phone recovery still requires operation-bound proof delivered to the previously registered email, trustworthy provider history and approved security notifications. [IAM Decision Register](min-ela-docs/IAM_Decision_Register.md)
+Phone Recovery, Account Linking, Staff Contact Management and routine Staff Account Recovery are deferred to Post-MVP. Emergency Admin recovery uses the restricted Batch 03 ceremony. Lost-phone recovery still requires operation-bound proof delivered to the previously registered email, trustworthy provider history and approved security notifications. [IAM Decision Register](min-ela-docs/IAM_Decision_Register.md)
 
 ### Bounded idempotency maintenance
 

@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Server } from 'node:http';
+import { ForbiddenException } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken } from '@nestjs/typeorm';
@@ -21,6 +22,9 @@ import {
   WorkflowActorType,
 } from '../../src/audit/audit-log.entity.js';
 import { AuditService } from '../../src/audit/audit.service.js';
+import { AccountAccessService } from '../../src/auth/account-access.service.js';
+import { StaffSessionRevalidator } from '../../src/auth/staff-session-revalidator.js';
+import { StaffSessions } from '../../src/auth/staff-sessions.js';
 import type { JwtIdentity } from '../../src/auth/jwt-identity.interface.js';
 import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
 import type { Auth0User } from '../../src/auth0/auth0-user.interface.js';
@@ -39,6 +43,7 @@ import { RolesService } from '../../src/roles/roles.service.js';
 import { SMS_PROVIDER } from '../../src/sms/sms.constants.js';
 import { UserEntity } from '../../src/users/user.entity.js';
 import { UserStatus } from '../../src/users/user-status.enum.js';
+import { adminStaffAdmission } from '../support/admin-customer-fixtures.js';
 import { migrateTestDatabase } from '../support/postgres.js';
 
 describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
@@ -48,6 +53,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
     let db: DataSource;
     let redis: RedisService;
     const secret = randomBytes(32);
+    const staffAdmission = adminStaffAdmission();
     const identities = new Map<string, JwtIdentity>();
     const profiles = new Map<string, Auth0User>();
     const sms = new Map<string, string>();
@@ -115,6 +121,8 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
 
       const { AppModule } = await import('../../src/app.module.js');
       const module = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(AccountAccessService)
+        .useFactory(staffAdmission.provider)
         .overrideProvider(getDataSourceToken())
         .useValue(db)
         .overrideProvider(JwtVerificationService)
@@ -239,6 +247,63 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
     const http = () => request(app.getHttpServer());
     const users = () => db.getRepository(UserEntity);
     const audits = () => db.getRepository(AuditLogEntity);
+
+    function controlledStaffMe(userId: string) {
+      const sessions = app.get(StaffSessions);
+      const sessionId = randomUUID();
+      const Cookie = `__Host-staff_session=${sessionId}`;
+      vi.spyOn(sessions, 'isReleased').mockReturnValue(true);
+      vi.spyOn(sessions, 'resolve').mockImplementation(async (req) => {
+        const account = await users().findOneOrFail({
+          where: { id: userId },
+          relations: { role: true },
+        });
+        if (
+          req.headers.cookie !== Cookie ||
+          account.status !== UserStatus.ACTIVE
+        )
+          throw new ForbiddenException();
+        return { kind: 'staff-session', sessionId, account };
+      });
+      return { Cookie };
+    }
+
+    function failNextUserAuditForeignKey() {
+      const audit = app.get(AuditService);
+      const append = audit.append.bind(audit);
+      const missingUserId = randomUUID();
+      const failures = vi.fn();
+      vi.spyOn(audit, 'append').mockImplementationOnce(
+        async (manager, event) => {
+          if (
+            event.action === 'BOOTSTRAP_OPENED' ||
+            event.action === 'PROVIDER_OPERATION_OUTCOME' ||
+            event.action === 'STAFF_REACTIVATED' ||
+            event.action === 'ADMIN_RECOVERY_APPROVED' ||
+            event.action === 'ADMIN_RECOVERY_EXECUTED' ||
+            event.action === 'ACCOUNT_ELIGIBILITY_LOST'
+          )
+            throw new Error('Expected a USER audit fixture');
+          if (event.entityType !== 'user') {
+            throw new Error('Expected user-target Audit event');
+          }
+          try {
+            await append(manager, {
+              ...event,
+              entityId: missingUserId,
+              principal: {
+                type: WorkflowActorType.USER,
+                actorId: missingUserId,
+              },
+            });
+          } catch (error) {
+            failures(error);
+            throw error;
+          }
+        },
+      );
+      return failures;
+    }
     const records = () => db.getRepository(IdempotencyKeyEntity);
     const post = (path: string, user: Actor) =>
       http().post(`/v1/auth/${path}`).set(user.headers);
@@ -356,6 +421,8 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       const [event] = await audits().findBy({ entityId: account.id });
       expect(event).toMatchObject({
         action: 'USER_CREATED',
+        eventCategory: 'SECURITY',
+        eventVersion: 1,
         actorId: account.id,
         actorType: 'USER',
         afterValue: { role: RoleCode.CUSTOMER, status: UserStatus.ACTIVE },
@@ -545,13 +612,15 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       const user = actor();
       await verifyPhone(user);
       const before = await effects();
-      const audit = app.get(AuditService);
-      const append = audit.append.bind(audit);
-      vi.spyOn(audit, 'append').mockImplementationOnce((manager, event) =>
-        append(manager, { ...event, actorId: randomUUID() }),
-      );
+      const failures = failNextUserAuditForeignKey();
       const key = randomUUID();
       await provision(user, key).expect(500);
+      expect(failures).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: '23503',
+          constraint: 'FK_audit_actor',
+        }),
+      );
       expect(await effects()).toEqual(before);
       await provision(user, key).expect(201);
     });
@@ -717,8 +786,15 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       async (role) => {
         const user = actor();
         const account = await insertAccount(user, role);
-        if (role !== RoleCode.CUSTOMER) staffApplication(user);
-        await getMe(user)
+        let headers: Record<string, string> = user.headers;
+        if (role !== RoleCode.CUSTOMER) {
+          staffApplication(user);
+          await getMe(user).expect(403);
+          headers = controlledStaffMe(account.id);
+        }
+        await http()
+          .get('/v1/me')
+          .set(headers)
           .expect(200)
           .expect(({ body }) => {
             expect(body).toMatchObject({
@@ -729,7 +805,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           });
         await http()
           .get('/v1/me/permissions')
-          .set(user.headers)
+          .set(headers)
           .expect(200)
           .expect(({ body }) => {
             expect(body).toContainEqual({
@@ -773,17 +849,15 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         expect.objectContaining({
           actorId: account.id,
           action: 'USER_PROFILE_UPDATED',
+          eventCategory: 'BUSINESS',
+          eventVersion: 1,
           requestId: response.headers['x-request-id'],
           beforeValue: null,
           afterValue: { changedFields: ['firstName'] },
         }),
       ]);
 
-      const audit = app.get(AuditService);
-      const append = audit.append.bind(audit);
-      vi.spyOn(audit, 'append').mockImplementationOnce((manager, event) =>
-        append(manager, { ...event, actorId: randomUUID() }),
-      );
+      failNextUserAuditForeignKey();
       await patch({ lastName: 'Failed' }).expect(500);
       expect(await users().findOneBy({ id: account.id })).toMatchObject({
         firstName: 'Updated',
@@ -794,9 +868,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       await users().update(account.id, { roleId: otherAccount.roleId });
       await getMe(user).expect(403);
       staffApplication(user);
+      await getMe(user).expect(403);
+      const staffHeaders = controlledStaffMe(account.id);
       await http()
         .get('/v1/me/permissions')
-        .set(user.headers)
+        .set(staffHeaders)
         .expect(200)
         .expect(({ body }) => {
           expect(body).toContainEqual({
@@ -805,7 +881,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           });
         });
       await users().update(account.id, { status: UserStatus.DEACTIVATED });
-      await patch({ firstName: 'Denied' }).expect(403);
+      await http()
+        .patch('/v1/me')
+        .set(staffHeaders)
+        .send({ firstName: 'Denied' })
+        .expect(403);
     });
 
     const contact = (path: string, user: Actor) =>
@@ -1004,6 +1084,8 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       expect(await audits().findBy({ entityId: id })).toEqual([
         expect.objectContaining({
           action: 'USER_EMAIL_UPDATED',
+          eventCategory: 'SECURITY',
+          eventVersion: 1,
           beforeValue: null,
           afterValue: { changedFields: ['email'], recoveryProtectionHours: 24 },
         }),
@@ -1081,11 +1163,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       });
       await confirmEmail(user, operationId, code, key).expect(409);
       await users().update(ownerId, { email: owner.email });
-      const audit = app.get(AuditService);
-      const append = audit.append.bind(audit);
-      vi.spyOn(audit, 'append').mockImplementationOnce((manager, event) =>
-        append(manager, { ...event, actorId: randomUUID() }),
-      );
+      failNextUserAuditForeignKey();
       await confirmEmail(user, operationId, code, key).expect(500);
       expect(await effects()).toEqual(before);
       expect(
@@ -1223,7 +1301,18 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'POST /v1/admin/files/{fileId}/finalize',
         'DELETE /v1/admin/files/{fileId}',
       ];
+      const addedMountedAdminOperations = [
+        'GET /v1/admin/audit-events',
+        'POST /v1/admin/audit-events/{eventId}/details',
+        'GET /v1/admin/customers',
+        'GET /v1/admin/customers/{userId}',
+        'POST /v1/admin/customers/contact-search',
+        'POST /v1/admin/customers/{userId}/contact-reveal',
+        'POST /v1/admin/customers/{userId}/addresses/read',
+        'PATCH /v1/admin/delivery-zones/{id}/name',
+      ];
       const expectedOperations = [
+        ...addedMountedAdminOperations,
         ...publicOperations,
         ...teamProtectedOperations,
         ...operations.map(
@@ -1245,10 +1334,20 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           'security',
         );
       }
-      for (const key of teamProtectedOperations) {
+      for (const key of [
+        ...teamProtectedOperations,
+        ...addedMountedAdminOperations,
+      ]) {
         const [method, path] = key.split(' ');
+        const expectedSecurity = path.startsWith('/v1/admin/')
+          ? [
+              method === 'GET'
+                ? { staffSession: [] }
+                : { staffSession: [], staffCsrf: [] },
+            ]
+          : [{ bearer: [] }];
         expect(document.paths[path][method.toLowerCase()]).toMatchObject({
-          security: [{ bearer: [] }],
+          security: expectedSecurity,
           responses: { 401: expect.any(Object), 403: expect.any(Object) },
         });
       }
@@ -1294,7 +1393,10 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       ).toEqual(expectedOperations);
       expect(
         postmanRequests
-          .filter(({ auth }) => auth?.type === 'noauth')
+          .filter(
+            ({ auth, url }) =>
+              auth?.type === 'noauth' && !url.includes('/v1/admin/'),
+          )
           .map(({ method, url }) => `${method} ${postmanPath(url)}`)
           .sort(),
       ).toEqual(publicOperations);
@@ -1504,7 +1606,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       await http().get('/v1/addresses').set(owner.headers).expect(403);
     });
 
-    it('enforces staff eligibility, ALL and trusted MFA for Geography, Catalog and Files', async () => {
+    it('denies bearer credentials and caller-asserted MFA on Staff Geography, Catalog and Files routes', async () => {
       const customer = actor();
       const admin = actor();
       await insertAccount(customer);
@@ -1513,17 +1615,6 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       await http().get('/v1/admin/areas').set(customer.headers).expect(403);
       await http().get('/v1/admin/areas').set(admin.headers).expect(403);
       staffApplication(admin);
-      vi.spyOn(
-        app.get(RolesService),
-        'getPermissionScope',
-      ).mockResolvedValueOnce(PermissionScope.OWN);
-      await http()
-        .get('/v1/admin/areas')
-        .set(admin.headers)
-        .expect(403)
-        .expect(({ body }) =>
-          expect(body).toMatchObject({ error: { code: 'FORBIDDEN' } }),
-        );
       const file = randomUUID();
       for (const [method, path] of [
         ['get', '/v1/admin/areas'],
@@ -1549,7 +1640,9 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           .send({ mfaVerified: true, role: 'ADMIN' })
           .expect(403)
           .expect(({ body }) =>
-            expect(body).toMatchObject({ error: { code: 'MFA_REQUIRED' } }),
+            expect(body).toMatchObject({
+              error: { code: 'FORBIDDEN' },
+            }),
           );
       }
       expect(await audits().countBy({ actorId: localAdmin.id })).toBe(0);
@@ -1557,11 +1650,23 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
 
     async function geographyAdmin() {
       const admin = actor();
-      const account = await insertAccount(admin, RoleCode.ADMIN);
+      await insertAccount(admin, RoleCode.ADMIN);
       staffApplication(admin);
-      // Only the test JWT verifier returns this attestation.
-      Object.assign(admin.identity, { mfaVerified: true });
-      return { admin, account };
+      const account = await users().findOneOrFail({
+        where: { auth0Id: admin.identity.auth0Id },
+        relations: { role: true },
+      });
+      const sessionId = randomUUID();
+      const Cookie = staffAdmission.attach(sessionId, account, admin.identity);
+      vi.spyOn(
+        app.get(StaffSessionRevalidator),
+        'assertCurrent',
+      ).mockImplementation(async (manager, session) => {
+        expect(manager.queryRunner?.isTransactionActive).toBe(true);
+        expect(session.sessionId).toBe(sessionId);
+        expect(session.account.id).toBe(account.id);
+      });
+      return { headers: { Cookie }, account };
     }
 
     function responseAudits(response: TestResponse) {
@@ -1574,16 +1679,13 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
     }
 
     it('audits authorized Geography HTTP writes with the local actor and server request ID', async () => {
-      const { admin, account } = await geographyAdmin();
+      const { headers, account } = await geographyAdmin();
       for (const collection of ['areas', 'governorates', 'delivery-zones']) {
-        await http()
-          .get(`/v1/admin/${collection}`)
-          .set(admin.headers)
-          .expect(200);
+        await http().get(`/v1/admin/${collection}`).set(headers).expect(200);
       }
       const attemptedRequestId = randomUUID();
       const adminHeaders = {
-        ...admin.headers,
+        ...headers,
         'X-Request-Id': attemptedRequestId,
       };
       const metadata = {
@@ -1691,10 +1793,10 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
     });
 
     it('rejects injected Geography audit context and rolls back if audit append fails', async () => {
-      const { admin, account } = await geographyAdmin();
+      const { headers, account } = await geographyAdmin();
       const name = 'Rolled back HTTP zone';
       const create = (body: object) =>
-        http().post('/v1/admin/delivery-zones').set(admin.headers).send(body);
+        http().post('/v1/admin/delivery-zones').set(headers).send(body);
       const audit = app.get(AuditService);
       const append = audit.append.bind(audit);
       const fail = vi
@@ -1748,7 +1850,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       delete admin.identity.connection;
       await getMe(admin).expect(403);
       staffApplication(admin);
-      await getMe(admin).expect(200);
+      await getMe(admin).expect(403);
       await startPhone(admin, customer.phone).expect(403);
       await http().get('/v1/admin/roles').set(admin.headers).expect(404);
       await contact('phone/recovery/complete', customer).send({}).expect(404);
@@ -1787,6 +1889,8 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         expect.objectContaining({
           actorId: account.id,
           action: 'USER_EMAIL_UPDATED',
+          eventCategory: 'SECURITY',
+          eventVersion: 1,
           requestId: result.headers['x-request-id'],
           beforeValue: null,
           afterValue: { changedFields: ['email'], recoveryProtectionHours: 24 },
@@ -1835,11 +1939,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       reauthenticate(user);
       user.profile.email = 'concurrent@example.invalid';
       const sync = () => contact('contacts/sync', user);
-      const audit = app.get(AuditService);
-      const append = audit.append.bind(audit);
-      vi.spyOn(audit, 'append').mockImplementationOnce((manager, event) =>
-        append(manager, { ...event, actorId: randomUUID() }),
-      );
+      failNextUserAuditForeignKey();
       await sync().expect(500);
       expect(await users().findOneBy({ id: account.id })).toHaveProperty(
         'email',
@@ -1984,13 +2084,15 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         }),
       ).toHaveProperty('responseBody', { status: 'updated' });
       expect(
-        (
-          await audits().findOneByOrFail({
-            entityId: account.id,
-            action: 'USER_PHONE_UPDATED',
-          })
-        ).afterValue,
-      ).toEqual({ changedFields: ['phone'], workflow: 'phone_change' });
+        await audits().findOneByOrFail({
+          entityId: account.id,
+          action: 'USER_PHONE_UPDATED',
+        }),
+      ).toMatchObject({
+        eventCategory: 'SECURITY',
+        eventVersion: 1,
+        afterValue: { changedFields: ['phone'], workflow: 'phone_change' },
+      });
       expect(await users().findOneBy({ id: account.id })).toHaveProperty(
         'phone',
         newPhone,
@@ -2016,11 +2118,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       const newPhone = actor().phone;
       reauthenticate(user);
       const operationId = await bothPhoneProofs(user, newPhone);
-      const audit = app.get(AuditService);
-      const append = audit.append.bind(audit);
-      vi.spyOn(audit, 'append').mockImplementationOnce((manager, event) =>
-        append(manager, { ...event, actorId: randomUUID() }),
-      );
+      failNextUserAuditForeignKey();
       const before = await effects();
       const key = randomUUID();
       await confirmPhone(user, operationId, key).expect(500);

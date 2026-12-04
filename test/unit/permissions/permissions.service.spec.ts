@@ -279,6 +279,40 @@ describe('PermissionsService', () => {
       });
     });
 
+    it('includes ungranted definitions and preserves the filtered count on empty pages', async () => {
+      const ungranted = {
+        id: 29,
+        code: 'areas.create',
+        name: 'Stored definition',
+      };
+      permissionRepository.findAndCount
+        .mockResolvedValueOnce([[ungranted], 1])
+        .mockResolvedValueOnce([[], 1]);
+
+      expect(await service.findPaginated(1, 1, 'AREAS.CREATE')).toEqual({
+        items: [ungranted],
+        total: 1,
+        page: 1,
+        limit: 1,
+        totalPages: 1,
+      });
+      expect(await service.findPaginated(2, 1, 'AREAS.CREATE')).toEqual({
+        items: [],
+        total: 1,
+        page: 2,
+        limit: 1,
+        totalPages: 1,
+      });
+      const where = [
+        { code: ILike('%AREAS.CREATE%') },
+        { name: ILike('%AREAS.CREATE%') },
+      ];
+      expect(permissionRepository.findAndCount.mock.calls).toEqual([
+        [{ where, order: { id: 'ASC' }, skip: 0, take: 1 }],
+        [{ where, order: { id: 'ASC' }, skip: 1, take: 1 }],
+      ]);
+    });
+
     it.each([
       [0, 20],
       [-1, 20],
@@ -288,6 +322,7 @@ describe('PermissionsService', () => {
       [1, 101],
       [1, 2.5],
       [Infinity, 20],
+      [Number.MAX_SAFE_INTEGER + 1, 1],
       [Number.MAX_SAFE_INTEGER, 100],
     ])(
       'should reject invalid pagination: page=%s limit=%s',

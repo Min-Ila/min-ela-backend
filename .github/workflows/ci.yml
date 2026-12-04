@@ -43,7 +43,10 @@ jobs:
       - run: npm test
       - name: Provision isolated test databases
         run: |
-          for database in min_ela_iam_test min_ela_geography_audit_test min_ela_warehouse_test min_ela_auth_upgrade_test min_ela_develop_upgrade_test; do
+          mapfile -t databases < <(sed -nE "s/^  \\| '(min_ela_[a-z0-9_]+)';?$/\1/p" test/support/postgres.ts)
+          test "${#databases[@]}" -gt 1
+          for database in "${databases[@]}"; do
+            if [[ "$database" == min_ela_test ]]; then continue; fi
             docker exec ${{ job.services.postgres.id }} createdb -U min_ela_test "$database"
           done
       - run: npm run test:e2e
@@ -54,6 +57,8 @@ jobs:
       - run: npm run test:integration
         env:
           OTP_TEST_REDIS_URL: redis://127.0.0.1:16379/15
+          STAFF_TEST_REDIS_PORT: '16379'
+          STAFF_TEST_ADAPTER_DEPENDENCIES: '1'
           POSTGRES_TEST_PORT: '15432'
           POSTGRES_TEST_PASSWORD: local-test-only
       - run: npm run build

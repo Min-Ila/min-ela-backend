@@ -58,7 +58,8 @@
           }
         },
         "summary": "Check process liveness",
-        "tags": ["Health"]
+        "tags": ["Health"],
+        "x-authentication-intent": "public"
       }
     },
     "/v1/health/ready": {
@@ -143,7 +144,8 @@
           }
         },
         "summary": "Check PostgreSQL and Redis readiness",
-        "tags": ["Health"]
+        "tags": ["Health"],
+        "x-authentication-intent": "public"
       }
     },
     "/v1/me": {
@@ -284,7 +286,9 @@
           }
         ],
         "summary": "Read the current local account",
-        "tags": ["Account"]
+        "tags": ["Account"],
+        "x-permission": "account.read OWN",
+        "x-authentication-intent": "customer-or-staff-protected"
       },
       "patch": {
         "description": "Requires account.update (OWN). Both profile name properties are optional.",
@@ -483,7 +487,9 @@
           }
         ],
         "summary": "Update the current account profile names",
-        "tags": ["Account"]
+        "tags": ["Account"],
+        "x-permission": "account.update OWN",
+        "x-authentication-intent": "customer-or-staff-protected"
       }
     },
     "/v1/me/permissions": {
@@ -627,7 +633,9 @@
           }
         ],
         "summary": "List the current account role grants",
-        "tags": ["Account"]
+        "tags": ["Account"],
+        "x-permission": "account.permissions.read OWN",
+        "x-authentication-intent": "customer-or-staff-protected"
       }
     },
     "/v1/me/contacts/sync": {
@@ -928,7 +936,9 @@
           }
         ],
         "summary": "Synchronize the verified Auth0 email",
-        "tags": ["Account contacts"]
+        "tags": ["Account contacts"],
+        "x-permission": "account.contacts.sync OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       }
     },
     "/v1/me/contacts/email/send-otp": {
@@ -1210,7 +1220,9 @@
           }
         ],
         "summary": "Send a code to the registered phone for Google email sync",
-        "tags": ["Account contacts"]
+        "tags": ["Account contacts"],
+        "x-permission": "account.contacts.sync OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       }
     },
     "/v1/me/phone/current/send-otp": {
@@ -1492,7 +1504,9 @@
           }
         ],
         "summary": "Send a code to the registered phone",
-        "tags": ["Account contacts"]
+        "tags": ["Account contacts"],
+        "x-permission": "account.contacts.sync OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       }
     },
     "/v1/me/phone/current/verify-otp": {
@@ -1774,7 +1788,9 @@
           }
         ],
         "summary": "Verify the registered phone",
-        "tags": ["Account contacts"]
+        "tags": ["Account contacts"],
+        "x-permission": "account.contacts.sync OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       }
     },
     "/v1/me/phone/send-otp": {
@@ -2056,7 +2072,9 @@
           }
         ],
         "summary": "Send a code to the proposed new phone",
-        "tags": ["Account contacts"]
+        "tags": ["Account contacts"],
+        "x-permission": "account.contacts.sync OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       }
     },
     "/v1/me/phone/verify-otp": {
@@ -2338,7 +2356,9 @@
           }
         ],
         "summary": "Verify the proposed new phone",
-        "tags": ["Account contacts"]
+        "tags": ["Account contacts"],
+        "x-permission": "account.contacts.sync OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       }
     },
     "/v1/me/phone/change": {
@@ -2634,7 +2654,9 @@
           }
         ],
         "summary": "Confirm the verified phone change",
-        "tags": ["Account contacts"]
+        "tags": ["Account contacts"],
+        "x-permission": "account.contacts.sync OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       }
     },
     "/v1/auth/registration-status": {
@@ -2891,7 +2913,8 @@
           }
         ],
         "summary": "Read the next customer registration step",
-        "tags": ["Customer registration"]
+        "tags": ["Customer registration"],
+        "x-authentication-intent": "customer-identity-only"
       }
     },
     "/v1/auth/phone/send-otp": {
@@ -3172,7 +3195,8 @@
           }
         ],
         "summary": "Send a registration phone code",
-        "tags": ["Customer registration"]
+        "tags": ["Customer registration"],
+        "x-authentication-intent": "customer-identity-only"
       }
     },
     "/v1/auth/phone/verify-otp": {
@@ -3453,7 +3477,8 @@
           }
         ],
         "summary": "Verify a registration phone code",
-        "tags": ["Customer registration"]
+        "tags": ["Customer registration"],
+        "x-authentication-intent": "customer-identity-only"
       }
     },
     "/v1/auth/provision": {
@@ -3749,7 +3774,700 @@
           }
         ],
         "summary": "Provision the verified customer account",
-        "tags": ["Customer registration"]
+        "tags": ["Customer registration"],
+        "x-authentication-intent": "customer-identity-only"
+      }
+    },
+    "/v1/admin/customers": {
+      "get": {
+        "operationId": "listCustomers",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "required": false,
+            "in": "query",
+            "description": "Trimmed, case-insensitive literal match on Customer names",
+            "schema": {
+              "minLength": 2,
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "firstName",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minLength": 2,
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "lastName",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minLength": 2,
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["ACTIVE", "SUSPENDED", "DEACTIVATED"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerViewPage"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid directory query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credential header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active Staff ADMIN with the operation-specific ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          }
+        },
+        "summary": "List Customers in the safe directory",
+        "tags": ["Admin Customers"],
+        "x-release-gate": "R1",
+        "x-release-open": false,
+        "x-permission": "users.read ALL",
+        "x-authentication-intent": "staff-protected",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/customers/{userId}": {
+      "get": {
+        "operationId": "getCustomer",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerView"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Customer UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credential header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active Staff ADMIN with the operation-specific ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer was not found",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read a safe Customer view",
+        "tags": ["Admin Customers"],
+        "x-release-gate": "R1",
+        "x-release-open": false,
+        "x-permission": "users.read ALL",
+        "x-authentication-intent": "staff-protected",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/customers/contact-search": {
+      "post": {
+        "operationId": "searchCustomerContact",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "value", "purpose"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["EMAIL"]
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 254,
+                        "writeOnly": true
+                      },
+                      "purpose": {
+                        "type": "string",
+                        "enum": ["CUSTOMER_SUPPORT", "SECURITY_REVIEW"]
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "value", "purpose"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["PHONE"]
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "writeOnly": true
+                      },
+                      "purpose": {
+                        "type": "string",
+                        "enum": ["CUSTOMER_SUPPORT", "SECURITY_REVIEW"]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSearchView"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid contact search input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credential header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active Staff ADMIN with the operation-specific ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Search for an exact Customer contact",
+        "tags": ["Admin Customers"],
+        "x-release-gate": "R2",
+        "x-release-open": false,
+        "x-permission": "customers.contacts.search ALL",
+        "x-authentication-intent": "staff-protected",
+        "security": [
+          {
+            "staffSession": [],
+            "staffCsrf": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/customers/{userId}/contact-reveal": {
+      "post": {
+        "operationId": "revealCustomerContact",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["purpose"],
+                "properties": {
+                  "purpose": {
+                    "type": "string",
+                    "enum": ["CUSTOMER_SUPPORT", "SECURITY_REVIEW"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactRevealView"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID or disclosure purpose",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credential header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active Staff ADMIN with the operation-specific ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer was not found",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Reveal a Customer email and phone",
+        "tags": ["Admin Customers"],
+        "x-release-gate": "R2",
+        "x-release-open": false,
+        "x-permission": "customers.contacts.reveal ALL",
+        "x-authentication-intent": "staff-protected",
+        "security": [
+          {
+            "staffSession": [],
+            "staffCsrf": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/customers/{userId}/addresses/read": {
+      "post": {
+        "operationId": "readCustomerAddresses",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["purpose"],
+                "properties": {
+                  "purpose": {
+                    "type": "string",
+                    "enum": ["CUSTOMER_SUPPORT", "SECURITY_REVIEW"]
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "default": 1
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAddressViewPage"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID or address read input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credential header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active Staff ADMIN with the operation-specific ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer was not found",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read an approved page of Customer addresses",
+        "tags": ["Admin Customers"],
+        "x-release-gate": "R2",
+        "x-release-open": false,
+        "x-permission": "customers.addresses.read ALL",
+        "x-authentication-intent": "staff-protected",
+        "security": [
+          {
+            "staffSession": [],
+            "staffCsrf": []
+          }
+        ]
       }
     },
     "/v1/governorates": {
@@ -3771,7 +4489,8 @@
             }
           }
         },
-        "tags": ["Governorates"]
+        "tags": ["Governorates"],
+        "x-authentication-intent": "public"
       }
     },
     "/v1/admin/governorates": {
@@ -3790,21 +4509,81 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "401": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+            "description": "Trusted Staff Admin session and the exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": []
           }
         ],
-        "tags": ["Admin / Governorates"]
+        "tags": ["Admin / Governorates"],
+        "x-release-gate": "R4",
+        "x-release-open": false,
+        "x-permission": "governorates.read ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/admin/governorates/{id}/status": {
@@ -3840,30 +4619,104 @@
                   "$ref": "#/components/schemas/AdminGovernorateView"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "400": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "401": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+            "description": "Trusted Staff Admin session and the exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "404": {
-            "description": "GOVERNORATE_NOT_FOUND"
+            "description": "GOVERNORATE_NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "500": {
-            "description": "The status change and its audit record could not be committed"
+            "description": "The status change and its audit record could not be committed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": [],
+            "staffCsrf": []
           }
         ],
-        "tags": ["Admin / Governorates"]
+        "tags": ["Admin / Governorates"],
+        "x-release-gate": "R4",
+        "x-release-open": false,
+        "x-permission": "governorates.update ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/admin/delivery-zones": {
@@ -3882,21 +4735,81 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "401": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+            "description": "Trusted Staff Admin session and the exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": []
           }
         ],
-        "tags": ["Admin / Delivery Zones"]
+        "tags": ["Admin / Delivery Zones"],
+        "x-release-gate": "R4",
+        "x-release-open": false,
+        "x-permission": "delivery_zones.read ALL",
+        "x-authentication-intent": "staff-protected"
       },
       "post": {
         "operationId": "DeliveryZonesController_create_v1",
@@ -3920,30 +4833,104 @@
                   "$ref": "#/components/schemas/AdminDeliveryZoneView"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "400": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "401": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+            "description": "Trusted Staff Admin session and the exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "409": {
-            "description": "DELIVERY_ZONE_NAME_ALREADY_EXISTS"
+            "description": "DELIVERY_ZONE_NAME_ALREADY_EXISTS",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "500": {
-            "description": "The zone and its audit record could not be committed"
+            "description": "The zone and its audit record could not be committed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": [],
+            "staffCsrf": []
           }
         ],
-        "tags": ["Admin / Delivery Zones"]
+        "tags": ["Admin / Delivery Zones"],
+        "x-release-gate": "R4",
+        "x-release-open": false,
+        "x-permission": "delivery_zones.create ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/admin/delivery-zones/{id}/status": {
@@ -3979,30 +4966,245 @@
                   "$ref": "#/components/schemas/AdminDeliveryZoneView"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "400": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "401": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+            "description": "Trusted Staff Admin session and the exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "404": {
-            "description": "DELIVERY_ZONE_NOT_FOUND"
+            "description": "DELIVERY_ZONE_NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "500": {
-            "description": "The status change and its audit record could not be committed"
+            "description": "The status change and its audit record could not be committed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": [],
+            "staffCsrf": []
           }
         ],
-        "tags": ["Admin / Delivery Zones"]
+        "tags": ["Admin / Delivery Zones"],
+        "x-release-gate": "R4",
+        "x-release-open": false,
+        "x-permission": "delivery_zones.update ALL",
+        "x-authentication-intent": "staff-protected"
+      }
+    },
+    "/v1/admin/delivery-zones/{id}/name": {
+      "patch": {
+        "operationId": "renameDeliveryZone",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameDeliveryZoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDeliveryZoneView"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Trusted Staff Admin session and the exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DELIVERY_ZONE_NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DELIVERY_ZONE_NAME_ALREADY_EXISTS or IDEMPOTENCY_KEY_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staffSession": [],
+            "staffCsrf": []
+          }
+        ],
+        "tags": ["Admin / Delivery Zones"],
+        "x-release-gate": "R4",
+        "x-release-open": false,
+        "x-permission": "delivery_zones.update ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/governorates/{id}/areas": {
@@ -4040,7 +5242,8 @@
             "description": "GOVERNORATE_NOT_FOUND"
           }
         },
-        "tags": ["Areas"]
+        "tags": ["Areas"],
+        "x-authentication-intent": "public"
       }
     },
     "/v1/admin/areas": {
@@ -4059,21 +5262,81 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "401": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+            "description": "Trusted Staff Admin session and the exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": []
           }
         ],
-        "tags": ["Admin / Areas"]
+        "tags": ["Admin / Areas"],
+        "x-release-gate": "R4",
+        "x-release-open": false,
+        "x-permission": "areas.read ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/admin/areas/delivery-zone": {
@@ -4102,30 +5365,104 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "400": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "401": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Eligible ADMIN with the ALL grant and verified MFA required"
+            "description": "Trusted Staff Admin session and the exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "404": {
-            "description": "AREAS_NOT_FOUND or DELIVERY_ZONE_NOT_FOUND"
+            "description": "AREAS_NOT_FOUND or DELIVERY_ZONE_NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "500": {
-            "description": "The assignments and their audit records could not be committed"
+            "description": "The assignments and their audit records could not be committed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": [],
+            "staffCsrf": []
           }
         ],
-        "tags": ["Admin / Areas"]
+        "tags": ["Admin / Areas"],
+        "x-release-gate": "R4",
+        "x-release-open": false,
+        "x-permission": "areas.update ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/locations/resolve": {
@@ -4181,7 +5518,8 @@
           }
         },
         "summary": "Resolve a map pin against public area boundaries without saving an address",
-        "tags": ["Locations"]
+        "tags": ["Locations"],
+        "x-authentication-intent": "public"
       }
     },
     "/v1/addresses": {
@@ -4217,7 +5555,9 @@
             "bearer": []
           }
         ],
-        "tags": ["Customer / Addresses"]
+        "tags": ["Customer / Addresses"],
+        "x-permission": "addresses.read OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       },
       "post": {
         "operationId": "AddressesController_create_v1",
@@ -4267,7 +5607,9 @@
             "bearer": []
           }
         ],
-        "tags": ["Customer / Addresses"]
+        "tags": ["Customer / Addresses"],
+        "x-permission": "addresses.create OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       }
     },
     "/v1/addresses/{id}": {
@@ -4312,7 +5654,9 @@
             "bearer": []
           }
         ],
-        "tags": ["Customer / Addresses"]
+        "tags": ["Customer / Addresses"],
+        "x-permission": "addresses.read OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       },
       "patch": {
         "operationId": "AddressesController_update_v1",
@@ -4371,7 +5715,9 @@
             "bearer": []
           }
         ],
-        "tags": ["Customer / Addresses"]
+        "tags": ["Customer / Addresses"],
+        "x-permission": "addresses.update OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       },
       "delete": {
         "operationId": "AddressesController_remove_v1",
@@ -4410,13 +5756,24 @@
             "bearer": []
           }
         ],
-        "tags": ["Customer / Addresses"]
+        "tags": ["Customer / Addresses"],
+        "x-permission": "addresses.delete OWN",
+        "x-authentication-intent": "legacy-account-bearer"
       }
     },
     "/v1/admin/files/uploads": {
       "post": {
         "operationId": "AdminFilesController_upload_v1",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4450,24 +5807,93 @@
                   "$ref": "#/components/schemas/UploadIntentDto"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Verified MFA and file permission required"
+            "description": "Verified MFA and file permission required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "503": {
-            "description": "Required file integration is unavailable"
+            "description": "Required file integration is unavailable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
+        "tags": ["Admin - Files"],
+        "x-release-gate": "R6",
+        "x-release-open": false,
+        "x-permission": "files.upload ALL",
+        "x-authentication-intent": "staff-protected",
         "security": [
           {
-            "bearer": []
+            "staffSession": [],
+            "staffCsrf": []
           }
-        ],
-        "tags": ["Admin - Files"]
+        ]
       }
     },
     "/v1/admin/files/{fileId}/finalize": {
@@ -4492,24 +5918,93 @@
                   "$ref": "#/components/schemas/FileViewDto"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Verified MFA and file permission required"
+            "description": "Verified MFA and file permission required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "503": {
-            "description": "Required file integration is unavailable"
+            "description": "Required file integration is unavailable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
+        "tags": ["Admin - Files"],
+        "x-release-gate": "R6",
+        "x-release-open": false,
+        "x-permission": "files.finalize ALL",
+        "x-authentication-intent": "staff-protected",
         "security": [
           {
-            "bearer": []
+            "staffSession": [],
+            "staffCsrf": []
           }
-        ],
-        "tags": ["Admin - Files"]
+        ]
       }
     },
     "/v1/admin/files/{fileId}": {
@@ -4534,24 +6029,92 @@
                   "$ref": "#/components/schemas/FileViewDto"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Verified MFA and file permission required"
+            "description": "Verified MFA and file permission required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "503": {
-            "description": "Required file integration is unavailable"
+            "description": "Required file integration is unavailable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
+        "tags": ["Admin - Files"],
+        "x-release-gate": "R6",
+        "x-release-open": false,
+        "x-permission": "files.read ALL",
+        "x-authentication-intent": "staff-protected",
         "security": [
           {
-            "bearer": []
+            "staffSession": []
           }
-        ],
-        "tags": ["Admin - Files"]
+        ]
       },
       "delete": {
         "operationId": "AdminFilesController_delete_v1",
@@ -4577,24 +6140,93 @@
         },
         "responses": {
           "204": {
-            "description": "File logically deleted"
+            "description": "File logically deleted",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Verified MFA and file permission required"
+            "description": "Verified MFA and file permission required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "503": {
-            "description": "Required file integration is unavailable"
+            "description": "Required file integration is unavailable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
+        "tags": ["Admin - Files"],
+        "x-release-gate": "R6",
+        "x-release-open": false,
+        "x-permission": "files.delete ALL",
+        "x-authentication-intent": "staff-protected",
         "security": [
           {
-            "bearer": []
+            "staffSession": [],
+            "staffCsrf": []
           }
-        ],
-        "tags": ["Admin - Files"]
+        ]
       }
     },
     "/v1/services": {
@@ -4616,7 +6248,8 @@
             }
           }
         },
-        "tags": ["Public Catalog"]
+        "tags": ["Public Catalog"],
+        "x-authentication-intent": "public"
       }
     },
     "/v1/services/{serviceId}": {
@@ -4652,7 +6285,8 @@
             "description": "Service is unavailable"
           }
         },
-        "tags": ["Public Catalog"]
+        "tags": ["Public Catalog"],
+        "x-authentication-intent": "public"
       }
     },
     "/v1/services/{serviceId}/packages": {
@@ -4691,7 +6325,8 @@
             "description": "Service is unavailable"
           }
         },
-        "tags": ["Public Catalog"]
+        "tags": ["Public Catalog"],
+        "x-authentication-intent": "public"
       }
     },
     "/v1/packages/{packageId}": {
@@ -4727,7 +6362,8 @@
             "description": "Package is unavailable"
           }
         },
-        "tags": ["Public Catalog"]
+        "tags": ["Public Catalog"],
+        "x-authentication-intent": "public"
       }
     },
     "/v1/admin/services": {
@@ -4746,21 +6382,81 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Verified MFA and catalog permission required"
+            "description": "Trusted Staff Admin session and exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": []
           }
         ],
-        "tags": ["Admin Catalog"]
+        "tags": ["Admin Catalog"],
+        "x-release-gate": "R5",
+        "x-release-open": false,
+        "x-permission": "catalog.services.read ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/admin/services/{serviceId}": {
@@ -4797,33 +6493,115 @@
                   "$ref": "#/components/schemas/ServiceAdminResponseDto"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "400": {
-            "description": "Invalid ID or service patch"
+            "description": "Invalid ID or service patch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Verified MFA and catalog permission required"
+            "description": "Trusted Staff Admin session and exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "404": {
-            "description": "Service or eligible image not found"
+            "description": "Service or eligible image not found",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "409": {
-            "description": "The image is not ready"
+            "description": "The image is not ready",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "503": {
-            "description": "Required auditing or activation integration is unavailable"
+            "description": "Required auditing or activation integration is unavailable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": [],
+            "staffCsrf": []
           }
         ],
-        "tags": ["Admin Catalog"]
+        "tags": ["Admin Catalog"],
+        "x-release-gate": "R5",
+        "x-release-open": false,
+        "x-permission": "catalog.services.update ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/admin/service-components": {
@@ -4842,21 +6620,81 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Verified MFA and catalog permission required"
+            "description": "Trusted Staff Admin session and exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": []
           }
         ],
-        "tags": ["Admin Catalog"]
+        "tags": ["Admin Catalog"],
+        "x-release-gate": "R5",
+        "x-release-open": false,
+        "x-permission": "catalog.components.read ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/admin/service-components/{componentId}": {
@@ -4894,31 +6732,105 @@
                   "$ref": "#/components/schemas/ServiceComponentResponseDto"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "400": {
-            "description": "Invalid ID or component patch"
+            "description": "Invalid ID or component patch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Verified MFA and catalog permission required"
+            "description": "Trusted Staff Admin session and exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "404": {
-            "description": "Component not found"
+            "description": "Component not found",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "503": {
-            "description": "Required auditing is unavailable"
+            "description": "Required auditing is unavailable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": [],
+            "staffCsrf": []
           }
         ],
         "summary": "",
-        "tags": ["Admin Catalog"]
+        "tags": ["Admin Catalog"],
+        "x-release-gate": "R5",
+        "x-release-open": false,
+        "x-permission": "catalog.components.update ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/admin/packages": {
@@ -4956,24 +6868,81 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "400": {
-            "description": "Invalid filters"
+            "description": "Invalid filters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Verified MFA and catalog permission required"
+            "description": "Trusted Staff Admin session and exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": []
           }
         ],
-        "tags": ["Admin Catalog"]
+        "tags": ["Admin Catalog"],
+        "x-release-gate": "R5",
+        "x-release-open": false,
+        "x-permission": "catalog.packages.read ALL",
+        "x-authentication-intent": "staff-protected"
       }
     },
     "/v1/admin/packages/{packageId}": {
@@ -5010,33 +6979,669 @@
                   "$ref": "#/components/schemas/PackageAdminResponseDto"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
             }
           },
           "400": {
-            "description": "Invalid ID or package patch"
+            "description": "Invalid ID or package patch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "401": {
-            "description": "Authentication required"
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "403": {
-            "description": "Verified MFA and catalog permission required"
+            "description": "Trusted Staff Admin session and exact ALL grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "404": {
-            "description": "Package or eligible image not found"
+            "description": "Package or eligible image not found",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "409": {
-            "description": "Catalog state or commercial integration prevents the change"
+            "description": "Catalog state or commercial integration prevents the change",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           },
           "503": {
-            "description": "Required auditing or activation integration is unavailable"
+            "description": "Required auditing or activation integration is unavailable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
           }
         },
         "security": [
           {
-            "bearer": []
+            "staffSession": [],
+            "staffCsrf": []
           }
         ],
-        "tags": ["Admin Catalog"]
+        "tags": ["Admin Catalog"],
+        "x-release-gate": "R5",
+        "x-release-open": false,
+        "x-permission": "catalog.packages.update ALL",
+        "x-authentication-intent": "staff-protected"
+      }
+    },
+    "/v1/admin/audit-events": {
+      "get": {
+        "operationId": "listAuditEvents",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["BUSINESS", "SECURITY"]
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "category": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": ["BUSINESS", "SECURITY"]
+                          },
+                          "eventVersion": {
+                            "nullable": true,
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "actorType": {
+                            "type": "string",
+                            "enum": [
+                              "USER",
+                              "SYSTEM",
+                              "WORKER",
+                              "BOOTSTRAP",
+                              "RECOVERY_APPROVER",
+                              "RECOVERY_EXECUTOR"
+                            ]
+                          },
+                          "actorId": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "entityType": {
+                            "type": "string"
+                          },
+                          "entityId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "requestId": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "operationId": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "action",
+                          "category",
+                          "eventVersion",
+                          "actorType",
+                          "actorId",
+                          "entityType",
+                          "entityId",
+                          "requestId",
+                          "operationId",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "totalPages": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["items", "total", "page", "limit", "totalPages"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked Staff authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden request, release gate or missing browser protection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          }
+        },
+        "tags": ["AdminAudit"],
+        "x-release-gate": "R1",
+        "x-release-open": false,
+        "x-permission": "audit.read ALL",
+        "x-authentication-intent": "staff-protected",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/audit-events/{eventId}/details": {
+      "post": {
+        "operationId": "readAuditDetails",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "purpose": {
+                    "type": "string",
+                    "enum": ["AUDIT_REVIEW", "SECURITY_REVIEW"]
+                  }
+                },
+                "required": ["purpose"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "event": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "action": {
+                          "type": "string"
+                        },
+                        "category": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": ["BUSINESS", "SECURITY"]
+                        },
+                        "eventVersion": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "actorType": {
+                          "type": "string",
+                          "enum": [
+                            "USER",
+                            "SYSTEM",
+                            "WORKER",
+                            "BOOTSTRAP",
+                            "RECOVERY_APPROVER",
+                            "RECOVERY_EXECUTOR"
+                          ]
+                        },
+                        "actorId": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "entityType": {
+                          "type": "string"
+                        },
+                        "entityId": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "operationId": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "action",
+                        "category",
+                        "eventVersion",
+                        "actorType",
+                        "actorId",
+                        "entityType",
+                        "entityId",
+                        "requestId",
+                        "operationId",
+                        "createdAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "actorRef": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "reasonCode": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "SECURITY",
+                        "POLICY",
+                        "EMPLOYMENT",
+                        "DATA_CORRECTION",
+                        "OPERATIONS"
+                      ]
+                    },
+                    "purposeCode": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "CUSTOMER_SUPPORT",
+                        "SECURITY_REVIEW",
+                        "AUDIT_REVIEW"
+                      ]
+                    },
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "enum": [
+                              "status",
+                              "role",
+                              "warehouseId",
+                              "isStaffAssignmentEligible",
+                              "name",
+                              "isActive",
+                              "isServiceable",
+                              "deliveryZoneId",
+                              "imageFileId",
+                              "changedFields",
+                              "proofKind",
+                              "searchKind",
+                              "matched",
+                              "resultCount",
+                              "workState",
+                              "outcome",
+                              "purpose",
+                              "recoveryMarkerId",
+                              "revokedCount"
+                            ]
+                          },
+                          "before": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "after": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": ["field"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "event",
+                    "actorRef",
+                    "reasonCode",
+                    "purposeCode",
+                    "changes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or credential mechanism",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or revoked Staff authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden request, release gate or missing browser protection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            }
+          }
+        },
+        "tags": ["AdminAudit"],
+        "x-release-gate": "R2",
+        "x-release-open": false,
+        "x-permission": "audit.details.read ALL",
+        "x-authentication-intent": "staff-protected",
+        "security": [
+          {
+            "staffSession": [],
+            "staffCsrf": []
+          }
+        ]
       }
     }
   },
@@ -5049,11 +7654,11 @@
   "tags": [
     {
       "name": "Admin Catalog",
-      "description": "Requires eligible staff access, an ADMIN grant with ALL scope, and verified Admin MFA. Writes also require central catalog auditing."
+      "description": "Requires eligible Staff access, an ADMIN grant with ALL scope, and verified Admin MFA."
     },
     {
       "name": "Admin - Files",
-      "description": "Requires eligible staff access, an ADMIN grant with ALL scope, and verified Admin MFA. Writes also require central file auditing."
+      "description": "Requires eligible Staff access, an ADMIN grant with ALL scope, and verified Admin MFA."
     }
   ],
   "servers": [],
@@ -5063,6 +7668,21 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "type": "http"
+      },
+      "staffSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-staff_session"
+      },
+      "staffFlow": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-staff_flow"
+      },
+      "staffCsrf": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token"
       }
     },
     "schemas": {
@@ -5433,6 +8053,264 @@
         },
         "required": ["firstName", "lastName", "phone"]
       },
+      "CustomerView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ACTIVE", "SUSPENDED", "DEACTIVATED"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "providerOperation": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "QUEUED",
+              "RUNNING",
+              "CONFIRMED",
+              "RETRY_SCHEDULED",
+              "FAILED",
+              "REVIEW_REQUIRED"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "status",
+          "createdAt",
+          "providerOperation"
+        ]
+      },
+      "CustomerViewPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerView"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["items", "total", "page", "limit", "totalPages"]
+      },
+      "MaskedCustomerMatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ACTIVE", "SUSPENDED", "DEACTIVATED"]
+          },
+          "maskedContact": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "firstName", "lastName", "status", "maskedContact"]
+      },
+      "ContactSearchView": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "maxItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaskedCustomerMatch"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "ContactRevealView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "phone": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "email", "phone"]
+      },
+      "AdminAddressView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "example": "المنزل"
+          },
+          "addressLine": {
+            "type": "string",
+            "example": "الشارع الرئيسي بجانب الصيدلية"
+          },
+          "building": {
+            "type": "string",
+            "nullable": true
+          },
+          "floorNo": {
+            "type": "number",
+            "example": 2
+          },
+          "elevatorType": {
+            "type": "string",
+            "enum": ["NONE", "PASSENGER", "FREIGHT"]
+          },
+          "propertyType": {
+            "type": "string",
+            "enum": [
+              "APARTMENT",
+              "HOUSE",
+              "VILLA",
+              "OFFICE",
+              "WAREHOUSE",
+              "SHOP",
+              "OTHER"
+            ]
+          },
+          "latitude": {
+            "type": "number",
+            "example": 33.513807
+          },
+          "longitude": {
+            "type": "number",
+            "example": 36.276528
+          },
+          "areaId": {
+            "type": "string",
+            "example": "1"
+          },
+          "areaName": {
+            "type": "string",
+            "example": "المزة"
+          },
+          "governorateId": {
+            "type": "number",
+            "example": 1
+          },
+          "governorateName": {
+            "type": "string",
+            "example": "دمشق"
+          },
+          "isCovered": {
+            "type": "boolean",
+            "example": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "addressLine",
+          "building",
+          "floorNo",
+          "elevatorType",
+          "propertyType",
+          "latitude",
+          "longitude",
+          "areaId",
+          "areaName",
+          "governorateId",
+          "governorateName",
+          "isCovered",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "AdminAddressViewPage": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminAddressView"
+            }
+          }
+        },
+        "required": ["total", "page", "limit", "totalPages", "items"]
+      },
       "GovernorateView": {
         "type": "object",
         "properties": {
@@ -5534,6 +8412,16 @@
           }
         },
         "required": ["isServiceable"]
+      },
+      "RenameDeliveryZoneDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": ["name"]
       },
       "AreaView": {
         "type": "object",
@@ -5947,7 +8835,8 @@
             "enum": ["PENDING", "READY", "REJECTED", "DELETED"]
           },
           "mimeType": {
-            "type": "string"
+            "type": "string",
+            "enum": ["image/avif", "image/webp", "image/jpeg", "image/png"]
           },
           "sizeBytes": {
             "type": "integer"
@@ -5960,6 +8849,15 @@
             "type": "string",
             "format": "uri",
             "description": "Authorized link valid for 15 minutes"
+          },
+          "processing": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "RETRY_SCHEDULED",
+              "REVIEW_REQUIRED",
+              "COMPLETE"
+            ]
           }
         },
         "required": ["id", "status", "mimeType", "sizeBytes", "purpose"]

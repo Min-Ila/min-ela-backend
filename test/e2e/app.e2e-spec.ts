@@ -421,6 +421,13 @@ describe('HTTP application (e2e)', () => {
       .expect('Access-Control-Allow-Origin', 'https://ui.fixture.example')
       .expect('X-Content-Type-Options', 'nosniff')
       .expect('Content-Security-Policy', /default-src 'self'/);
+    await http()
+      .options('/v1/me')
+      .set('Origin', 'https://ui.fixture.example')
+      .set('Access-Control-Request-Method', 'PATCH')
+      .set('Access-Control-Request-Headers', 'Content-Type, X-CSRF-Token')
+      .expect(204)
+      .expect('Access-Control-Allow-Headers', /X-CSRF-Token/);
     const denied = await http()
       .get('/v1/health/live')
       .set('Origin', 'https://other.example');

@@ -13,7 +13,7 @@ import { MAX_CATALOG_IMAGE_BYTES } from '../constants/catalog-image-policy.js';
 
 const cloudinaryApiOrigin = 'https://api.cloudinary.com';
 const originalRequestTimeoutMs = 15_000;
-const imageAccessDurationSeconds = 15 * 60;
+const revisionPattern = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
 
 @Injectable()
 export class CloudinaryStorageService {
@@ -52,6 +52,7 @@ export class CloudinaryStorageService {
             type: 'authenticated',
             overwrite: false,
             disable_promises: true,
+            timeout: originalRequestTimeoutMs,
           },
           (error, result) => {
             if (
@@ -82,16 +83,27 @@ export class CloudinaryStorageService {
   }
 
   async downloadAuthenticatedOriginal(storageKey: string): Promise<Buffer> {
+    return (await this.readAuthenticatedImage(storageKey, false)).buffer;
+  }
+
+  async observeAuthenticatedOriginal(storageKey: string) {
+    return this.readAuthenticatedImage(storageKey, true);
+  }
+
+  private async readAuthenticatedImage(
+    storageKey: string,
+    pinIdentity: boolean,
+  ) {
     try {
       const client = this.getClient();
       // Use Cloudinary's original format so the download never requests conversion.
-      const { format } = await this.getAuthenticatedImageResource(
+      const resource = await this.getAuthenticatedImageResource(
         client,
         storageKey,
       );
 
       const url = new URL(
-        client.utils.private_download_url(storageKey, format, {
+        client.utils.private_download_url(storageKey, resource.format, {
           resource_type: 'image',
           type: 'authenticated',
           expires_at: Math.floor(Date.now() / 1000) + 60,
@@ -108,7 +120,30 @@ export class CloudinaryStorageService {
         );
       }
 
-      return await this.readOriginal(url);
+      const buffer = await this.readOriginal(url);
+      if (pinIdentity) {
+        const current = await this.getAuthenticatedImageResource(
+          client,
+          storageKey,
+        );
+        if (
+          !resource.assetId ||
+          !resource.revision ||
+          resource.assetId !== current.assetId ||
+          resource.revision !== current.revision ||
+          resource.format !== current.format
+        ) {
+          throw new ServiceUnavailableException(
+            'Stored original identity could not be confirmed',
+          );
+        }
+      }
+      return {
+        buffer,
+        storageKey,
+        assetId: resource.assetId,
+        revision: resource.revision,
+      };
     } catch (error) {
       if (
         error instanceof NotFoundException ||
@@ -135,49 +170,6 @@ export class CloudinaryStorageService {
     }
   }
 
-  async createAuthenticatedImageUrl(storageKey: string): Promise<string> {
-    try {
-      const client = this.getClient();
-      const cloudName = this.config.get('CLOUDINARY_CLOUD_NAME', {
-        infer: true,
-      });
-      if (!cloudName || !/^[a-z0-9_-]+$/i.test(cloudName)) {
-        throw new Error('Invalid Cloudinary cloud name');
-      }
-
-      const { asset_id: assetId } = await this.getAuthenticatedImageResource(
-        client,
-        storageKey,
-      );
-      if (typeof assetId !== 'string' || !/^[a-z0-9-]+$/i.test(assetId)) {
-        throw new Error('Cloudinary did not return an asset ID');
-      }
-      const timestamp = Math.floor(Date.now() / 1000);
-      const expiresAt = timestamp + imageAccessDurationSeconds;
-      const { signature, api_key: apiKey } = client.utils.sign_request({
-        asset_id: assetId,
-        timestamp,
-        expires_at: expiresAt,
-      });
-      const url = new URL(
-        `/v1_1/${encodeURIComponent(cloudName)}/asset/download`,
-        cloudinaryApiOrigin,
-      );
-      url.search = new URLSearchParams({
-        asset_id: assetId,
-        timestamp: String(timestamp),
-        expires_at: String(expiresAt),
-        signature,
-        api_key: apiKey,
-      }).toString();
-      return url.toString();
-    } catch {
-      throw new ServiceUnavailableException(
-        'Protected image delivery is unavailable',
-      );
-    }
-  }
-
   private async getAuthenticatedImageResource(
     client: typeof cloudinary.v2,
     storageKey: string,
@@ -188,6 +180,7 @@ export class CloudinaryStorageService {
       type?: string;
       format?: string;
       asset_id?: string;
+      version_id?: string;
     } = await client.api.resource(storageKey, {
       resource_type: 'image',
       type: 'authenticated',
@@ -212,7 +205,19 @@ export class CloudinaryStorageService {
         'Stored image does not match the protected original',
       );
     }
-    return { format: resource.format, asset_id: resource.asset_id };
+    return {
+      format: resource.format,
+      assetId:
+        typeof resource.asset_id === 'string' &&
+        /^[a-z0-9][a-z0-9-]{0,199}$/i.test(resource.asset_id)
+          ? resource.asset_id
+          : undefined,
+      revision:
+        typeof resource.version_id === 'string' &&
+        revisionPattern.test(resource.version_id)
+          ? resource.version_id
+          : undefined,
+    };
   }
 
   private async readOriginal(url: URL): Promise<Buffer> {

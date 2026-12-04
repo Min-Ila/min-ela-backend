@@ -2,7 +2,13 @@ import { HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, Repository } from "typeorm";
 
-import { AuditService, type AuditContext } from "../../audit/audit.service.js";
+import { userAuditContext } from "../../audit/audit-event.js";
+import { AuditService } from "../../audit/audit.service.js";
+import { PermissionRegistry as P } from "../../permissions/permission-registry.js";
+import {
+  GeographyAccessService,
+  type GeographyMutationContext,
+} from "./geography-access.service.js";
 import { BusinessException } from "../../common/exceptions/business.exception.js";
 import { AdminGovernorateView } from "../dto/admin-governorate-view.dto.js";
 import { UpdateGovernorateStatusDto } from "../dto/update-governorate-status.dto.js";
@@ -16,6 +22,7 @@ export class GovernoratesService {
     private readonly governorateRepository: Repository<Governorate>,
     private readonly dataSource: DataSource,
     private readonly audit: AuditService,
+    private readonly access: GeographyAccessService,
   ) {}
 
   async findAll(): Promise<GovernorateView[]> {
@@ -45,9 +52,14 @@ export class GovernoratesService {
   async changeStatus(
     id: number,
     dto: UpdateGovernorateStatusDto,
-    context: AuditContext,
+    context: GeographyMutationContext,
   ): Promise<AdminGovernorateView> {
-    return this.dataSource.transaction(async (manager) => {
+    return this.dataSource.transaction("READ COMMITTED", async (manager) => {
+      const actorId = await this.access.requireCurrentAdmin(
+        manager,
+        context.authentication,
+        P.GOVERNORATES_UPDATE.code,
+      );
       const repository = manager.getRepository(Governorate);
       const governorate = await repository.findOne({
         where: { id },
@@ -71,7 +83,8 @@ export class GovernoratesService {
       const saved = await repository.save(governorate);
 
       await this.audit.append(manager, {
-        ...context,
+        ...userAuditContext(actorId, context.request),
+        eventCategory: "BUSINESS",
         action: "GOVERNORATE_STATUS_CHANGED",
         entityType: "governorate",
         entityId: String(saved.id),

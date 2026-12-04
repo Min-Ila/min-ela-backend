@@ -1,144 +1,117 @@
 import {
   BadRequestException,
-  ForbiddenException,
-  Inject,
+  ConflictException,
   Injectable,
-  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type { EntityManager } from 'typeorm';
+import type { FindOptionsWhere, Repository } from 'typeorm';
 
-import { PermissionRegistry } from '../../permissions/permission-registry.js';
-import { CatalogImagePurpose } from '../files/constants/catalog-image-policy.js';
+import type { CatalogImagePurpose } from '../files/constants/catalog-image-policy.js';
+import { FileEntity } from '../files/entities/file.entity.js';
 import { FilesService } from '../files/services/files.service.js';
-import type { VerifiedFileActor } from '../files/services/files.service.js';
 
-export const CATALOG_IMAGE_AUDIT = Symbol('CATALOG_IMAGE_AUDIT');
-
-type CatalogImageEdit = {
-  purpose: CatalogImagePurpose;
-  entityId: number;
-  actorId: string;
-  before: { imageFileId: string | null };
-  after: { imageFileId: string | null };
-  reason?: string;
-};
-
-/** Implemented by the central audit integration using the supplied transaction. */
-export interface CatalogImageAudit {
-  record(manager: EntityManager, edit: CatalogImageEdit): Promise<void>;
-  recordCatalogChange?: (
-    manager: EntityManager,
-    change: {
-      entity: 'service' | 'service_component' | 'package';
-      entityId: number;
-      actorId: string;
-      before: object;
-      after: object;
-      reason?: string;
-    },
-  ) => Promise<void>;
-}
-
-export type RecordCatalogChange = NonNullable<
-  CatalogImageAudit['recordCatalogChange']
->;
-
-export interface CatalogAdminWrite {
-  actor: VerifiedFileActor;
-  record: RecordCatalogChange;
-}
-
-export async function auditCatalogChanges<T extends object>(
-  write: CatalogAdminWrite,
-  manager: EntityManager,
-  entity: Parameters<RecordCatalogChange>[1]['entity'],
-  entityId: number,
-  current: T,
-  changes: Partial<T>,
-  reason?: string,
-): Promise<void> {
-  const keys = Object.keys(changes) as (keyof T)[];
-  await write.record(manager, {
-    entity,
-    entityId,
-    actorId: write.actor.userId,
-    before: Object.fromEntries(keys.map((key) => [key, current[key]])),
-    after: changes,
-    ...(reason !== undefined && { reason }),
-  });
-}
+const coverAssociationChanged = Symbol('coverAssociationChanged');
 
 @Injectable()
 export class CatalogImagesService {
-  constructor(
-    private readonly files: FilesService,
-    @Optional()
-    @Inject(CATALOG_IMAGE_AUDIT)
-    private readonly audit?: CatalogImageAudit,
-  ) {}
+  constructor(private readonly files: FilesService) {}
 
-  requireAdminWrite(actor: VerifiedFileActor): CatalogAdminWrite {
-    if (!this.audit?.recordCatalogChange) {
-      throw new ServiceUnavailableException(
-        'Central catalog auditing is unavailable',
-      );
+  async retryCoverChange<T>(
+    transaction: (observation?: FileEntity) => Promise<T>,
+    requested?: string | null,
+    purpose?: CatalogImagePurpose,
+  ): Promise<T> {
+    for (let attempts = 0; attempts < 3; attempts++) {
+      try {
+        const observation =
+          requested && purpose
+            ? await this.files.observeReadyCatalogCover(requested, purpose)
+            : undefined;
+        return await transaction(observation);
+      } catch (error) {
+        if (error !== coverAssociationChanged) throw error;
+      }
     }
-    return { actor, record: this.audit.recordCatalogChange.bind(this.audit) };
+    throw new ConflictException('The catalog image association changed');
   }
 
-  async authorizeEdit(purpose: CatalogImagePurpose, actor?: VerifiedFileActor) {
-    if (!actor)
-      throw new ForbiddenException('Authorized catalog actor is required');
-    await this.files.authorizeFileOperation(
-      actor,
-      purpose === CatalogImagePurpose.SERVICE_COVER
-        ? PermissionRegistry.CATALOG_SERVICES_UPDATE.code
-        : PermissionRegistry.CATALOG_PACKAGES_UPDATE.code,
-    );
-    if (!this.audit) {
-      throw new ServiceUnavailableException(
-        'Catalog image auditing is unavailable',
-      );
-    }
-    return { actor, audit: this.audit };
-  }
-
-  async lockReplacement(
-    manager: EntityManager,
-    id: string | null | undefined,
+  async lockResource<T extends { imageFileId: string | null }>(
+    repository: Repository<T>,
+    where: FindOptionsWhere<T>,
+    requested: string | null | undefined,
     purpose: CatalogImagePurpose,
-  ): Promise<void> {
-    if (id !== null && id !== undefined) {
-      await this.files.lockReadyCatalogCover(manager, id, purpose);
+    observation?: FileEntity,
+  ): Promise<T | null> {
+    const previous =
+      requested === undefined ? undefined : await repository.findOneBy(where);
+    if (requested !== undefined) {
+      const currentId = previous?.imageFileId ?? null;
+      const fileIds = new Set<string>();
+      if (currentId !== null) fileIds.add(currentId);
+      if (requested !== null) fileIds.add(requested);
+      for (const fileId of [...fileIds].sort()) {
+        if (fileId === requested && fileId !== currentId) {
+          if (observation) {
+            await this.files.lockReadyCatalogCover(
+              repository.manager,
+              fileId,
+              purpose,
+              observation,
+            );
+          } else {
+            await this.files.lockReadyCatalogCover(
+              repository.manager,
+              fileId,
+              purpose,
+            );
+          }
+        } else {
+          // Lock the existing reference for detachment or an unchanged association.
+          await repository.manager.getRepository(FileEntity).findOne({
+            where: { id: fileId },
+            lock: { mode: 'pessimistic_write' },
+          });
+        }
+      }
     }
+
+    const current = await repository.findOne({
+      where,
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (
+      previous !== undefined &&
+      previous?.imageFileId !== current?.imageFileId
+    ) {
+      // Roll back to release the Catalog lock before taking any newly discovered File lock.
+      throw coverAssociationChanged;
+    }
+    return current;
   }
 
-  // Only public catalog reads that already established visibility call this.
-  publicUrl(id: string | null, purpose: CatalogImagePurpose) {
+  checkCoverChange(
+    current: string | null,
+    requested: string | null | undefined,
+    observation?: FileEntity,
+  ) {
+    if (requested === undefined || requested === current) return undefined;
+    if (requested !== null && observation?.id !== requested) {
+      throw new ServiceUnavailableException(
+        'Verified original scan evidence is unavailable',
+      );
+    }
+    return requested;
+  }
+
+  // Catalog reads establish visibility or administrative authorization first.
+  coverUrl(id: string | null, purpose: CatalogImagePurpose) {
     if (id === null) return;
     return this.files.getPublishedCoverUrl(id, purpose);
   }
 
-  async adminUrl(
-    id: string | null,
-    purpose: CatalogImagePurpose,
-    actor?: VerifiedFileActor,
-  ) {
-    if (id === null || !actor) return;
-    await this.files.authorizeFileOperation(
-      actor,
-      purpose === CatalogImagePurpose.SERVICE_COVER
-        ? PermissionRegistry.CATALOG_SERVICES_READ.code
-        : PermissionRegistry.CATALOG_PACKAGES_READ.code,
-    );
-    return this.files.getPublishedCoverUrl(id, purpose);
-  }
-
-  requirePackageReason(reason?: string): string {
+  requirePackageReason(reason?: string): void {
     if (typeof reason !== 'string' || !reason.trim()) {
       throw new BadRequestException('Package image change reason is required');
     }
-    return reason.trim();
   }
 }

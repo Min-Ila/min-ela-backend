@@ -1,20 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
-import { AuditLogEntity, WorkflowActorType } from './audit-log.entity.js';
-
-export interface AuditContext {
-  actorId: string;
-  requestId: string;
-}
-
-interface AuditEvent extends AuditContext {
-  action: string;
-  entityType: string;
-  entityId: string;
-  beforeValue?: object;
-  afterValue?: object;
-}
+import { AuditLogEntity } from './audit-log.entity.js';
+import { type AuditEvent, projectAuditEvent } from './audit-projections.js';
 
 @Injectable()
 export class AuditService {
@@ -23,14 +11,7 @@ export class AuditService {
       throw new Error('An active audit transaction is required');
 
     await manager.insert(AuditLogEntity, {
-      actorId: event.actorId,
-      actorType: WorkflowActorType.USER,
-      action: event.action,
-      entityType: event.entityType,
-      entityId: event.entityId,
-      requestId: event.requestId,
-      beforeValue: event.beforeValue,
-      afterValue: event.afterValue,
+      ...projectAuditEvent(event),
       createdAt: () => 'clock_timestamp()',
     });
   }

@@ -2,13 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   FindOperator,
+  type EntityManager,
   type FindOneOptions,
   type FindOptionsWhere,
   type Repository,
 } from 'typeorm';
 
+import { AuditCorrelation } from '../../../src/audit/audit-event.js';
+import { AuditLogEntity } from '../../../src/audit/audit-log.entity.js';
+import type { AccessContext } from '../../../src/auth/auth-request.interface.js';
 import { BusinessException } from '../../../src/common/exceptions/business.exception.js';
 import { RoleCode } from '../../../src/roles/role-code.enum.js';
+import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
 import { UserEntity } from '../../../src/users/user.entity.js';
 import { UserStatus } from '../../../src/users/user-status.enum.js';
 import { UsersService } from '../../../src/users/users.service.js';
@@ -311,6 +316,82 @@ describe('UsersService', () => {
         expect(result?.status).toBe(status);
       },
     );
+  });
+
+  describe('profile audit', () => {
+    const access = {
+      userId,
+      auth0Id,
+      roleId: mockUser.roleId,
+      role: RoleCode.CUSTOMER,
+      permission: 'account.update',
+      scope: PermissionScope.OWN,
+    } satisfies AccessContext;
+    const request = AuditCorrelation.fromResponse({
+      getHeader: () => 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    });
+
+    function fixture() {
+      const manager = {
+        queryRunner: { isTransactionActive: true },
+        update: vi.fn().mockResolvedValue({ affected: 1 }),
+        insert: vi.fn(),
+        createQueryBuilder: vi.fn().mockReturnValue({
+          innerJoinAndSelect: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          setLock: vi.fn().mockReturnThis(),
+          getOne: vi.fn().mockResolvedValue({ ...mockUser }),
+        }),
+      };
+      const repository = {
+        manager: {
+          transaction: (work: (transactionManager: EntityManager) => unknown) =>
+            work(manager as unknown as EntityManager),
+        },
+      } as unknown as Repository<UserEntity>;
+      return {
+        manager,
+        service: new UsersService(repository, new AuditService()),
+      };
+    }
+
+    it('records only changed field names on the profile transaction manager', async () => {
+      const { service, manager } = fixture();
+      await expect(
+        service.updateOwnProfile(
+          access,
+          { firstName: 'New', lastName: mockUser.lastName },
+          request,
+        ),
+      ).resolves.toMatchObject({ firstName: 'New' });
+
+      expect(manager.insert).toHaveBeenCalledExactlyOnceWith(
+        AuditLogEntity,
+        expect.objectContaining({
+          action: 'USER_PROFILE_UPDATED',
+          actorId: userId,
+          entityId: userId,
+          requestId: request.id,
+          eventCategory: 'BUSINESS',
+          eventVersion: 1,
+          beforeValue: null,
+          afterValue: { changedFields: ['firstName'] },
+        }),
+      );
+    });
+
+    it('skips the update and audit for an unchanged profile', async () => {
+      const { service, manager } = fixture();
+      await expect(
+        service.updateOwnProfile(
+          access,
+          { firstName: mockUser.firstName },
+          request,
+        ),
+      ).resolves.toEqual(mockUser);
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
   });
 
   // ==========================================
