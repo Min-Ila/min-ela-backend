@@ -20,6 +20,7 @@ import { PricingAdminQueries } from './pricing-admin-queries.js';
 import { PricingRateCommands } from './pricing-rate-commands.js';
 import { PricingRateCompatibility } from './pricing-rate-compatibility.js';
 import { PricingRateReader } from './pricing-rate-reader.js';
+import { PricingTaxRateReader } from './pricing-tax-rate-reader.js';
 import { PricingModule } from './pricing.module.js';
 import { PricingService } from './pricing.service.js';
 import type { PricingCalculationInput } from './pricing.service.js';
@@ -185,6 +186,7 @@ function fixture(
       catalog as unknown as CatalogReader,
       reader,
       compatibility,
+      new PricingTaxRateReader(),
     ),
   };
 }
@@ -530,6 +532,7 @@ describe('PricingModule', () => {
       ]);
       for (const token of [
         PricingRateReader,
+        PricingTaxRateReader,
         PricingAdminQueries,
         PricingRateCommands,
         PricingRateCompatibility,

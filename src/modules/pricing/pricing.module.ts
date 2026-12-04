@@ -1,4 +1,4 @@
-﻿import { Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AuditModule } from '../../audit/audit.module.js';
@@ -10,6 +10,7 @@ import { PricingAdminQueries } from './pricing-admin-queries.js';
 import { PricingRateCommands } from './pricing-rate-commands.js';
 import { PricingRateCompatibility } from './pricing-rate-compatibility.js';
 import { PricingRateReader } from './pricing-rate-reader.js';
+import { PricingTaxRateReader } from './pricing-tax-rate-reader.js';
 import { PricingService } from './pricing.service.js';
 
 @Module({
@@ -21,6 +22,7 @@ import { PricingService } from './pricing.service.js';
   ],
   providers: [
     PricingRateReader,
+    PricingTaxRateReader,
     PricingAdminQueries,
     PricingRateCommands,
     PricingRateCompatibility,

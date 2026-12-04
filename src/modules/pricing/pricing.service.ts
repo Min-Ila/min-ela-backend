@@ -1,4 +1,4 @@
-﻿import { Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { EntityManager } from 'typeorm';
 
@@ -26,6 +26,16 @@ import type {
 } from './furniture-moving-calculator.js';
 import { PricingRateCompatibility } from './pricing-rate-compatibility.js';
 import { PricingRateReader } from './pricing-rate-reader.js';
+import { PricingTaxRateReader } from './pricing-tax-rate-reader.js';
+import { prepareTaxCalculation } from './tax-calculator.js';
+import type {
+  TaxCalculationInput,
+  TaxCalculationResult,
+} from './tax-calculator.js';
+export type {
+  TaxCalculationInput,
+  TaxCalculationResult,
+} from './tax-calculator.js';
 import { MAX_PRICING_REFERENCE_ID } from './rate-input-rules.js';
 import { SUPPORTED_CURRENCY } from './rate-registry.js';
 import type { RateType } from './rate-registry.js';
@@ -101,6 +111,7 @@ export class PricingService {
     private readonly catalog: CatalogReader,
     private readonly rates: PricingRateReader,
     private readonly compatibility: PricingRateCompatibility,
+    private readonly taxRates: PricingTaxRateReader,
   ) {}
 
   /**
@@ -147,6 +158,18 @@ export class PricingService {
     return this.manager.transaction('REPEATABLE READ', (transaction) =>
       this.calculateWithManager(input, asOf, transaction),
     );
+  }
+
+  /** Applies trusted line classifications without changing the pre-tax breakdown. */
+  async calculateTax(
+    input: TaxCalculationInput,
+    manager = this.manager,
+  ): Promise<TaxCalculationResult> {
+    const plan = prepareTaxCalculation(input);
+    const candidates = plan.codes.length
+      ? await this.taxRates.findCandidates(plan.codes, plan.asOf, manager)
+      : [];
+    return plan.calculate(candidates);
   }
 
   private async calculateWithManager(

@@ -1,3 +1,4 @@
+import { isEffectiveAtMicros } from './pricing-effective-period.js';
 import { isRateAmount, MAX_PRICING_REFERENCE_ID } from './rate-input-rules.js';
 import { RATE_REGISTRY, SUPPORTED_CURRENCY } from './rate-registry.js';
 import type {
@@ -104,22 +105,19 @@ function validateComponent(
 function isEffective(rate: RateCandidate, asOf: number): boolean {
   const exact = rate.effectiveMicros;
   if (exact) {
-    const { from, to } = exact;
-    if (
-      typeof from !== 'string' ||
-      !/^-?\d+$/.test(from) ||
-      (rate.effectiveTo !== null &&
-        (typeof to !== 'string' || !/^-?\d+$/.test(to))) ||
-      (rate.effectiveTo === null && to !== null) ||
-      (to !== null && BigInt(to) <= BigInt(from))
-    ) {
+    const effective = isEffectiveAtMicros(
+      exact.from,
+      exact.to,
+      rate.effectiveTo !== null,
+      BigInt(asOf) * 1000n,
+    );
+    if (effective === undefined) {
       throw new RateResolutionError(
         'RATE_WINNER_INVALID',
         'An applicable rate has an invalid effective interval',
       );
     }
-    const instant = BigInt(asOf) * 1000n;
-    return BigInt(from) <= instant && (to === null || instant < BigInt(to));
+    return effective;
   }
   const from = dateMillis(rate.effectiveFrom);
   const to =

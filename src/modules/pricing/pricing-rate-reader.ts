@@ -1,7 +1,11 @@
-﻿import { Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import { PriceRate } from './entities/price-rate.entity.js';
+import {
+  effectiveCandidatesClause,
+  epochMicros,
+} from './pricing-effective-period.js';
 import { SUPPORTED_CURRENCY } from './rate-registry.js';
 import type { RateType } from './rate-registry.js';
 import type { RateCandidate } from './rate-resolver.js';
@@ -42,14 +46,8 @@ export class PricingRateReader {
       .addSelect('rate.deliveryZoneId', 'deliveryZoneId')
       .addSelect('rate.effectiveFrom', 'effectiveFrom')
       .addSelect('rate.effectiveTo', 'effectiveTo')
-      .addSelect(
-        'CASE WHEN isfinite(rate.effectiveFrom) THEN trunc(extract(epoch FROM rate.effectiveFrom) * 1000000)::text END',
-        'fromMicros',
-      )
-      .addSelect(
-        'CASE WHEN isfinite(rate.effectiveTo) THEN trunc(extract(epoch FROM rate.effectiveTo) * 1000000)::text END',
-        'toMicros',
-      )
+      .addSelect(epochMicros('rate.effectiveFrom'), 'fromMicros')
+      .addSelect(epochMicros('rate.effectiveTo'), 'toMicros')
       .where('rate.rateType IN (:...rateTypes)', { rateTypes })
       .andWhere('rate.currencyCode = :currency', {
         currency: SUPPORTED_CURRENCY,
@@ -64,14 +62,7 @@ export class PricingRateReader {
         { serviceId, packageId },
       )
       // Keep corrupt applicable-key intervals visible to the resolver as errors.
-      .andWhere(
-        `(
-        (rate.effectiveFrom <= :asOf AND (rate.effectiveTo IS NULL OR :asOf < rate.effectiveTo))
-        OR NOT isfinite(rate.effectiveFrom)
-        OR (rate.effectiveTo IS NOT NULL AND (NOT isfinite(rate.effectiveTo) OR rate.effectiveTo <= rate.effectiveFrom))
-      )`,
-        { asOf },
-      )
+      .andWhere(effectiveCandidatesClause('rate'), { asOf })
       .getRawMany<CandidateRow>();
 
     return rows.map(({ fromMicros, toMicros, ...rate }) => ({
