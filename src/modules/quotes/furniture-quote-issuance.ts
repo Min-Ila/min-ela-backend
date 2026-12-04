@@ -1,0 +1,486 @@
+﻿import { createHash, randomUUID } from 'node:crypto';
+
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { isUUID } from 'class-validator';
+import { DataSource, QueryFailedError } from 'typeorm';
+import type { EntityManager } from 'typeorm';
+
+import { AuditService } from '../../audit/audit.service.js';
+import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { RoutingService } from '../../geography/services/routing.service.js';
+import { IdempotencyService } from '../../idempotency/idempotency.service.js';
+import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
+import { PricingService } from '../pricing/pricing.service.js';
+import type { TaxCalculationInput } from '../pricing/pricing.service.js';
+import { QuoteEntity } from './entities/quote.entity.js';
+import { QuoteLineEntity } from './entities/quote-line.entity.js';
+import {
+  QUOTE_ISSUANCE_POLICY,
+  QUOTE_ORDER_SOURCE,
+} from './furniture-quote.contract.js';
+import type {
+  IssueFurnitureQuote,
+  QuoteIssuancePolicy,
+  QuoteOrderFacts,
+  QuoteOrderSource,
+} from './furniture-quote.contract.js';
+import { buildFurnitureQuoteLines } from './furniture-quote-lines.js';
+import { QuoteStatus, QuoteType } from './quote.enums.js';
+
+const issueScope = 'quotes.furniture.issue';
+const engineVersion = 'furniture-single-trip-v1';
+const maxInt = 2_147_483_647;
+const noReplay = Symbol('rollback unused idempotency reservation');
+
+interface IssuedFurnitureQuote {
+  readonly quoteId: string;
+  readonly quoteNo: number;
+  readonly orderId: string;
+  readonly baseOrderVersion: number;
+  readonly quoteType: QuoteType.FINAL;
+  readonly requestHash: string;
+  readonly currencyCode: 'SYP';
+  readonly subtotal: string;
+  readonly taxTotal: string;
+  readonly grandTotal: string;
+  readonly expiresAt: string;
+}
+
+type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly Json[]
+  | { readonly [key: string]: Json };
+
+function canonicalJson(value: Json): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value))
+    return '[' + value.map(canonicalJson).join(',') + ']';
+  return (
+    '{' +
+    Object.entries(value)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(
+        ([key, nested]: [string, Json]) =>
+          JSON.stringify(key) + ':' + canonicalJson(nested),
+      )
+      .join(',') +
+    '}'
+  );
+}
+
+function projectOrder(order: QuoteOrderFacts, command: IssueFurnitureQuote) {
+  if (
+    order.orderId !== command.orderId ||
+    typeof order.customerId !== 'string' ||
+    !isUUID(order.customerId)
+  ) {
+    throw new BusinessException(
+      'QUOTE_ORDER_INVALID',
+      'The authorized order identity is invalid',
+      HttpStatus.FORBIDDEN,
+    );
+  }
+  if (order.version !== command.expectedVersion) {
+    throw new BusinessException(
+      'ORDER_VERSION_CONFLICT',
+      'The order changed before quote issuance',
+      HttpStatus.CONFLICT,
+    );
+  }
+  if (!order.submissionReady) {
+    throw new BusinessException(
+      'QUOTE_ORDER_NOT_READY',
+      'The order is not ready for quote issuance',
+      HttpStatus.UNPROCESSABLE_ENTITY,
+    );
+  }
+  if (
+    order.serviceSlug !== ServiceSlug.FURNITURE_MOVING ||
+    order.tripFlow !== 'SINGLE_TRIP' ||
+    order.hasAdditionalServices
+  ) {
+    throw new BusinessException(
+      'QUOTE_FLOW_UNSUPPORTED',
+      'Only Furniture Moving Single Trip without add-ons is supported',
+      HttpStatus.UNPROCESSABLE_ENTITY,
+    );
+  }
+
+  const stop = ({
+    stopId,
+    latitude,
+    longitude,
+    floorNo,
+    elevatorType,
+  }: QuoteOrderFacts['origin']) => ({
+    stopId,
+    latitude,
+    longitude,
+    floorNo,
+    elevatorType,
+  });
+  return {
+    schema_version: 1,
+    order_id: order.orderId,
+    base_order_version: order.version,
+    service_id: order.serviceId,
+    service_slug: ServiceSlug.FURNITURE_MOVING,
+    trip_flow: order.tripFlow,
+    origin: stop(order.origin),
+    destination: stop(order.destination),
+    moving_window: {
+      start_at: order.movingWindow.startAt,
+      end_at: order.movingWindow.endAt,
+    },
+  };
+}
+
+function requestHash(snapshot: ReturnType<typeof projectOrder>): string {
+  return createHash('sha256')
+    .update(canonicalJson(snapshot), 'utf8')
+    .digest('hex');
+}
+
+@Injectable()
+export class FurnitureQuoteIssuance {
+  constructor(
+    private readonly source: DataSource,
+    @Inject(QUOTE_ORDER_SOURCE) private readonly orders: QuoteOrderSource,
+    private readonly routing: RoutingService,
+    private readonly pricing: PricingService,
+    @Inject(QUOTE_ISSUANCE_POLICY) private readonly policy: QuoteIssuancePolicy,
+    private readonly audit: AuditService,
+    private readonly idempotency: IdempotencyService,
+  ) {}
+
+  async issue(command: IssueFurnitureQuote): Promise<IssuedFurnitureQuote> {
+    if (
+      !isUUID(command.orderId) ||
+      !Number.isInteger(command.expectedVersion) ||
+      command.expectedVersion < 1 ||
+      command.expectedVersion > maxInt ||
+      !isUUID(command.requestId)
+    ) {
+      throw new BusinessException(
+        'QUOTE_INPUT_INVALID',
+        'Order ID, request ID and expected version are required',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const normalized = { ...command, orderId: command.orderId.toLowerCase() };
+    const idempotentRequest = this.idempotency.identify(
+      command.identity.auth0Id,
+      issueScope,
+      command.idempotencyKey,
+      [normalized.orderId, String(command.expectedVersion)],
+    );
+    const owned = await this.orders.readOwned(
+      normalized.orderId,
+      command.identity,
+    );
+    if (owned.orderId !== normalized.orderId || !isUUID(owned.customerId)) {
+      throw new BusinessException(
+        'QUOTE_ORDER_INVALID',
+        'The authorized order identity is invalid',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    // Same-key retries can replay even after order changes or a route outage.
+    // Roll back a new reservation immediately so no transaction spans routing.
+    try {
+      return await this.source.transaction(async (manager) => {
+        const { replay } = await this.begin(
+          manager,
+          idempotentRequest,
+          owned.customerId,
+        );
+        if (!replay) throw noReplay;
+        return replay;
+      });
+    } catch (error) {
+      if (error !== noReplay) throw error;
+    }
+
+    const orderSnapshot = projectOrder(owned, normalized);
+    const hash = requestHash(orderSnapshot);
+    const route = await this.routing.getRoute(
+      orderSnapshot.origin,
+      orderSnapshot.destination,
+    );
+
+    try {
+      return await this.source.transaction(
+        'REPEATABLE READ',
+        async (manager) => {
+          const { record, replay } = await this.begin(
+            manager,
+            idempotentRequest,
+            owned.customerId,
+          );
+          if (replay) return replay;
+
+          const locked = await this.orders.lockIssuable(normalized, manager);
+          const snapshot = projectOrder(locked, normalized);
+          if (
+            locked.customerId !== owned.customerId ||
+            requestHash(snapshot) !== hash
+          ) {
+            throw new BusinessException(
+              'ORDER_VERSION_CONFLICT',
+              'Order facts changed while routing',
+              HttpStatus.CONFLICT,
+            );
+          }
+
+          const [{ asOf }]: { asOf: Date }[] = await manager.query(
+            'SELECT clock_timestamp() AS "asOf"',
+          );
+          const priced = await this.pricing.calculate(
+            {
+              asOf,
+              serviceSlug: ServiceSlug.FURNITURE_MOVING,
+              serviceId: snapshot.service_id,
+              facts: {
+                trips: { flow: 'SINGLE_TRIP', count: 1 },
+                route,
+                origin: snapshot.origin,
+                destination: snapshot.destination,
+              },
+            },
+            manager,
+          );
+          if (priced.serviceSlug !== ServiceSlug.FURNITURE_MOVING) {
+            throw new BusinessException(
+              'QUOTE_PRICING_MISMATCH',
+              'Unexpected Pricing calculation result',
+              HttpStatus.UNPROCESSABLE_ENTITY,
+            );
+          }
+
+          const targets = priced.breakdown.charges.map((charge) => ({
+            id: randomUUID(),
+            charge,
+          }));
+          const policy = await this.policy.resolve(
+            {
+              serviceId: snapshot.service_id,
+              asOf,
+              chargeKinds: targets.map(({ charge }) => charge.kind),
+            },
+            manager,
+          );
+          if (
+            policy?.rounding !== 'DEVELOPMENT_HALF_UP' ||
+            !(policy.expiresAt instanceof Date) ||
+            !Number.isFinite(policy.expiresAt.getTime()) ||
+            policy.expiresAt <= asOf
+          ) {
+            throw new BusinessException(
+              'QUOTE_POLICY_REQUIRED',
+              'Approved quote expiry and rounding policy are required',
+              HttpStatus.UNPROCESSABLE_ENTITY,
+            );
+          }
+
+          const taxLines = targets.map(
+            ({ id, charge }): TaxCalculationInput['lines'][number] => {
+              const treatment = policy.taxByChargeKind?.[charge.kind];
+              if (treatment?.classification === 'TAXABLE') {
+                return {
+                  targetLineId: id,
+                  kind: 'SERVICE',
+                  classification: 'TAXABLE',
+                  taxCode: treatment.taxCode,
+                  adjustedTaxableBase: charge.exactAmount,
+                };
+              }
+              return {
+                targetLineId: id,
+                kind: 'SERVICE',
+                classification:
+                  treatment?.classification === 'NON_TAXABLE'
+                    ? 'NON_TAXABLE'
+                    : 'UNKNOWN',
+              };
+            },
+          );
+          const tax = await this.pricing.calculateTax(
+            { currencyCode: 'SYP', asOf, lines: taxLines },
+            manager,
+          );
+          const result = await this.persist(
+            manager,
+            locked,
+            snapshot,
+            hash,
+            asOf,
+            policy.expiresAt,
+            priced,
+            targets,
+            tax,
+            normalized.requestId,
+          );
+          await this.idempotency.complete(
+            manager,
+            record.id,
+            locked.customerId,
+            HttpStatus.CREATED,
+            result,
+          );
+          return result;
+        },
+      );
+    } catch (error) {
+      if (error instanceof QueryFailedError) {
+        const { code, constraint } = error.driverError as {
+          code?: string;
+          constraint?: string;
+        };
+        if (
+          code === '40001' ||
+          code === '40P01' ||
+          (code === '23505' &&
+            (constraint === 'UQ_quotes_order_no' ||
+              constraint === 'UQ_quotes_active_order'))
+        ) {
+          throw new BusinessException(
+            'QUOTE_ISSUANCE_CONFLICT',
+            'Quote issuance changed concurrently. Retry with the same key.',
+            HttpStatus.CONFLICT,
+          );
+        }
+      }
+      throw error;
+    }
+  }
+
+  private async begin(
+    manager: EntityManager,
+    request: ReturnType<IdempotencyService['identify']>,
+    customerId: string,
+  ) {
+    const record = await this.idempotency.begin(manager, request);
+    this.idempotency.assertMatchingRequest(record, request);
+    const stored = this.idempotency.response<IssuedFurnitureQuote>(record);
+    if (
+      stored &&
+      (record.userId !== customerId || stored.status !== HttpStatus.CREATED)
+    ) {
+      throw new BusinessException(
+        'QUOTE_REPLAY_INVALID',
+        'The stored quote response cannot be replayed',
+        HttpStatus.CONFLICT,
+      );
+    }
+    return { record, replay: stored?.body };
+  }
+
+  private async persist(
+    manager: EntityManager,
+    order: QuoteOrderFacts,
+    snapshot: ReturnType<typeof projectOrder>,
+    hash: string,
+    asOf: Date,
+    expiresAt: Date,
+    priced: Parameters<typeof buildFurnitureQuoteLines>[1],
+    targets: Parameters<typeof buildFurnitureQuoteLines>[2],
+    tax: Parameters<typeof buildFurnitureQuoteLines>[3],
+    requestId: string,
+  ): Promise<IssuedFurnitureQuote> {
+    const quoteId = randomUUID();
+    const { lines, subtotal, taxTotal, serviceTotal } =
+      buildFurnitureQuoteLines(quoteId, priced, targets, tax);
+    const quotes = manager.getRepository(QuoteEntity);
+    const last = await quotes.findOne({
+      where: { orderId: order.orderId },
+      order: { quoteNo: 'DESC' },
+    });
+    const quoteNo = (last?.quoteNo ?? 0) + 1;
+    if (quoteNo > maxInt) {
+      throw new BusinessException(
+        'QUOTE_NUMBER_EXHAUSTED',
+        'No further quote numbers are available',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const active = await quotes.findOneBy({
+      orderId: order.orderId,
+      status: QuoteStatus.ACTIVE,
+    });
+    const previousStatus = active
+      ? active.expiresAt <= asOf
+        ? QuoteStatus.EXPIRED
+        : QuoteStatus.SUPERSEDED
+      : null;
+    if (active && previousStatus) {
+      const updated = await quotes.update(
+        { id: active.id, status: QuoteStatus.ACTIVE },
+        { status: previousStatus },
+      );
+      if (updated.affected !== 1) {
+        throw new BusinessException(
+          'QUOTE_ISSUANCE_CONFLICT',
+          'The active quote changed concurrently',
+          HttpStatus.CONFLICT,
+        );
+      }
+    }
+
+    await quotes.insert({
+      id: quoteId,
+      orderId: order.orderId,
+      quoteNo,
+      serviceId: order.serviceId,
+      packageId: null,
+      baseOrderVersion: order.version,
+      quoteType: QuoteType.FINAL,
+      status: QuoteStatus.ACTIVE,
+      requestSnapshot: snapshot,
+      requestHash: hash,
+      packageSnapshot: null,
+      componentsSnapshot: { schema_version: 1, selections: [] },
+      pricingEngineVersion: engineVersion,
+      currencyCode: 'SYP',
+      subtotal,
+      surchargeTotal: '0.0000',
+      discountTotal: '0.0000',
+      taxTotal,
+      serviceTotal,
+      depositTotal: '0.0000',
+      grandTotal: serviceTotal,
+      expiresAt,
+    });
+    // Quote and all its lines must be inserted in the same transaction.
+    await manager.insert(QuoteLineEntity, lines);
+
+    const result = {
+      quoteId,
+      quoteNo,
+      orderId: order.orderId,
+      baseOrderVersion: order.version,
+      quoteType: QuoteType.FINAL,
+      requestHash: hash,
+      currencyCode: 'SYP',
+      subtotal,
+      taxTotal,
+      grandTotal: serviceTotal,
+      expiresAt: expiresAt.toISOString(),
+    } as const;
+    await this.audit.append(manager, {
+      actorId: order.customerId,
+      requestId,
+      action: 'QUOTE_ISSUED',
+      entityType: 'quote',
+      entityId: quoteId,
+      ...(active && {
+        beforeValue: { quoteId: active.id, status: active.status },
+      }),
+      afterValue: { ...result, previousQuoteStatus: previousStatus },
+    });
+    return result;
+  }
+}
