@@ -1,7 +1,26 @@
 import { randomUUID } from 'node:crypto';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import { getDataSourceToken, TypeOrmModule } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { AuditService } from '../../../src/audit/audit.service.js';
+import { AuditLogEntity } from '../../../src/audit/audit-log.entity.js';
+import type { JwtIdentity } from '../../../src/auth/jwt-identity.interface.js';
+import { ElevatorType } from '../../../src/geography/constants/address.enums.js';
+import type { RoutingService } from '../../../src/geography/services/routing.service.js';
+import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
+import { RedisService } from '../../../src/redis/redis.service.js';
+import { seedDevelopmentPricing } from '../../../src/database/seeds/pricing-development.seed.js';
+import { PricingModule } from '../../../src/modules/pricing/pricing.module.js';
+import { PricingService } from '../../../src/modules/pricing/pricing.service.js';
+import { FurnitureQuoteIssuance } from '../../../src/modules/quotes/furniture-quote-issuance.js';
+import type {
+  QuoteIssuancePolicy,
+  QuoteOrderFacts,
+  QuoteOrderSource,
+} from '../../../src/modules/quotes/furniture-quote.contract.js';
 import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
 import { seedServices } from '../../../src/database/seeds/services.seed.js';
 import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
@@ -441,6 +460,316 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           );
         }),
       ).rejects.toMatchObject({ code: '23514' });
+    });
+
+    describe('Furniture Moving Single Trip issuance', () => {
+      let pricing: PricingService;
+      let pricingFixture: Awaited<
+        ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>
+      >;
+      const identity: JwtIdentity = {
+        auth0Id: 'auth0|quote-fixture-1',
+        clientId: 'fixture',
+        connection: 'fixture',
+        issuedAt: 0,
+        expiresAt: 1,
+        tokenBinding: 'fixture',
+      };
+
+      beforeAll(async () => {
+        await db.transaction((manager) =>
+          seedDevelopmentPricing(manager, true),
+        );
+        await db.manager.update(Service, serviceId, { isActive: true });
+        pricingFixture = await Test.createTestingModule({
+          imports: [
+            ConfigModule.forRoot({
+              isGlobal: true,
+              ignoreEnvFile: true,
+              skipProcessEnv: true,
+            }),
+            TypeOrmModule.forRoot({
+              type: 'postgres',
+              manualInitialization: true,
+            }),
+            PricingModule,
+          ],
+        })
+          .overrideProvider(getDataSourceToken())
+          .useValue(db)
+          .overrideProvider(RedisService)
+          .useValue({})
+          .overrideProvider(ConfigService)
+          .useValue({
+            get: () => undefined,
+            getOrThrow(key: string) {
+              if (key === 'HTTP_RATE_LIMIT_WINDOW_SECONDS') return 60;
+              if (key === 'OTP_HMAC_SECRET') return 'a'.repeat(64);
+              if (key === 'AUTH0_MANAGEMENT_AUDIENCE')
+                return 'https://test.example/api/v2/';
+              return 'test.example';
+            },
+          })
+          .compile();
+        pricing = pricingFixture
+          .select(PricingModule)
+          .get(PricingService, { strict: true });
+      });
+
+      async function fixture() {
+        const orderId = await order();
+        const facts: QuoteOrderFacts = {
+          orderId,
+          customerId,
+          version: 1,
+          serviceId,
+          serviceSlug: 'furniture-moving',
+          submissionReady: true,
+          tripFlow: 'SINGLE_TRIP',
+          hasAdditionalServices: false,
+          origin: {
+            stopId: randomUUID(),
+            latitude: 33.5,
+            longitude: 36.3,
+            floorNo: 3,
+            elevatorType: ElevatorType.NONE,
+          },
+          destination: {
+            stopId: randomUUID(),
+            latitude: 33.6,
+            longitude: 36.3,
+            floorNo: 2,
+            elevatorType: ElevatorType.PASSENGER,
+          },
+          movingWindow: {
+            startAt: '2098-01-01T10:00:00.000Z',
+            endAt: '2098-01-01T11:00:00.000Z',
+          },
+        };
+        const orders: QuoteOrderSource = {
+          readOwned: vi.fn().mockResolvedValue(facts),
+          lockIssuable: vi.fn(async (_command, manager) => {
+            // Simulate the missing Orders-owned provider at its proposed boundary.
+            await manager.findOneOrFail(OrderEntity, {
+              where: { id: orderId },
+              lock: { mode: 'pessimistic_write' },
+            });
+            return facts;
+          }),
+        };
+        const route = vi
+          .fn<RoutingService['getRoute']>()
+          .mockResolvedValue({ distanceMeters: 10_000, durationSeconds: 1000 });
+        const policy: QuoteIssuancePolicy = {
+          resolve: vi.fn(async ({ asOf, chargeKinds }) => ({
+            rounding: 'DEVELOPMENT_HALF_UP',
+            expiresAt: new Date(asOf.getTime() + 300_000),
+            taxByChargeKind: Object.fromEntries(
+              chargeKinds.map((kind) => [
+                kind,
+                kind === 'TRIP_BASE'
+                  ? { classification: 'TAXABLE', taxCode: 'QUOTE_TEST_ONLY' }
+                  : { classification: 'NON_TAXABLE' },
+              ]),
+            ),
+          })),
+        };
+        const audit = new AuditService();
+        const service = new FurnitureQuoteIssuance(
+          db,
+          orders,
+          { getRoute: route } as unknown as RoutingService,
+          pricing,
+          policy,
+          audit,
+          new IdempotencyService(),
+        );
+        const command = {
+          orderId,
+          identity,
+          expectedVersion: 1,
+          requestId: randomUUID(),
+          idempotencyKey: randomUUID(),
+        };
+        return {
+          orderId,
+          facts,
+          orders,
+          command,
+          audit,
+          service,
+          route,
+          policy,
+        };
+      }
+
+      it('issues a reconciled FINAL with real tariff and tax sources and replays without routing again', async () => {
+        const f = await fixture();
+        const result = await f.service.issue(f.command);
+        expect(result).toMatchObject({
+          quoteNo: 1,
+          quoteType: QuoteType.FINAL,
+          subtotal: '3500.0000',
+          taxTotal: '50.0000',
+          grandTotal: '3550.0000',
+        });
+        expect(result.requestHash).toMatch(/^[a-f0-9]{64}$/);
+        const quote = await db.manager.findOneByOrFail(QuoteEntity, {
+          id: result.quoteId,
+        });
+        expect(quote).toMatchObject({
+          status: QuoteStatus.ACTIVE,
+          depositTotal: '0.0000',
+          requestSnapshot: {
+            schema_version: 1,
+            base_order_version: 1,
+            moving_window: { start_at: f.facts.movingWindow.startAt },
+          },
+        });
+        const lines = await db.manager.find(QuoteLineEntity, {
+          where: { quoteId: result.quoteId },
+          order: { lineNo: 'ASC' },
+        });
+        expect(lines.map((line) => line.lineTotal)).toEqual([
+          '1000.0000',
+          '500.0000',
+          '1500.0000',
+          '500.0000',
+          '50.0000',
+        ]);
+        expect(lines[0]).toMatchObject({
+          sourceType: QuoteLineSource.RATE,
+          rateType: 'FURNITURE_TRIP_BASE',
+          priceRateId: expect.any(String),
+        });
+        expect(lines[4]).toMatchObject({
+          sourceType: QuoteLineSource.TAX,
+          taxRateId,
+          targetLineId: lines[0].id,
+        });
+        expect(lines[1].calculationSnapshot).toMatchObject({
+          tax_classification: 'NON_TAXABLE',
+          distance: { meters: '10000' },
+        });
+        expect(
+          await db.manager.countBy(AuditLogEntity, {
+            entityId: result.quoteId,
+            action: 'QUOTE_ISSUED',
+          }),
+        ).toBe(1);
+
+        vi.mocked(f.orders.readOwned).mockResolvedValueOnce({
+          ...f.facts,
+          version: 2,
+        });
+        await expect(f.service.issue(f.command)).resolves.toEqual(result);
+        expect(f.route).toHaveBeenCalledTimes(1);
+        await expect(
+          f.service.issue({ ...f.command, expectedVersion: 2 }),
+        ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_CONFLICT' });
+      });
+
+      it('expires a stale offer, supersedes a live offer, and rolls both changes back when audit fails', async () => {
+        const f = await fixture();
+        const old = await issue(f.orderId, {
+          createdAt: new Date('2025-01-01T00:00:00Z'),
+          expiresAt: new Date('2025-01-02T00:00:00Z'),
+        });
+        const current = await f.service.issue(f.command);
+        expect(current.quoteNo).toBe(2);
+        expect(
+          await db.manager.findOneByOrFail(QuoteEntity, { id: old }),
+        ).toMatchObject({ status: QuoteStatus.EXPIRED });
+        const next = { ...f.command, idempotencyKey: randomUUID() };
+        vi.spyOn(f.audit, 'append').mockRejectedValueOnce(
+          new Error('audit unavailable'),
+        );
+        await expect(f.service.issue(next)).rejects.toThrow(
+          'audit unavailable',
+        );
+        expect(
+          await db.manager.countBy(QuoteEntity, { orderId: f.orderId }),
+        ).toBe(2);
+        expect(
+          await db.manager.findOneByOrFail(QuoteEntity, {
+            id: current.quoteId,
+          }),
+        ).toMatchObject({ status: QuoteStatus.ACTIVE });
+        const revised = await f.service.issue(next);
+        expect(revised).toMatchObject({
+          quoteNo: 3,
+          requestHash: current.requestHash,
+        });
+        expect(
+          await db.manager.findOneByOrFail(QuoteEntity, {
+            id: current.quoteId,
+          }),
+        ).toMatchObject({ status: QuoteStatus.SUPERSEDED });
+      });
+
+      it('blocks stale facts, unsupported flows, absent tax policy and unallocated rounding', async () => {
+        const f = await fixture();
+        vi.mocked(f.orders.readOwned).mockResolvedValueOnce({
+          ...f.facts,
+          tripFlow: 'CONSULTATION',
+        });
+        await expect(f.service.issue(f.command)).rejects.toMatchObject({
+          code: 'QUOTE_FLOW_UNSUPPORTED',
+        });
+        expect(f.route).not.toHaveBeenCalled();
+        vi.mocked(f.orders.lockIssuable).mockResolvedValueOnce({
+          ...f.facts,
+          version: 2,
+        });
+        await expect(f.service.issue(f.command)).rejects.toMatchObject({
+          code: 'ORDER_VERSION_CONFLICT',
+        });
+        vi.mocked(f.policy.resolve).mockResolvedValueOnce({
+          rounding: 'DEVELOPMENT_HALF_UP',
+          expiresAt: new Date('2099-01-01T00:00:00Z'),
+          taxByChargeKind: {},
+        });
+        await expect(f.service.issue(f.command)).rejects.toMatchObject({
+          code: 'TAX_CLASSIFICATION_UNKNOWN',
+        });
+        f.route.mockResolvedValueOnce({
+          distanceMeters: 10000.001,
+          durationSeconds: 1000,
+        });
+        await expect(f.service.issue(f.command)).rejects.toMatchObject({
+          code: 'QUOTE_ROUNDING_POLICY_REQUIRED',
+        });
+        expect(
+          await db.manager.countBy(QuoteEntity, { orderId: f.orderId }),
+        ).toBe(0);
+      });
+
+      it('prevents concurrent issuances from duplicating an active quote or a command result', async () => {
+        const f = await fixture();
+        const attempts = await Promise.allSettled([
+          f.service.issue(f.command),
+          f.service.issue(f.command),
+        ]);
+        expect(attempts.some((attempt) => attempt.status === 'fulfilled')).toBe(
+          true,
+        );
+        for (const attempt of attempts) {
+          if (attempt.status === 'rejected')
+            expect(attempt.reason).toMatchObject({
+              code: 'QUOTE_ISSUANCE_CONFLICT',
+            });
+        }
+        const replay = await f.service.issue(f.command);
+        expect(
+          await db.manager.countBy(QuoteEntity, { orderId: f.orderId }),
+        ).toBe(1);
+        expect(
+          await db.manager.findOneByOrFail(QuoteEntity, {
+            orderId: f.orderId,
+            status: QuoteStatus.ACTIVE,
+          }),
+        ).toMatchObject({ id: replay.quoteId });
+      });
     });
 
     it('rolls back and reapplies Quotes without changing existing Orders or Pricing data and with no schema drift', async () => {
