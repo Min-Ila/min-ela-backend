@@ -1,3 +1,4 @@
+import { isRateAmount, MAX_PRICING_REFERENCE_ID } from './rate-input-rules.js';
 import { RATE_REGISTRY, SUPPORTED_CURRENCY } from './rate-registry.js';
 import type {
   PricingUnit,
@@ -64,13 +65,10 @@ export interface ResolvedRate {
   readonly priority: number;
 }
 
-// The four rate foreign keys reference PostgreSQL integer columns.
-const MAX_INTEGER_ID = 2_147_483_647;
-
 function isId(value: number | null): boolean {
   return (
     value === null ||
-    (Number.isInteger(value) && value >= 1 && value <= MAX_INTEGER_ID)
+    (Number.isInteger(value) && value >= 1 && value <= MAX_PRICING_REFERENCE_ID)
   );
 }
 
@@ -144,10 +142,7 @@ function validateWinner(
     );
   }
   // Exact NUMERIC(19,4) input. Preserve the string, including explicit zero.
-  if (
-    typeof rate.amount !== 'string' ||
-    !/^0*[0-9]{1,15}(?:\.[0-9]{1,4})?$/.test(rate.amount)
-  ) {
+  if (!isRateAmount(rate.amount)) {
     throw new RateResolutionError(
       'RATE_AMOUNT_INVALID',
       'The winning amount must be a nonnegative NUMERIC(19,4) decimal string',
