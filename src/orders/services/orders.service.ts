@@ -33,6 +33,8 @@ import { updateDraftAggregate, versionConflict } from './draft-update.js';
 import type { DraftDetailsResponseDto } from '../dto/draft-details-response.dto.js';
 import { readDraftDetails } from './draft-details.js';
 import { readProgressedOrderDetails } from './order-details.js';
+import { readCustomerTimeline } from './order-timeline.js';
+import type { CustomerTimelineEventDto } from '../dto/customer-timeline-response.dto.js';
 import type { OrderDetailsResponseDto } from '../dto/order-details-response.dto.js';
 import { toFurnitureMovingSingleTripFacts } from './furniture-moving-quote-facts.js';
 import type { FurnitureMovingSingleTripFacts } from './furniture-moving-quote-facts.js';
@@ -324,6 +326,38 @@ export class OrdersService {
         new Date(),
       );
       return Object.assign({}, this.toSummary(order), details);
+    });
+  }
+
+  /** CUS-026: a customer-safe chronological view, never raw status history. */
+  async getOrderTimeline(
+    identity: JwtIdentity,
+    orderId: string,
+  ): Promise<CustomerTimelineEventDto[]> {
+    const customer = await this.requireCustomer(
+      identity,
+      PermissionRegistry.ORDERS_READ.code,
+    );
+    if (!this.isUuid(orderId)) {
+      throw new BusinessException(
+        'INVALID_ORDER_ID',
+        'Invalid order ID',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
+      const order = await manager.getRepository(OrderEntity).findOne({
+        where: { id: orderId, customerId: customer.id },
+        select: { id: true, createdAt: true, storageCompletedAt: true },
+      });
+      if (!order) {
+        throw new BusinessException(
+          'ORDER_NOT_FOUND',
+          'Order was not found',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      return readCustomerTimeline(manager, order);
     });
   }
 

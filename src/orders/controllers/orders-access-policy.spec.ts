@@ -13,6 +13,7 @@ describe('Orders controller access policies', () => {
       ['createDraft', P.ORDERS_CREATE.code],
       ['listOrders', P.ORDERS_READ.code],
       ['getOrderDetails', P.ORDERS_READ.code],
+      ['getOrderTimeline', P.ORDERS_READ.code],
       ['updateDraft', P.ORDERS_UPDATE.code],
       ['deleteDraft', P.ORDERS_DRAFT_DELETE.code],
       ['restartDraft', P.ORDERS_DRAFT_DELETE.code],

@@ -83,6 +83,7 @@ const service = {
   createDraft: vi.fn(),
   listOrders: vi.fn(),
   getOrderDetails: vi.fn(),
+  getOrderTimeline: vi.fn(),
   updateDraft: vi.fn(),
   deleteDraft: vi.fn(),
   restartDraft: vi.fn(),
@@ -297,6 +298,45 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
     expect(progressed.body).toEqual(progressedDetails);
   });
 
+  it('returns the customer timeline and preserves the not-found envelope', async () => {
+    const timeline = [
+      {
+        eventType: 'ORDER_CREATED',
+        occurredAt: summary.createdAt,
+        status: OrderStatus.DRAFT,
+      },
+    ];
+    service.getOrderTimeline
+      .mockResolvedValueOnce(timeline)
+      .mockRejectedValueOnce(
+        new BusinessException('ORDER_NOT_FOUND', 'Order was not found', 404),
+      );
+    const getTimeline = () =>
+      request(server)
+        .get(`/v1/orders/${ORDER}/timeline`)
+        .set('Authorization', 'Bearer verified');
+    const success = await getTimeline();
+    expect(success.status).toBe(200);
+    expect(success.body).toEqual(timeline);
+    expect(service.getOrderTimeline).toHaveBeenCalledWith(identity, ORDER);
+    const missing = await getTimeline();
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ error: { code: 'ORDER_NOT_FOUND' } });
+    expect(service.getOrderDetails).not.toHaveBeenCalled();
+  });
+
+  it('protects timeline reads and validates order IDs before invoking the service', async () => {
+    const unauthorized = await request(server).get(
+      `/v1/orders/${ORDER}/timeline`,
+    );
+    expect(unauthorized.status).toBe(401);
+    const invalid = await request(server)
+      .get('/v1/orders/not-a-uuid/timeline')
+      .set('Authorization', 'Bearer verified');
+    expect(invalid.status).toBe(400);
+    expect(service.getOrderTimeline).not.toHaveBeenCalled();
+  });
+
   it('forwards partial updates and preserves the existing safe conflict envelope', async () => {
     service.updateDraft
       .mockResolvedValueOnce({
@@ -421,7 +461,7 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
     );
   });
 
-  it('documents all six candidate operations, bearer auth and both create statuses in Swagger', () => {
+  it('documents customer order operations, including timeline, bearer auth and both create statuses in Swagger', () => {
     const doc = SwaggerModule.createDocument(
       app,
       new DocumentBuilder().addBearerAuth().build(),
@@ -445,6 +485,21 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
       },
     });
     expect(doc.components?.schemas).toHaveProperty('OrderDetailsResponseDto');
+    expect(
+      doc.paths['/v1/orders/{orderId}/timeline']?.get?.responses?.['200'],
+    ).toMatchObject({
+      content: {
+        'application/json': {
+          schema: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/CustomerTimelineEventDto' },
+          },
+        },
+      },
+    });
+    expect(doc.paths['/v1/orders/{orderId}/timeline']?.get?.security).toEqual([
+      { bearer: [] },
+    ]);
     expect(doc.paths['/v1/orders/{orderId}']?.patch?.responses).toHaveProperty(
       '422',
     );
