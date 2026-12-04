@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { ElevatorType } from '../../geography/constants/address.enums.js';
 import type {
@@ -11,7 +11,10 @@ type FurnitureResult = Extract<
   PricingCalculationResult,
   { serviceSlug: 'furniture-moving' }
 >;
-type TaxLine = TaxCalculationResult['lines'][number];
+type TaxLine = Extract<
+  TaxCalculationResult['lines'][number],
+  { classification: 'TAXABLE' }
+>;
 
 const asOf = '2026-12-04T10:00:00.000Z';
 const floor = {

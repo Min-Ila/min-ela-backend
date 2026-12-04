@@ -2,14 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken, TypeOrmModule } from '@nestjs/typeorm';
-import type { DataSource, EntityManager } from 'typeorm';
+import type {
+  DataSource,
+  EntityManager,
+  QueryDeepPartialEntity,
+} from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../src/audit/audit.service.js';
 import { AuditLogEntity } from '../../../src/audit/audit-log.entity.js';
 import type { JwtIdentity } from '../../../src/auth/jwt-identity.interface.js';
 import { ElevatorType } from '../../../src/geography/constants/address.enums.js';
-import type { RoutingService } from '../../../src/geography/services/routing.service.js';
+import { RoutingService } from '../../../src/geography/services/routing.service.js';
 import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
 import { RedisService } from '../../../src/redis/redis.service.js';
 import { seedDevelopmentPricing } from '../../../src/database/seeds/pricing-development.seed.js';
@@ -20,6 +24,7 @@ import type {
   QuoteIssuancePolicy,
   QuoteOrderFacts,
   QuoteOrderSource,
+  QuoteTaxTreatment,
 } from '../../../src/modules/quotes/furniture-quote.contract.js';
 import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
 import { seedServices } from '../../../src/database/seeds/services.seed.js';
@@ -36,10 +41,15 @@ import {
   QuoteType,
 } from '../../../src/modules/quotes/quote.enums.js';
 import { OrderEntity } from '../../../src/orders/entities/order.entity.js';
+import { OrderStatus } from '../../../src/orders/enums/order-status.enum.js';
 import { RoleCode } from '../../../src/roles/role-code.enum.js';
 import { RoleEntity } from '../../../src/roles/role.entity.js';
 import { UserEntity } from '../../../src/users/user.entity.js';
 import { migrateTestDatabase } from '../../support/postgres.js';
+
+type QuoteInsert = QueryDeepPartialEntity<QuoteEntity>;
+type QuoteLineInsert = QueryDeepPartialEntity<QuoteLineEntity> &
+  Pick<QuoteLineEntity, 'id' | 'quoteId'>;
 
 describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
   'Quotes persistence (PostgreSQL)',
@@ -111,15 +121,15 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           customerId,
           createdBy: customerId,
           // Orders permits several historical orders for a customer and service.
-          status: 'AWAITING_APPROVAL' as OrderEntity['status'],
+          status: OrderStatus.AWAITING_APPROVAL,
         })
       ).id;
     }
 
     function quoteFields(
       orderId: string,
-      patch: Partial<QuoteEntity> = {},
-    ): Partial<QuoteEntity> {
+      patch: QuoteInsert = {},
+    ): QuoteInsert {
       return {
         id: randomUUID(),
         orderId,
@@ -146,8 +156,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
 
     function baseLine(
       quoteId: string,
-      patch: Partial<QuoteLineEntity> = {},
-    ): QuoteLineEntity {
+      patch: Omit<
+        QueryDeepPartialEntity<QuoteLineEntity>,
+        'id' | 'quoteId'
+      > = {},
+    ): QuoteLineInsert {
       return {
         id: randomUUID(),
         quoteId,
@@ -171,7 +184,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
     async function insertQuote(
       manager: EntityManager,
       orderId: string,
-      patch: Partial<QuoteEntity> = {},
+      patch: QuoteInsert = {},
     ) {
       const quoteId = randomUUID();
       await manager.insert(
@@ -181,7 +194,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       return quoteId;
     }
 
-    async function issue(orderId: string, patch?: Partial<QuoteEntity>) {
+    async function issue(orderId: string, patch?: QuoteInsert) {
       return db.transaction(async (manager) => {
         const quoteId = await insertQuote(manager, orderId, patch);
         await manager.insert(QuoteLineEntity, baseLine(quoteId));
@@ -361,7 +374,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       });
       const orderId = await order();
       const withBase = (
-        fn: (manager: EntityManager, base: QuoteLineEntity) => Promise<unknown>,
+        fn: (manager: EntityManager, base: QuoteLineInsert) => Promise<unknown>,
       ) =>
         db.transaction(async (manager) => {
           const quoteId = await insertQuote(manager, orderId, {
@@ -374,7 +387,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           await fn(manager, base);
         });
       const surcharge = (
-        base: QuoteLineEntity,
+        base: QuoteLineInsert,
         targetLineId: string,
         lineNo = 2,
       ) =>
@@ -398,7 +411,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           ]);
         }),
       ).rejects.toThrow('must target a BASE line');
-      const tax = (base: QuoteLineEntity, lineNo: number) =>
+      const tax = (base: QuoteLineInsert, lineNo: number) =>
         baseLine(base.quoteId, {
           lineNo,
           lineType: QuoteLineType.TAX,
@@ -547,38 +560,45 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           },
         };
         const orders: QuoteOrderSource = {
-          readOwned: vi.fn().mockResolvedValue(facts),
-          lockIssuable: vi.fn(async (_command, manager) => {
-            // Simulate the missing Orders-owned provider at its proposed boundary.
-            await manager.findOneOrFail(OrderEntity, {
-              where: { id: orderId },
-              lock: { mode: 'pessimistic_write' },
-            });
-            return facts;
-          }),
+          readOwned: vi
+            .fn<QuoteOrderSource['readOwned']>()
+            .mockResolvedValue(facts),
+          lockIssuable: vi.fn<QuoteOrderSource['lockIssuable']>(
+            async (_command, manager) => {
+              // Simulate the missing Orders-owned provider at its proposed boundary.
+              await manager.findOneOrFail(OrderEntity, {
+                where: { id: orderId },
+                lock: { mode: 'pessimistic_write' },
+              });
+              return facts;
+            },
+          ),
         };
+        const routing = new RoutingService(new ConfigService());
         const route = vi
-          .fn<RoutingService['getRoute']>()
+          .spyOn(routing, 'getRoute')
           .mockResolvedValue({ distanceMeters: 10_000, durationSeconds: 1000 });
         const policy: QuoteIssuancePolicy = {
-          resolve: vi.fn(async ({ asOf, chargeKinds }) => ({
-            rounding: 'DEVELOPMENT_HALF_UP',
-            expiresAt: new Date(asOf.getTime() + 300_000),
-            taxByChargeKind: Object.fromEntries(
-              chargeKinds.map((kind) => [
-                kind,
-                kind === 'TRIP_BASE'
-                  ? { classification: 'TAXABLE', taxCode: 'QUOTE_TEST_ONLY' }
-                  : { classification: 'NON_TAXABLE' },
-              ]),
-            ),
-          })),
+          resolve: vi.fn<QuoteIssuancePolicy['resolve']>(
+            async ({ asOf, chargeKinds }) => ({
+              rounding: 'DEVELOPMENT_HALF_UP',
+              expiresAt: new Date(asOf.getTime() + 300_000),
+              taxByChargeKind: Object.fromEntries<QuoteTaxTreatment>(
+                chargeKinds.map((kind) => [
+                  kind,
+                  kind === 'TRIP_BASE'
+                    ? { classification: 'TAXABLE', taxCode: 'QUOTE_TEST_ONLY' }
+                    : { classification: 'NON_TAXABLE' },
+                ]),
+              ),
+            }),
+          ),
         };
         const audit = new AuditService();
         const service = new FurnitureQuoteIssuance(
           db,
           orders,
-          { getRoute: route } as unknown as RoutingService,
+          routing,
           pricing,
           policy,
           audit,
