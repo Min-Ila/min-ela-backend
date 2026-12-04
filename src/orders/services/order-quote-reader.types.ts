@@ -1,5 +1,6 @@
-import type { OrderStatus } from '../enums/order-status.enum.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
+import type { PermissionRegistry } from '../../permissions/permission-registry.js';
+import type { OrderStatus } from '../enums/order-status.enum.js';
 import type { FurnitureMovingLocationFacts } from './furniture-moving-quote-facts.js';
 
 /** Authorization-only result, also usable for idempotent replay after issuance. */
@@ -29,4 +30,14 @@ export interface FurnitureQuoteOrderFacts extends OwnedQuoteOrderReference {
     readonly stopId: string;
   };
   readonly movingWindow: { readonly startAt: string; readonly endAt: string };
+}
+
+export type QuoteOwnerPermission =
+  | typeof PermissionRegistry.QUOTES_REQUEST.code
+  | typeof PermissionRegistry.QUOTES_READ.code
+  | typeof PermissionRegistry.QUOTES_REJECT.code;
+
+export interface QuoteDecisionOrderReference extends OwnedQuoteOrderReference {
+  readonly version: number;
+  readonly status: OrderStatus.AWAITING_APPROVAL;
 }

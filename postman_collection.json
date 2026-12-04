@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Min-Ela API v1",
-    "description": "Frontend handoff for 56 versioned API operations, including gated admin contracts. Email sync has two request examples. Keep customer and staff access tokens and fixture values in a private local environment.",
+    "description": "Frontend handoff for 60 versioned API operations, including gated admin contracts. Email sync has two request examples. Keep customer and staff access tokens and fixture values in a private local environment. Customer quote routes cover CUS-016/017/018/020; automatic issuance is currently blocked until Finance supplies approved tax treatment.",
     "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -218,6 +218,18 @@
       "value": "",
       "type": "string",
       "description": "Unique key for a new retire request. Reuse it for retries."
+    },
+    {
+      "key": "quoteId",
+      "value": "",
+      "type": "string",
+      "description": "Quote ID returned as id by POST /orders/{{orderId}}/quotes."
+    },
+    {
+      "key": "quoteRequestKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique Idempotency-Key for a new quote request. Reuse only for the same retry."
     }
   ],
   "item": [
@@ -2694,6 +2706,96 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Request Furniture Moving quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{quoteRequestKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/quotes",
+            "description": "CUS-016. Requires an owned order and its current version. Current automatic calculation supports Furniture Moving Single Trip without add-ons. The development tax policy is UNKNOWN, so issuance currently returns QUOTE_TAX_POLICY_REQUIRED until Finance configures tax treatment. Save response.id as quoteId and response.baseOrderVersion as the current orderVersion.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List order quotes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/quotes?page=1&limit=20",
+            "description": "CUS-017. Returns QuoteView[] newest first. page defaults to 1 and limit defaults to 20 (maximum 100)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get one order quote",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/quotes/{{quoteId}}",
+            "description": "CUS-018. The quote must belong to the supplied owned order."
+          },
+          "response": []
+        },
+        {
+          "name": "Reject active quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/quotes/{{quoteId}}/reject",
+            "description": "CUS-020. expectedVersion must equal the current order version (use the quote response baseOrderVersion). Rejection changes quote status only; it does not cancel the order.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"reason\": \"Please revise the amount.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -50,6 +50,7 @@ import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import type {
   FurnitureQuoteOrderFacts,
   OwnedQuoteOrderReference,
+  QuoteDecisionOrderReference,
 } from './order-quote-reader.types.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import {
@@ -88,6 +89,8 @@ type CustomerOrderPermission =
   | typeof PermissionRegistry.ORDERS_READ.code
   | typeof PermissionRegistry.ORDERS_UPDATE.code
   | typeof PermissionRegistry.QUOTES_REQUEST.code
+  | typeof PermissionRegistry.QUOTES_READ.code
+  | typeof PermissionRegistry.QUOTES_REJECT.code
   | typeof ORDER_DRAFT_DELETE_PERMISSION;
 
 @Injectable()
@@ -648,11 +651,9 @@ export class OrdersService {
   async getOwnedQuoteOrderReference(
     identity: JwtIdentity,
     orderId: string,
+    permission: CustomerOrderPermission = PermissionRegistry.QUOTES_REQUEST.code,
   ): Promise<OwnedQuoteOrderReference> {
-    const customer = await this.requireCustomer(
-      identity,
-      PermissionRegistry.QUOTES_REQUEST.code,
-    );
+    const customer = await this.requireCustomer(identity, permission);
     if (!this.isUuid(orderId)) {
       throw new BusinessException(
         'INVALID_ORDER_ID',
@@ -672,6 +673,45 @@ export class OrdersService {
       );
     }
     return { orderId: order.id, customerId: order.customerId };
+  }
+
+  /**
+   * Quotes-owned rejection boundary. Lock the owning order first so quote
+   * status changes cannot race acceptance or a replacement quote.
+   */
+  async lockOwnedQuoteOrderForReject(
+    identity: JwtIdentity,
+    orderId: string,
+    expectedVersion: number,
+    manager: EntityManager,
+  ): Promise<QuoteDecisionOrderReference> {
+    if (!manager.queryRunner?.isTransactionActive) {
+      throw new Error('An active transaction is required');
+    }
+    const customer = await this.requireCustomer(
+      identity,
+      PermissionRegistry.QUOTES_REJECT.code,
+    );
+    this.assertMutationInput(orderId, expectedVersion);
+    const order = await this.lockOwnedQuoteCandidate(
+      manager,
+      customer.id,
+      orderId,
+      expectedVersion,
+    );
+    if (order.status !== OrderStatus.AWAITING_APPROVAL) {
+      throw new BusinessException(
+        'QUOTE_ORDER_NOT_AWAITING_APPROVAL',
+        'The order is not awaiting a quote decision',
+        HttpStatus.CONFLICT,
+      );
+    }
+    return {
+      orderId: order.id,
+      customerId: order.customerId,
+      version: order.version,
+      status: OrderStatus.AWAITING_APPROVAL,
+    };
   }
 
   /** Internal quote preparation; current checks alone do not authorize issuance. */

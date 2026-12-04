@@ -336,6 +336,48 @@ describe('Furniture quote issuance — Orders reader integration', () => {
     );
   });
 
+  it('fails closed when the tax policy has not classified a priced charge', async () => {
+    const ctx = setup();
+    enableSuccessfulPricing(ctx);
+    ctx.policy.resolve.mockResolvedValue({
+      rounding: 'DEVELOPMENT_HALF_UP',
+      expiresAt: new Date(ctx.asOf.getTime() + 525600 * 60_000),
+      taxByChargeKind: {
+        TRIP_BASE: { classification: 'UNKNOWN' },
+      },
+    });
+
+    await expect(ctx.service.issue(command)).rejects.toMatchObject({
+      code: 'QUOTE_TAX_POLICY_REQUIRED',
+      status: 422,
+    });
+
+    expect(ctx.pricing.calculateTax).not.toHaveBeenCalled();
+    expect(ctx.quotes.insert).not.toHaveBeenCalled();
+    expect(ctx.manager.insert).not.toHaveBeenCalled();
+    expect(ctx.orders.markFurnitureQuoteIssued).not.toHaveBeenCalled();
+    expect(ctx.complete).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the policy omits a priced charge kind', async () => {
+    const ctx = setup();
+    enableSuccessfulPricing(ctx);
+    ctx.policy.resolve.mockResolvedValue({
+      rounding: 'DEVELOPMENT_HALF_UP',
+      expiresAt: new Date(ctx.asOf.getTime() + 525600 * 60_000),
+      taxByChargeKind: {},
+    });
+
+    await expect(ctx.service.issue(command)).rejects.toMatchObject({
+      code: 'QUOTE_TAX_POLICY_REQUIRED',
+      status: 422,
+    });
+
+    expect(ctx.pricing.calculateTax).not.toHaveBeenCalled();
+    expect(ctx.quotes.insert).not.toHaveBeenCalled();
+    expect(ctx.orders.markFurnitureQuoteIssued).not.toHaveBeenCalled();
+  });
+
   it('fails issuance before idempotency completion if the transition returns a different version', async () => {
     const ctx = setup();
     enableSuccessfulPricing(ctx);

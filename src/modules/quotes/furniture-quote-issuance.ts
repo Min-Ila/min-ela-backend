@@ -1,4 +1,4 @@
-﻿import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
@@ -311,7 +311,35 @@ export class FurnitureQuoteIssuance {
           const taxLines = targets.map(
             ({ id, charge }): TaxCalculationInput['lines'][number] => {
               const treatment = policy.taxByChargeKind?.[charge.kind];
-              if (treatment?.classification === 'TAXABLE') {
+
+              if (
+                !treatment ||
+                treatment.classification === 'UNKNOWN'
+              ) {
+                throw new BusinessException(
+                  'QUOTE_TAX_POLICY_REQUIRED',
+                  'Finance-approved tax treatment is required for charge ' +
+                    charge.kind,
+                  HttpStatus.UNPROCESSABLE_ENTITY,
+                  [{ chargeKind: charge.kind }],
+                );
+              }
+
+              if (treatment.classification === 'TAXABLE') {
+                if (
+                  typeof treatment.taxCode !== 'string' ||
+                  !treatment.taxCode.trim() ||
+                  treatment.taxCode.length > 50
+                ) {
+                  throw new BusinessException(
+                    'QUOTE_TAX_POLICY_INVALID',
+                    'A valid approved tax code is required for charge ' +
+                      charge.kind,
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    [{ chargeKind: charge.kind }],
+                  );
+                }
+
                 return {
                   targetLineId: id,
                   kind: 'SERVICE',
@@ -320,14 +348,22 @@ export class FurnitureQuoteIssuance {
                   adjustedTaxableBase: charge.exactAmount,
                 };
               }
-              return {
-                targetLineId: id,
-                kind: 'SERVICE',
-                classification:
-                  treatment?.classification === 'NON_TAXABLE'
-                    ? 'NON_TAXABLE'
-                    : 'UNKNOWN',
-              };
+
+              if (treatment.classification === 'NON_TAXABLE') {
+                return {
+                  targetLineId: id,
+                  kind: 'SERVICE',
+                  classification: 'NON_TAXABLE',
+                };
+              }
+
+              throw new BusinessException(
+                'QUOTE_TAX_POLICY_INVALID',
+                'The tax treatment is not recognized for charge ' +
+                  charge.kind,
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                [{ chargeKind: charge.kind }],
+              );
             },
           );
           const tax = await this.pricing.calculateTax(

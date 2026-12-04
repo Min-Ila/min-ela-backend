@@ -6,6 +6,8 @@ import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type {
   FurnitureQuoteOrderFacts,
   OwnedQuoteOrderReference,
+  QuoteDecisionOrderReference,
+  QuoteOwnerPermission,
   ReadFurnitureQuoteCommand,
 } from './order-quote-reader.types.js';
 import { OrdersService } from './orders.service.js';
@@ -27,6 +29,32 @@ export class OrderQuoteReader {
     identity: JwtIdentity,
   ): Promise<OwnedQuoteOrderReference> {
     return this.orders.getOwnedQuoteOrderReference(identity, orderId);
+  }
+
+  readOwnedForPermission(
+    orderId: string,
+    identity: JwtIdentity,
+    permission: QuoteOwnerPermission,
+  ): Promise<OwnedQuoteOrderReference> {
+    return this.orders.getOwnedQuoteOrderReference(
+      identity,
+      orderId,
+      permission,
+    );
+  }
+
+  lockForReject(
+    orderId: string,
+    identity: JwtIdentity,
+    expectedVersion: number,
+    manager: EntityManager,
+  ): Promise<QuoteDecisionOrderReference> {
+    return this.orders.lockOwnedQuoteOrderForReject(
+      identity,
+      orderId,
+      expectedVersion,
+      manager,
+    );
   }
 
   readIssuable(
