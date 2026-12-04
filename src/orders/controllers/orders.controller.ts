@@ -18,6 +18,8 @@ import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiExtraModels,
+  getSchemaPath,
   ApiForbiddenResponse,
   ApiHeader,
   ApiNoContentResponse,
@@ -40,6 +42,8 @@ import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import { CreateDraftOrderDto } from '../dto/create-draft-order.dto.js';
 import { DeleteDraftOrderQueryDto } from '../dto/delete-draft-order-query.dto.js';
 import { DraftDetailsResponseDto } from '../dto/draft-details-response.dto.js';
+import { OrderDetailsResponseDto } from '../dto/order-details-response.dto.js';
+import { CustomerTimelineEventDto } from '../dto/customer-timeline-response.dto.js';
 import { DraftVersionDto } from '../dto/draft-version.dto.js';
 import { OrderApiErrorResponseDto } from '../dto/order-api-error-response.dto.js';
 import { OrderQueryDto } from '../dto/order-query.dto.js';
@@ -51,7 +55,7 @@ import { UpdateDraftResponseDto } from '../dto/update-draft-response.dto.js';
 import { OrdersService } from '../services/orders.service.js';
 
 /**
- * Customer draft HTTP boundary. All routes use the shared global AccessGuard.
+ * Customer orders HTTP boundary. All routes use the shared global AccessGuard.
  */
 @ApiTags('Customer - Orders')
 @ApiBearerAuth()
@@ -143,25 +147,49 @@ export class OrdersController {
   @Get(':orderId')
   @RequirePermission(P.ORDERS_READ.code, [PermissionScope.OWN])
   @ApiOperation({
-    summary: 'Resume my saved draft',
+    summary: 'Get my order details',
     description:
-      'Requires orders.read OWN. This stage provides detail only for DRAFT; non-draft lifecycle detail is not implemented.',
+      'Requires orders.read OWN. DRAFT keeps its existing editable projection. Other statuses return saved request details and recorded milestones. Financial summaries and available lifecycle actions await their owning module integrations.',
   })
   @ApiParam({ name: 'orderId', type: String, format: 'uuid' })
-  @ApiOkResponse({ type: DraftDetailsResponseDto })
+  @ApiExtraModels(DraftDetailsResponseDto, OrderDetailsResponseDto)
+  @ApiOkResponse({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(DraftDetailsResponseDto) },
+        { $ref: getSchemaPath(OrderDetailsResponseDto) },
+      ],
+    },
+  })
   @ApiNotFoundResponse({
     type: OrderApiErrorResponseDto,
     description: 'Order not found or not owned',
   })
-  @ApiConflictResponse({
-    type: OrderApiErrorResponseDto,
-    description: 'Order is no longer a draft',
-  })
-  async getDraftDetails(
+  async getOrderDetails(
     @CurrentIdentity() identity: JwtIdentity,
     @Param('orderId', ParseUUIDPipe) orderId: string,
-  ): Promise<DraftDetailsResponseDto> {
-    return this.ordersService.getDraftDetails(identity, orderId);
+  ): Promise<DraftDetailsResponseDto | OrderDetailsResponseDto> {
+    return this.ordersService.getOrderDetails(identity, orderId);
+  }
+
+  @Get(':orderId/timeline')
+  @RequirePermission(P.ORDERS_READ.code, [PermissionScope.OWN])
+  @ApiOperation({
+    summary: 'Get my order timeline',
+    description:
+      'Requires orders.read OWN. Chronological order creation, recorded status transitions and actual storage completion, without internal reasons, actors or audit data.',
+  })
+  @ApiParam({ name: 'orderId', type: String, format: 'uuid' })
+  @ApiOkResponse({ type: [CustomerTimelineEventDto] })
+  @ApiNotFoundResponse({
+    type: OrderApiErrorResponseDto,
+    description: 'Order not found or not owned',
+  })
+  async getOrderTimeline(
+    @CurrentIdentity() identity: JwtIdentity,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<CustomerTimelineEventDto[]> {
+    return this.ordersService.getOrderTimeline(identity, orderId);
   }
 
   @Patch(':orderId')

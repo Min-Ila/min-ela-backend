@@ -14,6 +14,7 @@ import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { PricingModule } from './modules/pricing/pricing.module.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { QuotesModule } from './modules/quotes/quotes.module.js';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { OrdersModule } from './orders/orders.module.js';
     CatalogModule,
     OrdersModule,
     PricingModule,
+    QuotesModule,
   ],
   controllers: [AppController],
 })

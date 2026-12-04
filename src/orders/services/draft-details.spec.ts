@@ -1,13 +1,28 @@
-import type { DataSource } from 'typeorm';
+import { isDeepStrictEqual } from 'node:util';
+import { HttpStatus } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { DataSource, EntityManager } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
+import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { RoutingService } from '../../geography/services/routing.service.js';
+import type { CatalogReader } from '../../modules/catalog/catalog-reader.js';
+import { ServiceSlug } from '../../modules/catalog/constants/service-components-by-slug.js';
+import { PricingRateCompatibility } from '../../modules/pricing/pricing-rate-compatibility.js';
+import { PricingRateReader } from '../../modules/pricing/pricing-rate-reader.js';
+import { PricingTaxRateReader } from '../../modules/pricing/pricing-tax-rate-reader.js';
+import { PricingService } from '../../modules/pricing/pricing.service.js';
+import { RATE_REGISTRY } from '../../modules/pricing/rate-registry.js';
+import type { RateType } from '../../modules/pricing/rate-registry.js';
+import type { RateCandidate } from '../../modules/pricing/rate-resolver.js';
 import { PermissionScope } from '../../roles/permission-scope.enum.js';
 import { RoleCode } from '../../roles/role-code.enum.js';
 import type { RolesService } from '../../roles/roles.service.js';
 import { UserStatus } from '../../users/user-status.enum.js';
 import type { UsersService } from '../../users/users.service.js';
 import { OrderEntity } from '../entities/order.entity.js';
+import { OrderStatusHistoryEntity } from '../entities/order-status-history.entity.js';
 import { OrderStopEntity } from '../entities/order-stop.entity.js';
 import { OrderBoxDetailsEntity } from '../entities/order-box-details.entity.js';
 import { OrderPropertyDetailsEntity } from '../entities/order-property-details.entity.js';
@@ -17,10 +32,12 @@ import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import type { OrderDraftPolicy } from './order-catalog.port.js';
 import { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import { OrdersService } from './orders.service.js';
+import { OrderQuoteReader } from './order-quote-reader.js';
 
 const CUSTOMER = '00000000-0000-4000-8000-000000000001';
 const ORDER = '00000000-0000-4000-8000-000000000002';
 const ADDRESS = '00000000-0000-4000-8000-000000000003';
+const DESTINATION_ADDRESS = '00000000-0000-4000-8000-000000000004';
 const identity: JwtIdentity = {
   auth0Id: 'auth0|customer',
   clientId: 'client',
@@ -100,7 +117,11 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     updatedAt: now,
     internalNotes: 'must not leak',
   };
-  const orders = { findOne: vi.fn().mockResolvedValue(order) };
+  const orders = {
+    findOne: vi.fn().mockResolvedValue(order),
+    update: vi.fn().mockResolvedValue({ affected: 1 }),
+  };
+  const history = { insert: vi.fn().mockResolvedValue({}) };
   const stops = { find: vi.fn().mockResolvedValue([]) };
   const details = () => ({ findOneBy: vi.fn().mockResolvedValue(null) });
   const boxes = details();
@@ -108,15 +129,18 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   const transport = details();
   const repositories = new Map<unknown, unknown>([
     [OrderEntity, orders],
+    [OrderStatusHistoryEntity, history],
     [OrderStopEntity, stops],
     [OrderBoxDetailsEntity, boxes],
     [OrderPropertyDetailsEntity, property],
     [OrderTransportDetailsEntity, transport],
   ]);
   const manager = {
+    queryRunner: { isTransactionActive: true },
     getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
   };
   const dataSource = {
+    getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
     transaction: vi.fn(
       async (
         _isolation: string,
@@ -155,6 +179,7 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   return {
     order,
     orders,
+    history,
     stops,
     boxes,
     property,
@@ -167,6 +192,77 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     geography,
     service,
     audit,
+  };
+}
+
+function setupFurnitureQuote() {
+  const ctx = setup('FURNITURE_MOVING');
+  Object.assign(ctx.order.requestConfig, { inspectionRequested: false });
+  const originSnapshot = {
+    ...addressView,
+    schema_version: 1,
+    governorateId: 1,
+    deliveryZoneId: 2,
+    areaName: 'Origin area',
+    governorateName: 'Damascus',
+  };
+  const destinationSnapshot = {
+    ...originSnapshot,
+    latitude: 33.6,
+    floorNo: 2,
+    label: 'Destination',
+  };
+  const pickup = {
+    ...stop(OrderStopType.PICKUP, 2, moving, ADDRESS),
+    addressSnapshot: originSnapshot,
+  };
+  const dropoff = {
+    ...stop(OrderStopType.DROPOFF, 3, moving, DESTINATION_ADDRESS),
+    addressSnapshot: destinationSnapshot,
+  };
+
+  ctx.stops.find.mockResolvedValue([pickup, dropoff]);
+  ctx.transport.findOneBy.mockResolvedValue({
+    transportMode: 'TRIP_BASED',
+    tripCount: 1,
+  });
+  ctx.geography.projectDraftAddressSnapshot.mockImplementation(
+    (snapshot) => snapshot,
+  );
+  ctx.geography.resolveOwnedCoveredAddress.mockImplementation(
+    async (addressId: string) => {
+      if (addressId === ADDRESS)
+        return { addressId, snapshot: { ...originSnapshot } };
+      if (addressId === DESTINATION_ADDRESS)
+        return { addressId, snapshot: { ...destinationSnapshot } };
+      throw new Error('Unexpected address lookup');
+    },
+  );
+
+  const inspect = () =>
+    ctx.service.inspectFurnitureMovingDraftForQuote(
+      identity,
+      ORDER,
+      5,
+      ctx.manager as unknown as EntityManager,
+    );
+
+  const facts = () =>
+    ctx.service.getFurnitureMovingSingleTripFacts(
+      identity,
+      ORDER,
+      5,
+      ctx.manager as unknown as EntityManager,
+    );
+
+  return {
+    ...ctx,
+    originSnapshot,
+    destinationSnapshot,
+    pickup,
+    dropoff,
+    inspect,
+    facts,
   };
 }
 
@@ -419,5 +515,913 @@ describe('Saved draft details', () => {
     await expect(
       ctx.service.getDraftDetails(identity, ORDER),
     ).rejects.toThrow();
+  });
+
+  it('inspects an owned Single Trip draft for a quote', async () => {
+    const ctx = setupFurnitureQuote();
+    const result = await ctx.inspect();
+
+    expect(result.tripCount).toBe(1);
+    expect(result.inspectionRequested).toBe(false);
+    expect(result.requirements.validation.localChecksPassed).toBe(true);
+    expect(ctx.roles.getPermissionScope).toHaveBeenCalledWith(
+      5,
+      'quotes.request',
+    );
+    expect(ctx.orders.findOne).toHaveBeenCalledWith({
+      where: { id: ORDER, customerId: CUSTOMER },
+      lock: { mode: 'pessimistic_write' },
+    });
+    expect(ctx.catalog.resolveDraftPolicy).toHaveBeenCalledTimes(1);
+    expect(ctx.catalog.resolveDraftPolicy).toHaveBeenCalledWith(
+      3,
+      null,
+      ctx.manager,
+      'write',
+    );
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(2);
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledWith(
+      ADDRESS,
+      CUSTOMER,
+      ctx.manager,
+    );
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledWith(
+      DESTINATION_ADDRESS,
+      CUSTOMER,
+      ctx.manager,
+    );
+    expect(result.requirements.validation.pendingChecks).toEqual([
+      'OPERATIONAL_AVAILABILITY',
+      'WORKFLOW_PREREQUISITES',
+    ]);
+    expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('rejects a stale version before loading draft details', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+
+    await expect(
+      ctx.service.inspectFurnitureMovingDraftForQuote(
+        identity,
+        ORDER,
+        4,
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toMatchObject({
+      code: 'ORDER_VERSION_CONFLICT',
+    });
+
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+  });
+
+  it('rejects a request for another customer order', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+
+    ctx.orders.findOne.mockResolvedValueOnce(null);
+
+    await expect(
+      ctx.service.inspectFurnitureMovingDraftForQuote(
+        identity,
+        ORDER,
+        5,
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toMatchObject({
+      code: 'ORDER_NOT_FOUND',
+    });
+
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+  });
+
+  it('aggregates uncovered and missing saved addresses as blocking issues', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.geography.resolveOwnedCoveredAddress
+      .mockRejectedValueOnce(
+        new BusinessException(
+          'LOCATION_NOT_COVERED',
+          'Location not covered',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        ),
+      )
+      .mockRejectedValueOnce(
+        new BusinessException(
+          'ADDRESS_NOT_FOUND',
+          'Address not found',
+          HttpStatus.NOT_FOUND,
+        ),
+      );
+
+    const result = await ctx.inspect();
+
+    expect(result.requirements.validation.localChecksPassed).toBe(false);
+    expect(result.requirements.validation.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          field: 'addresses.originAddressId',
+          code: 'LOCATION_NOT_COVERED',
+          severity: 'BLOCKING',
+          category: 'CONFLICT',
+        }),
+        expect.objectContaining({
+          field: 'addresses.destinationAddressId',
+          code: 'ADDRESS_NOT_FOUND',
+          severity: 'BLOCKING',
+          category: 'CONFLICT',
+        }),
+      ]),
+    );
+    expect(result.requirements.validation.pendingChecks).toContain(
+      'GEOGRAPHY_COVERAGE',
+    );
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(2);
+  });
+
+  it('blocks changed operational address facts without changing the saved snapshot', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.geography.resolveOwnedCoveredAddress.mockResolvedValueOnce({
+      addressId: ADDRESS,
+      snapshot: { ...ctx.originSnapshot, floorNo: 4 },
+    });
+
+    const result = await ctx.inspect();
+
+    expect(result.requirements.validation.localChecksPassed).toBe(false);
+    expect(result.requirements.issues).toContainEqual(
+      expect.objectContaining({
+        field: 'addresses.originAddressId',
+        code: 'ADDRESS_RESELECTION_REQUIRED',
+      }),
+    );
+    expect(result.addresses.origin?.snapshot.floorNo).toBe(0);
+    expect(ctx.pickup.addressSnapshot.floorNo).toBe(0);
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('asks for reselection if the draft address-book reference was deleted', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.stops.find.mockResolvedValue([
+      { ...ctx.pickup, addressId: null },
+      ctx.dropoff,
+    ]);
+
+    const result = await ctx.inspect();
+
+    expect(result.requirements.validation.localChecksPassed).toBe(false);
+    expect(result.requirements.issues).toContainEqual(
+      expect.objectContaining({
+        field: 'addresses.originAddressId',
+        code: 'ADDRESS_RESELECTION_REQUIRED',
+      }),
+    );
+    expect(result.addresses.origin?.addressId).toBeNull();
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(1);
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledWith(
+      DESTINATION_ADDRESS,
+      CUSTOMER,
+      ctx.manager,
+    );
+  });
+
+  it('does not block a cosmetic label change', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.geography.resolveOwnedCoveredAddress.mockResolvedValueOnce({
+      addressId: ADDRESS,
+      snapshot: { ...ctx.originSnapshot, label: 'Renamed address' },
+    });
+
+    const result = await ctx.inspect();
+
+    expect(result.requirements.validation.localChecksPassed).toBe(true);
+    expect(result.requirements.issues).toEqual([]);
+    expect(result.requirements.validation.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'REQUESTED_WINDOW_NOT_CONFIRMED',
+          severity: 'WARNING',
+        }),
+      ]),
+    );
+  });
+
+  it('propagates Geography system failures rather than hiding them as validation issues', async () => {
+    const ctx = setupFurnitureQuote();
+    const failure = new BusinessException(
+      'AREA_BOUNDARY_UNAVAILABLE',
+      'Area boundary unavailable',
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+    ctx.geography.resolveOwnedCoveredAddress.mockRejectedValueOnce(failure);
+
+    await expect(ctx.inspect()).rejects.toBe(failure);
+  });
+
+  it('does not revalidate live addresses when the customer merely resumes a draft', async () => {
+    const ctx = setupFurnitureQuote();
+    const result = await ctx.service.getDraftDetails(identity, ORDER);
+
+    expect(result.requirements.validation.localChecksPassed).toBe(true);
+    expect(result.requirements.validation.pendingChecks).toContain(
+      'GEOGRAPHY_COVERAGE',
+    );
+    expect(ctx.geography.resolveOwnedCoveredAddress).not.toHaveBeenCalled();
+  });
+
+  it('exposes only authoritative Single Trip facts for routing and pricing', async () => {
+    const ctx = setupFurnitureQuote();
+
+    const result = await ctx.facts();
+
+    expect(result).toEqual({
+      orderId: ORDER,
+      orderVersion: 5,
+      serviceId: 3,
+      serviceSlug: 'furniture-moving',
+      trips: { flow: 'SINGLE_TRIP', count: 1 },
+      origin: {
+        latitude: 33.5,
+        longitude: 36.3,
+        floorNo: 0,
+        elevatorType: 'NONE',
+      },
+      destination: {
+        latitude: 33.6,
+        longitude: 36.3,
+        floorNo: 2,
+        elevatorType: 'NONE',
+      },
+    });
+    expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('never supplies pricing facts when current address validation blocks the order', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.geography.resolveOwnedCoveredAddress.mockRejectedValueOnce(
+      new BusinessException(
+        'LOCATION_NOT_COVERED',
+        'Location not covered',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      ),
+    );
+
+    await expect(ctx.facts()).rejects.toMatchObject({
+      code: 'DRAFT_VALIDATION_FAILED',
+      details: [
+        expect.objectContaining({
+          code: 'LOCATION_NOT_COVERED',
+          field: 'addresses.originAddressId',
+        }),
+      ],
+    });
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('does not supply pricing facts for an inactive service', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.catalog.resolveDraftPolicy.mockResolvedValue({
+      kind: 'FURNITURE_MOVING',
+      serviceActive: false,
+      packageActive: null,
+    });
+
+    await expect(ctx.facts()).rejects.toMatchObject({
+      code: 'DRAFT_VALIDATION_FAILED',
+      details: [expect.objectContaining({ code: 'SERVICE_INACTIVE' })],
+    });
+  });
+
+  it('does not infer a trip count for an inspection request', async () => {
+    const ctx = setupFurnitureQuote();
+    Object.assign(ctx.order.requestConfig, { inspectionRequested: true });
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: null,
+    });
+
+    await expect(ctx.facts()).rejects.toMatchObject({
+      code: 'ASSESSMENT_REQUIRED',
+    });
+  });
+
+  it('does not silently omit requested temporary storage from pricing', async () => {
+    const ctx = setupFurnitureQuote();
+    Object.assign(ctx.order.requestConfig, {
+      schema_version: 2,
+      temporaryStorage: {
+        requested: true,
+        storageStartDate: '2026-12-10',
+        storageEndDate: '2026-12-12',
+      },
+    });
+
+    await expect(ctx.facts()).rejects.toMatchObject({
+      code: 'MANUAL_PRICE_REQUIRED',
+    });
+  });
+});
+
+// Cross-module contract proof only: Quotes owns the production orchestration,
+// resource checks, tax policy, persistence and issuance. The mock database
+// and OSRM response are deterministic; no live route or real tariff is assumed.
+function setupFurniturePricingIntegration() {
+  const ctx = setupFurnitureQuote();
+  const dataSource = ctx.dataSource as unknown as DataSource;
+  const manager = ctx.manager as unknown as EntityManager;
+  ctx.manager.queryRunner.isTransactionActive = false;
+  ctx.dataSource.transaction.mockImplementation(async (isolation, work) => {
+    expect(isolation).toBe('REPEATABLE READ');
+    expect(ctx.manager.queryRunner.isTransactionActive).toBe(false);
+    ctx.manager.queryRunner.isTransactionActive = true;
+    try {
+      return await work(ctx.manager);
+    } finally {
+      ctx.manager.queryRunner.isTransactionActive = false;
+    }
+  });
+
+  const pricingCatalog = {
+    findServiceById: vi
+      .fn<CatalogReader['findServiceById']>()
+      .mockResolvedValue({
+        id: ctx.order.serviceId,
+        slug: ServiceSlug.FURNITURE_MOVING,
+        nameAr: '',
+        nameEn: '',
+        isActive: true,
+      }),
+  } as unknown as CatalogReader;
+
+  const amounts: Partial<Record<RateType, string>> = {
+    FURNITURE_TRIP_BASE: '1000.0000',
+    TRANSPORT_DISTANCE: '50.0000',
+    FLOOR_NONE: '500.0000',
+  };
+  const rateReader = new PricingRateReader();
+  const findCandidates = vi
+    .spyOn(rateReader, 'findCandidates')
+    .mockImplementation(async ({ rateTypes }, transactionManager) => {
+      expect(transactionManager).toBe(manager);
+      expect(ctx.manager.queryRunner.isTransactionActive).toBe(true);
+      return rateTypes.map((rateType): RateCandidate => {
+        const amount = amounts[rateType];
+        if (amount === undefined) {
+          throw new Error('Unexpected tariff requested by pricing');
+        }
+        return {
+          id: rateType + '-id',
+          rateType,
+          currencyCode: 'SYP',
+          amount,
+          pricingUnit: RATE_REGISTRY[rateType].units[0],
+          componentId: null,
+          packageId: null,
+          deliveryZoneId: null,
+          serviceId:
+            rateType === 'TRANSPORT_DISTANCE' ? null : ctx.order.serviceId,
+          effectiveFrom: new Date(0),
+          effectiveTo: null,
+        };
+      });
+    });
+  const pricing = new PricingService(
+    manager,
+    pricingCatalog,
+    rateReader,
+    new PricingRateCompatibility(pricingCatalog),
+    new PricingTaxRateReader(),
+  );
+  const calculate = vi.spyOn(pricing, 'calculate');
+  const routing = new RoutingService(
+    new ConfigService({ OSRM_BASE_URL: 'http://127.0.0.1:5000' }),
+  );
+
+  const successfulRoute = () =>
+    new Response(
+      JSON.stringify({
+        code: 'Ok',
+        routes: [{ distance: 10000, duration: 900 }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => {
+    expect(ctx.manager.queryRunner.isTransactionActive).toBe(false);
+    return successfulRoute();
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  // Representative future Quotes orchestration. Obtain a route outside
+  // the database transaction; revalidate and compare trusted facts before
+  // invoking the actual PricingService under the next transaction.
+  async function calculateSubtotal() {
+    const first = await dataSource.transaction('REPEATABLE READ', (tx) =>
+      ctx.service.getFurnitureMovingSingleTripFacts(identity, ORDER, 5, tx),
+    );
+    const route = await routing.getRoute(first.origin, first.destination);
+    return dataSource.transaction('REPEATABLE READ', async (tx) => {
+      const current = await ctx.service.getFurnitureMovingSingleTripFacts(
+        identity,
+        ORDER,
+        5,
+        tx,
+      );
+      if (!isDeepStrictEqual(first, current)) {
+        throw new BusinessException(
+          'ORDER_VERSION_CONFLICT',
+          'Order facts changed during routing. Refresh and try again.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      return pricing.calculate(
+        {
+          serviceSlug: current.serviceSlug,
+          serviceId: current.serviceId,
+          asOf: new Date(),
+          facts: {
+            trips: current.trips,
+            route: { distanceMeters: route.distanceMeters },
+            origin: {
+              floorNo: current.origin.floorNo,
+              elevatorType: current.origin.elevatorType,
+            },
+            destination: {
+              floorNo: current.destination.floorNo,
+              elevatorType: current.destination.elevatorType,
+            },
+          },
+        },
+        tx,
+      );
+    });
+  }
+
+  return {
+    ctx,
+    calculate,
+    calculateSubtotal,
+    fetchMock,
+    findCandidates,
+    successfulRoute,
+  };
+}
+
+describe('Furniture Moving routing and pricing contract', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('routes verified Single Trip facts and calculates the pre-tax subtotal with the actual pricing service', async () => {
+    const f = setupFurniturePricingIntegration();
+
+    const result = await f.calculateSubtotal();
+
+    expect(f.fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(f.fetchMock.mock.calls[0]![0])).toContain(
+      '36.3,33.5;36.3,33.6',
+    );
+    expect(f.ctx.dataSource.transaction).toHaveBeenCalledTimes(2);
+    expect(f.ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(4);
+    expect(f.calculate).toHaveBeenCalledTimes(1);
+    expect(f.findCandidates).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      serviceSlug: ServiceSlug.FURNITURE_MOVING,
+      breakdown: {
+        currencyCode: 'SYP',
+        tripCount: 1,
+        subtotal: '2500.00',
+        charges: expect.arrayContaining([
+          expect.objectContaining({ rateType: 'FURNITURE_TRIP_BASE' }),
+          expect.objectContaining({ rateType: 'TRANSPORT_DISTANCE' }),
+          expect.objectContaining({ rateType: 'FLOOR_NONE' }),
+        ]),
+      },
+    });
+    expect(result.rateSources).toHaveLength(3);
+    expect(f.ctx.order.status).toBe(OrderStatus.DRAFT);
+    expect(f.ctx.order.version).toBe(5);
+    expect(f.ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('does not calculate a price when the routing service cannot find a road route', async () => {
+    const f = setupFurniturePricingIntegration();
+    f.fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'NoRoute' }), { status: 200 }),
+    );
+
+    await expect(f.calculateSubtotal()).rejects.toMatchObject({
+      code: 'ROUTE_NOT_FOUND',
+    });
+    expect(f.calculate).not.toHaveBeenCalled();
+    expect(f.ctx.dataSource.transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a draft changed while the road route was being calculated', async () => {
+    const f = setupFurniturePricingIntegration();
+    f.fetchMock.mockImplementationOnce(async () => {
+      expect(f.ctx.manager.queryRunner.isTransactionActive).toBe(false);
+      f.ctx.order.version = 6;
+      return f.successfulRoute();
+    });
+
+    await expect(f.calculateSubtotal()).rejects.toMatchObject({
+      code: 'ORDER_VERSION_CONFLICT',
+    });
+    expect(f.calculate).not.toHaveBeenCalled();
+  });
+
+  it('does not substitute zero for missing approved tariffs', async () => {
+    const f = setupFurniturePricingIntegration();
+    f.findCandidates.mockResolvedValueOnce([]);
+
+    await expect(f.calculateSubtotal()).rejects.toMatchObject({
+      code: 'RATE_MISSING',
+    });
+    expect(f.ctx.order.status).toBe(OrderStatus.DRAFT);
+    expect(f.ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+});
+
+describe('Customer order detail after DRAFT (CUS-015)', () => {
+  it('keeps the existing draft response unchanged on the public read path', async () => {
+    const ctx = setupFurnitureQuote();
+    expect(await ctx.service.getOrderDetails(identity, ORDER)).toEqual(
+      await ctx.service.getDraftDetails(identity, ORDER),
+    );
+  });
+
+  it('reads actual saved trip count, stops and milestones without rechecking live draft eligibility', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.CONFIRMED,
+      requestConfig: { schema_version: 1, inspectionRequested: true },
+      confirmedAt: now,
+      completedAt: null,
+      warehouseId: 'staff-only',
+      acceptedQuoteId: 'not-a-quote-view',
+      storageCompletedBy: 'staff-only',
+    });
+    ctx.stops.find.mockResolvedValue([
+      stop(OrderStopType.PICKUP, 2, moving, null),
+      stop(OrderStopType.DROPOFF, 3, moving, DESTINATION_ADDRESS),
+    ]);
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: 3,
+    });
+    const result = await ctx.service.getOrderDetails(identity, ORDER);
+
+    expect(result).toMatchObject({
+      status: OrderStatus.CONFIRMED,
+      version: 5,
+      stops: [
+        {
+          stopType: OrderStopType.PICKUP,
+          addressId: null,
+          snapshot: addressView,
+        },
+        { stopType: OrderStopType.DROPOFF, addressId: DESTINATION_ADDRESS },
+      ],
+      requestDetails: { inspectionRequested: true, tripCount: 3 },
+      milestones: {
+        confirmedAt: now.toISOString(),
+        completedAt: null,
+        closedAt: null,
+        cancelledAt: null,
+        storageCompletedAt: null,
+      },
+      allowedActions: [],
+    });
+    expect(result).not.toHaveProperty('requirements');
+    expect(result).not.toHaveProperty('acceptedQuote');
+    expect(result).not.toHaveProperty('invoiceSummary');
+    expect(JSON.stringify(result)).not.toMatch(
+      /internalNotes|privateField|requestConfig|warehouseId|acceptedQuoteId|storageCompletedBy|staff-only/,
+    );
+    expect(ctx.dataSource.transaction).toHaveBeenCalledWith(
+      'REPEATABLE READ',
+      expect.any(Function),
+    );
+    expect(ctx.orders.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: ORDER, customerId: CUSTOMER } }),
+    );
+    expect(ctx.stops.find).toHaveBeenCalledWith({
+      where: { orderId: ORDER },
+      order: { sequenceNo: 'ASC', id: 'ASC' },
+    });
+    for (const repo of [ctx.boxes, ctx.property, ctx.transport]) {
+      expect(repo.findOneBy).toHaveBeenCalledWith({ orderId: ORDER });
+    }
+    expect(ctx.catalog.resolveDraftPolicy).not.toHaveBeenCalled();
+    expect(ctx.catalog.reviewPackageEligibility).not.toHaveBeenCalled();
+    expect(ctx.geography.resolveOwnedCoveredAddress).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it.each(
+    Object.values(OrderStatus).filter((status) => status !== OrderStatus.DRAFT),
+  )('returns a safe saved-request response for %s', async (status) => {
+    const ctx = setup('FURNITURE_MOVING');
+    ctx.orders.findOne.mockResolvedValue({ ...ctx.order, status });
+    const result = await ctx.service.getOrderDetails(identity, ORDER);
+    expect(result).toMatchObject({ status, stops: [], allowedActions: [] });
+    expect(result).not.toHaveProperty('requirements');
+    expect(ctx.catalog.resolveDraftPolicy).not.toHaveBeenCalled();
+  });
+
+  it('rejects foreign or forbidden reads before reading any order children', async () => {
+    const ctx = setup();
+    ctx.orders.findOne.mockResolvedValueOnce(null);
+    await expect(
+      ctx.service.getOrderDetails(identity, ORDER),
+    ).rejects.toMatchObject({
+      code: 'ORDER_NOT_FOUND',
+    });
+    ctx.roles.getPermissionScope.mockResolvedValueOnce(null);
+    await expect(
+      ctx.service.getOrderDetails(identity, ORDER),
+    ).rejects.toMatchObject({
+      code: 'ORDER_ACCESS_DENIED',
+    });
+    expect(ctx.orders.findOne).toHaveBeenCalledTimes(1);
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+    expect(ctx.transport.findOneBy).not.toHaveBeenCalled();
+    expect(ctx.geography.projectDraftAddressSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('fails closed instead of leaking invalid persisted address snapshots', async () => {
+    const ctx = setup();
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+    });
+    ctx.stops.find.mockResolvedValue([stop(OrderStopType.PICKUP, 2)]);
+    ctx.geography.projectDraftAddressSnapshot.mockReturnValue({
+      ...addressView,
+      latitude: 200,
+      privateField: 'never return',
+    });
+    await expect(
+      ctx.service.getOrderDetails(identity, ORDER),
+    ).rejects.toThrow();
+  });
+});
+
+describe('Orders-owned QuoteOrderReader boundary', () => {
+  const originStopId = '00000000-0000-4000-8000-000000000010';
+  const destinationStopId = '00000000-0000-4000-8000-000000000011';
+  const command = { identity, orderId: ORDER, expectedVersion: 5 };
+
+  function readerFixture() {
+    const ctx = setupFurnitureQuote();
+    ctx.stops.find.mockResolvedValue([
+      { ...ctx.pickup, id: originStopId },
+      { ...ctx.dropoff, id: destinationStopId },
+    ]);
+    const reader = new OrderQuoteReader(
+      ctx.service,
+      ctx.dataSource as unknown as DataSource,
+    );
+    return { ...ctx, reader };
+  }
+
+  it('authorizes the owner before replay without requiring an unchanged DRAFT or ready facts', async () => {
+    const ctx = readerFixture();
+    ctx.orders.findOne.mockResolvedValue({
+      id: ORDER,
+      customerId: CUSTOMER,
+      status: OrderStatus.CONFIRMED,
+      version: 6,
+    });
+    expect(await ctx.reader.readOwned(ORDER, identity)).toEqual({
+      orderId: ORDER,
+      customerId: CUSTOMER,
+    });
+    expect(ctx.roles.getPermissionScope).toHaveBeenCalledWith(
+      5,
+      'quotes.request',
+    );
+    expect(ctx.orders.findOne).toHaveBeenCalledWith({
+      where: { id: ORDER, customerId: CUSTOMER },
+      select: { id: true, customerId: true },
+    });
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+    expect(ctx.catalog.resolveDraftPolicy).not.toHaveBeenCalled();
+    expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('collects the full proposed facts from existing validation and actual persisted stop IDs', async () => {
+    const ctx = readerFixture();
+    expect(await ctx.reader.readIssuable(command)).toEqual({
+      orderId: ORDER,
+      customerId: CUSTOMER,
+      version: 5,
+      status: OrderStatus.DRAFT,
+      serviceId: 3,
+      serviceSlug: ServiceSlug.FURNITURE_MOVING,
+      submissionReady: true,
+      tripFlow: 'SINGLE_TRIP',
+      hasAdditionalServices: false,
+      origin: {
+        stopId: originStopId,
+        latitude: 33.5,
+        longitude: 36.3,
+        floorNo: 0,
+        elevatorType: 'NONE',
+      },
+      destination: {
+        stopId: destinationStopId,
+        latitude: 33.6,
+        longitude: 36.3,
+        floorNo: 2,
+        elevatorType: 'NONE',
+      },
+      movingWindow: moving,
+    });
+    expect(ctx.dataSource.transaction).toHaveBeenCalledWith(
+      'REPEATABLE READ',
+      expect.any(Function),
+    );
+    expect(ctx.orders.findOne).toHaveBeenCalledWith({
+      where: { id: ORDER, customerId: CUSTOMER },
+      lock: { mode: 'pessimistic_write' },
+    });
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('rechecks facts under the caller transaction rather than opening a nested transaction', async () => {
+    const ctx = readerFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    await expect(
+      ctx.reader.lockIssuable(command, manager),
+    ).resolves.toMatchObject({
+      orderId: ORDER,
+      version: 5,
+    });
+    expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
+    expect(ctx.catalog.resolveDraftPolicy).toHaveBeenCalledWith(
+      3,
+      null,
+      manager,
+      'write',
+    );
+  });
+
+  it('fails closed on a missing owner or revoked quote permission', async () => {
+    const ctx = readerFixture();
+    ctx.orders.findOne.mockResolvedValueOnce(null);
+    await expect(ctx.reader.readOwned(ORDER, identity)).rejects.toMatchObject({
+      code: 'ORDER_NOT_FOUND',
+    });
+    ctx.roles.getPermissionScope.mockResolvedValueOnce(null);
+    await expect(ctx.reader.readOwned(ORDER, identity)).rejects.toMatchObject({
+      code: 'ORDER_ACCESS_DENIED',
+    });
+    expect(ctx.orders.findOne).toHaveBeenCalledTimes(1);
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+  });
+
+  it('rejects a stale version or progressed order for new quote issuance', async () => {
+    const ctx = readerFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    await expect(
+      ctx.reader.lockIssuable({ ...command, expectedVersion: 4 }, manager),
+    ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.CONFIRMED,
+    });
+    await expect(
+      ctx.reader.lockIssuable(command, manager),
+    ).rejects.toMatchObject({ code: 'ORDER_NOT_QUOTABLE' });
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+  });
+
+  it('does not fabricate a stop identifier from a saved address ID', async () => {
+    const ctx = readerFixture();
+    ctx.stops.find.mockResolvedValue([ctx.pickup, ctx.dropoff]);
+    await expect(ctx.reader.readIssuable(command)).rejects.toThrow(
+      'Expected two distinct persisted Furniture Moving stops',
+    );
+  });
+
+  it('permits a new quote for the unchanged pending unaccepted request', async () => {
+    const ctx = readerFixture();
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+      acceptedQuoteId: null,
+    });
+    await expect(ctx.reader.readIssuable(command)).resolves.toMatchObject({
+      version: 5,
+      status: OrderStatus.AWAITING_APPROVAL,
+    });
+  });
+
+  it('records the initial transition with CAS, history and audit using the issuance manager', async () => {
+    const ctx = readerFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    const requestId = '00000000-0000-4000-8000-000000000099';
+    await expect(
+      ctx.reader.markIssued({ ...command, requestId }, manager),
+    ).resolves.toBe(6);
+    expect(ctx.orders.update).toHaveBeenCalledWith(
+      {
+        id: ORDER,
+        customerId: CUSTOMER,
+        status: OrderStatus.DRAFT,
+        version: 5,
+      },
+      { status: OrderStatus.AWAITING_APPROVAL, version: 6 },
+    );
+    expect(ctx.history.insert).toHaveBeenCalledWith({
+      orderId: ORDER,
+      fromStatus: OrderStatus.DRAFT,
+      toStatus: OrderStatus.AWAITING_APPROVAL,
+      orderVersion: 6,
+      actorType: 'USER',
+      changedBy: CUSTOMER,
+      actionCode: 'QUOTE_ISSUED',
+      reason: null,
+    });
+    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ORDER_QUOTE_ISSUED',
+        actorId: CUSTOMER,
+        requestId,
+        before: expect.objectContaining({
+          status: OrderStatus.DRAFT,
+          version: 5,
+        }),
+        after: expect.objectContaining({
+          status: OrderStatus.AWAITING_APPROVAL,
+          version: 6,
+        }),
+      }),
+      manager,
+    );
+    expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('does not write a duplicate transition when replacing a pending quote', async () => {
+    const ctx = readerFixture();
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+    });
+    await expect(
+      ctx.reader.markIssued(
+        { ...command, requestId: ORDER },
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).resolves.toBe(5);
+    expect(ctx.orders.update).not.toHaveBeenCalled();
+    expect(ctx.history.insert).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('propagates the CAS conflict before appending history or audit', async () => {
+    const ctx = readerFixture();
+    ctx.orders.update.mockResolvedValue({ affected: 0 });
+    await expect(
+      ctx.reader.markIssued(
+        { ...command, requestId: ORDER },
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toMatchObject({
+      code: 'ORDER_VERSION_CONFLICT',
+    });
+    expect(ctx.history.insert).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('propagates audit failure to roll back the caller transaction', async () => {
+    const ctx = readerFixture();
+    ctx.audit.appendDraftAudit.mockRejectedValue(new Error('audit failed'));
+    await expect(
+      ctx.reader.markIssued(
+        { ...command, requestId: ORDER },
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toThrow('audit failed');
+  });
+
+  it('rejects a pending order that already has an accepted agreement', async () => {
+    const ctx = readerFixture();
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+      acceptedQuoteId: ORDER,
+    });
+    await expect(ctx.reader.readIssuable(command)).rejects.toMatchObject({
+      code: 'ORDER_NOT_QUOTABLE',
+    });
+    expect(ctx.stops.find).not.toHaveBeenCalled();
   });
 });

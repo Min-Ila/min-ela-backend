@@ -82,7 +82,8 @@ const requirements = {
 const service = {
   createDraft: vi.fn(),
   listOrders: vi.fn(),
-  getDraftDetails: vi.fn(),
+  getOrderDetails: vi.fn(),
+  getOrderTimeline: vi.fn(),
   updateDraft: vi.fn(),
   deleteDraft: vi.fn(),
   restartDraft: vi.fn(),
@@ -211,7 +212,7 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
       .set('Authorization', 'Bearer verified');
     expect(invalid.status).toBe(400);
     expect(service.createDraft).not.toHaveBeenCalled();
-    expect(service.getDraftDetails).not.toHaveBeenCalled();
+    expect(service.getOrderDetails).not.toHaveBeenCalled();
   });
 
   it('uses the existing list with typed filters and default pagination to find a draft', async () => {
@@ -237,7 +238,7 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
     expect(service.createDraft).not.toHaveBeenCalled();
   });
 
-  it('loads the owner-scoped draft and keeps not-found and non-DRAFT errors distinct', async () => {
+  it('loads both owner-scoped draft and progressed details with the existing not-found envelope', async () => {
     const details = {
       ...summary,
       customerNotes: null,
@@ -253,34 +254,87 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
       temporaryStorage: noStorage,
       requirements,
     };
-    service.getDraftDetails
+    const progressedDetails = {
+      ...summary,
+      status: OrderStatus.AWAITING_APPROVAL,
+      stops: [],
+      requestDetails: {
+        customerNotes: null,
+        boxQuantity: null,
+        propertyDetails: null,
+        tripCount: 1,
+        inspectionRequested: false,
+        extraComponentCodes: [],
+        temporaryStorage: noStorage,
+      },
+      milestones: {
+        confirmedAt: null,
+        completedAt: null,
+        closedAt: null,
+        cancelledAt: null,
+        storageCompletedAt: null,
+      },
+      allowedActions: [],
+    };
+    service.getOrderDetails
       .mockResolvedValueOnce(details)
       .mockRejectedValueOnce(
         new BusinessException('ORDER_NOT_FOUND', 'Order was not found', 404),
       )
-      .mockRejectedValueOnce(
-        new BusinessException(
-          'ORDER_NOT_DRAFT',
-          'Only a draft can be resumed',
-          409,
-        ),
-      );
-    const getDraft = () =>
+      .mockResolvedValueOnce(progressedDetails);
+    const getDetails = () =>
       request(server)
         .get(`/v1/orders/${ORDER}`)
         .set('Authorization', 'Bearer verified');
-    const success = await getDraft();
+    const success = await getDetails();
     expect(success.status).toBe(200);
     expect(success.body).toEqual(details);
-    expect(service.getDraftDetails).toHaveBeenCalledWith(identity, ORDER);
-    const missing = await getDraft();
+    expect(service.getOrderDetails).toHaveBeenCalledWith(identity, ORDER);
+    const missing = await getDetails();
     expect(missing.status).toBe(404);
     expect(missing.body).toMatchObject({ error: { code: 'ORDER_NOT_FOUND' } });
-    const progressed = await getDraft();
-    expect(progressed.status).toBe(409);
-    expect(progressed.body).toMatchObject({
-      error: { code: 'ORDER_NOT_DRAFT' },
-    });
+    const progressed = await getDetails();
+    expect(progressed.status).toBe(200);
+    expect(progressed.body).toEqual(progressedDetails);
+  });
+
+  it('returns the customer timeline and preserves the not-found envelope', async () => {
+    const timeline = [
+      {
+        eventType: 'ORDER_CREATED',
+        occurredAt: summary.createdAt,
+        status: OrderStatus.DRAFT,
+      },
+    ];
+    service.getOrderTimeline
+      .mockResolvedValueOnce(timeline)
+      .mockRejectedValueOnce(
+        new BusinessException('ORDER_NOT_FOUND', 'Order was not found', 404),
+      );
+    const getTimeline = () =>
+      request(server)
+        .get(`/v1/orders/${ORDER}/timeline`)
+        .set('Authorization', 'Bearer verified');
+    const success = await getTimeline();
+    expect(success.status).toBe(200);
+    expect(success.body).toEqual(timeline);
+    expect(service.getOrderTimeline).toHaveBeenCalledWith(identity, ORDER);
+    const missing = await getTimeline();
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ error: { code: 'ORDER_NOT_FOUND' } });
+    expect(service.getOrderDetails).not.toHaveBeenCalled();
+  });
+
+  it('protects timeline reads and validates order IDs before invoking the service', async () => {
+    const unauthorized = await request(server).get(
+      `/v1/orders/${ORDER}/timeline`,
+    );
+    expect(unauthorized.status).toBe(401);
+    const invalid = await request(server)
+      .get('/v1/orders/not-a-uuid/timeline')
+      .set('Authorization', 'Bearer verified');
+    expect(invalid.status).toBe(400);
+    expect(service.getOrderTimeline).not.toHaveBeenCalled();
   });
 
   it('forwards partial updates and preserves the existing safe conflict envelope', async () => {
@@ -407,7 +461,7 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
     );
   });
 
-  it('documents all six candidate operations, bearer auth and both create statuses in Swagger', () => {
+  it('documents customer order operations, including timeline, bearer auth and both create statuses in Swagger', () => {
     const doc = SwaggerModule.createDocument(
       app,
       new DocumentBuilder().addBearerAuth().build(),
@@ -416,7 +470,36 @@ describe('Orders HTTP contract (isolated controller, real application pipe/filte
     expect(doc.paths['/v1/orders']?.post?.responses).toHaveProperty('200');
     expect(doc.paths['/v1/orders']?.post?.security).toEqual([{ bearer: [] }]);
     expect(doc.paths['/v1/orders']?.get).toBeDefined();
-    expect(doc.paths['/v1/orders/{orderId}']?.get).toBeDefined();
+    expect(
+      doc.paths['/v1/orders/{orderId}']?.get?.responses?.['200'],
+    ).toMatchObject({
+      content: {
+        'application/json': {
+          schema: {
+            oneOf: [
+              { $ref: '#/components/schemas/DraftDetailsResponseDto' },
+              { $ref: '#/components/schemas/OrderDetailsResponseDto' },
+            ],
+          },
+        },
+      },
+    });
+    expect(doc.components?.schemas).toHaveProperty('OrderDetailsResponseDto');
+    expect(
+      doc.paths['/v1/orders/{orderId}/timeline']?.get?.responses?.['200'],
+    ).toMatchObject({
+      content: {
+        'application/json': {
+          schema: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/CustomerTimelineEventDto' },
+          },
+        },
+      },
+    });
+    expect(doc.paths['/v1/orders/{orderId}/timeline']?.get?.security).toEqual([
+      { bearer: [] },
+    ]);
     expect(doc.paths['/v1/orders/{orderId}']?.patch?.responses).toHaveProperty(
       '422',
     );

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+﻿import { randomUUID } from 'node:crypto';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken, TypeOrmModule } from '@nestjs/typeorm';
@@ -40,6 +40,13 @@ import {
   QuoteStatus,
   QuoteType,
 } from '../../../src/modules/quotes/quote.enums.js';
+import { OrderStatusHistoryEntity } from '../../../src/orders/entities/order-status-history.entity.js';
+import { OrdersService } from '../../../src/orders/services/orders.service.js';
+import { OrdersAuditAdapter } from '../../../src/orders/adapters/audit.adapter.js';
+import type { UsersService } from '../../../src/users/users.service.js';
+import type { RolesService } from '../../../src/roles/roles.service.js';
+import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
+import { UserStatus } from '../../../src/users/user-status.enum.js';
 import { OrderEntity } from '../../../src/orders/entities/order.entity.js';
 import { OrderStatus } from '../../../src/orders/enums/order-status.enum.js';
 import { RoleCode } from '../../../src/roles/role-code.enum.js';
@@ -529,12 +536,24 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           .get(PricingService, { strict: true });
       });
 
-      async function fixture() {
+      async function fixture(
+        initialStatus:
+          | OrderStatus.DRAFT
+          | OrderStatus.AWAITING_APPROVAL = OrderStatus.AWAITING_APPROVAL,
+      ) {
         const orderId = await order();
+        if (initialStatus === OrderStatus.DRAFT) {
+          await db.manager.update(
+            OrderEntity,
+            { id: orderId },
+            { status: OrderStatus.DRAFT },
+          );
+        }
         const facts: QuoteOrderFacts = {
           orderId,
           customerId,
           version: 1,
+          status: initialStatus,
           serviceId,
           serviceSlug: 'furniture-moving',
           submissionReady: true,
@@ -559,9 +578,39 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
             endAt: '2098-01-01T11:00:00.000Z',
           },
         };
+        const audit = new AuditService();
+        const transitionOrders = new OrdersService(
+          db,
+          {
+            findByAuth0Id: vi.fn().mockResolvedValue({
+              id: customerId,
+              roleId: 5,
+              role: { code: RoleCode.CUSTOMER },
+              status: UserStatus.ACTIVE,
+            }),
+          } as unknown as UsersService,
+          {
+            getPermissionScope: vi.fn().mockResolvedValue(PermissionScope.OWN),
+          } as unknown as RolesService,
+          {
+            assertServiceCanStartDraft: vi.fn(),
+            resolveDraftPolicy: vi.fn(),
+            reviewPackageEligibility: vi.fn(),
+          },
+          {
+            resolveOwnedCoveredAddress: vi.fn(),
+            projectDraftAddressSnapshot: vi.fn(),
+          },
+          { assertNoProtectedReferences: vi.fn() },
+          new OrdersAuditAdapter(audit),
+          new IdempotencyService(),
+        );
         const orders: QuoteOrderSource = {
           readOwned: vi
             .fn<QuoteOrderSource['readOwned']>()
+            .mockResolvedValue({ orderId, customerId }),
+          readIssuable: vi
+            .fn<QuoteOrderSource['readIssuable']>()
             .mockResolvedValue(facts),
           lockIssuable: vi.fn<QuoteOrderSource['lockIssuable']>(
             async (_command, manager) => {
@@ -573,6 +622,14 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
               return facts;
             },
           ),
+          markIssued: (command, manager) =>
+            transitionOrders.markFurnitureQuoteIssued(
+              command.identity,
+              command.orderId,
+              command.expectedVersion,
+              command.requestId,
+              manager,
+            ),
         };
         const routing = new RoutingService(new ConfigService());
         const route = vi
@@ -594,7 +651,6 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
             }),
           ),
         };
-        const audit = new AuditService();
         const service = new FurnitureQuoteIssuance(
           db,
           orders,
@@ -678,15 +734,78 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           }),
         ).toBe(1);
 
-        vi.mocked(f.orders.readOwned).mockResolvedValueOnce({
-          ...f.facts,
-          version: 2,
-        });
+        vi.mocked(f.orders.readIssuable).mockRejectedValue(
+          new Error('Order is no longer an issuable draft'),
+        );
         await expect(f.service.issue(f.command)).resolves.toEqual(result);
+        expect(f.orders.readIssuable).toHaveBeenCalledTimes(1);
         expect(f.route).toHaveBeenCalledTimes(1);
         await expect(
           f.service.issue({ ...f.command, expectedVersion: 2 }),
         ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_CONFLICT' });
+      });
+
+      it('rolls back the quote and order transition together, then issues against the committed order version', async () => {
+        const f = await fixture(OrderStatus.DRAFT);
+        const originalAppend = f.audit.append.bind(f.audit);
+        const auditSpy = vi
+          .spyOn(f.audit, 'append')
+          .mockImplementation(async (manager, event) => {
+            if (event.action === 'ORDER_QUOTE_ISSUED')
+              throw new Error('order audit unavailable');
+            return originalAppend(manager, event);
+          });
+        await expect(f.service.issue(f.command)).rejects.toThrow(
+          'order audit unavailable',
+        );
+        expect(
+          await db.manager.findOneByOrFail(OrderEntity, { id: f.orderId }),
+        ).toMatchObject({
+          status: OrderStatus.DRAFT,
+          version: 1,
+        });
+        expect(
+          await db.manager.countBy(QuoteEntity, { orderId: f.orderId }),
+        ).toBe(0);
+        expect(
+          await db.manager.countBy(OrderStatusHistoryEntity, {
+            orderId: f.orderId,
+          }),
+        ).toBe(0);
+        auditSpy.mockRestore();
+
+        const result = await f.service.issue(f.command);
+        expect(result.baseOrderVersion).toBe(2);
+        expect(
+          await db.manager.findOneByOrFail(OrderEntity, { id: f.orderId }),
+        ).toMatchObject({
+          status: OrderStatus.AWAITING_APPROVAL,
+          version: 2,
+        });
+        expect(
+          await db.manager.findOneByOrFail(QuoteEntity, { id: result.quoteId }),
+        ).toMatchObject({
+          baseOrderVersion: 2,
+          requestSnapshot: { base_order_version: 2 },
+        });
+        expect(
+          await db.manager.findBy(OrderStatusHistoryEntity, {
+            orderId: f.orderId,
+          }),
+        ).toMatchObject([
+          {
+            fromStatus: OrderStatus.DRAFT,
+            toStatus: OrderStatus.AWAITING_APPROVAL,
+            orderVersion: 2,
+            actionCode: 'QUOTE_ISSUED',
+          },
+        ]);
+        await expect(f.service.issue(f.command)).resolves.toEqual(result);
+        expect(
+          await db.manager.countBy(OrderStatusHistoryEntity, {
+            orderId: f.orderId,
+          }),
+        ).toBe(1);
       });
 
       it('expires a stale offer, supersedes a live offer, and rolls both changes back when audit fails', async () => {
@@ -729,7 +848,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
 
       it('blocks stale facts, unsupported flows, absent tax policy and unallocated rounding', async () => {
         const f = await fixture();
-        vi.mocked(f.orders.readOwned).mockResolvedValueOnce({
+        vi.mocked(f.orders.readIssuable).mockResolvedValueOnce({
           ...f.facts,
           tripFlow: 'CONSULTATION',
         });

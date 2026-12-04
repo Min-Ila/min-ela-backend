@@ -29,15 +29,15 @@ and GlobalExceptionFilter. Use that configuration in the real application.
 | --- | --- | --- | --- | --- |
 | POST | /v1/orders | orders.create | CreateDraftOrderDto | 201 new / 200 existing; StartDraftResponseDto |
 | GET | /v1/orders | orders.read | OrderQueryDto | 200 PaginatedOrdersResponseDto |
-| GET | /v1/orders/:orderId | orders.read | UUID | 200 DraftDetailsResponseDto |
+| GET | /v1/orders/:orderId | orders.read | UUID | 200 DraftDetailsResponseDto (DRAFT) / OrderDetailsResponseDto (non-DRAFT) |
 | PATCH | /v1/orders/:orderId | orders.update | UUID + UpdateDraftOrderDto | 200 UpdateDraftResponseDto |
 | DELETE | /v1/orders/:orderId | orders.draft.delete | UUID + expectedVersion query | 204, no body |
 | POST | /v1/orders/:orderId/restart | orders.draft.delete AND orders.create | UUID + DraftVersionDto | 201 OrderSummaryResponseDto |
 
-GET detail is currently DRAFT-only. Non-DRAFT detail is a future lifecycle
-contract (returns ORDER_NOT_DRAFT/409 in this stage); the list may include
-all own order statuses. Do not represent the partial draft view as complete
-non-draft order detail. No admin/staff APIs in this package.
+GET detail now returns the existing draft response for DRAFT and a saved
+request/milestone projection for non-DRAFT. Quote, financial and lifecycle
+action projections are still pending owning module integrations. The list may
+include all own order statuses. No admin/staff APIs in this stage.
 
 ## Frontend sequence
 

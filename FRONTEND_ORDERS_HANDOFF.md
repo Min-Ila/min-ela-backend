@@ -1,18 +1,19 @@
-# Orders (M11): Customer draft integration — frontend handoff
+# Orders (M11) and customer Quotes (M12): frontend handoff
 
-Scope: the editable DRAFT lifecycle only. No submission, assessment scheduling,
-pricing, quoting, booking or order status progression is exposed by this stage.
+Scope: the editable DRAFT lifecycle plus the currently implemented customer quote
+request/read/reject routes. There is still no order submission, quote acceptance,
+assessment scheduling, booking or resource reservation API in this handoff.
 Use Swagger at `/docs` on the running development backend for the DTO schemas.
 
 ## Authentication and write safety
 
 - All endpoints below are relative to the backend origin. API version is in the URL.
 - Send `Authorization: Bearer <access-token>` for an active CUSTOMER with OWN permissions.
-- Every POST/PATCH/DELETE below requires `Idempotency-Key: <uuid>`.
-  Generate a new key for each new logical action; retry the same network request
-  with the same key and payload for up to 24 hours. A successful replay returns
-  the original response, including its version and creation flag. Never reuse
-  an old key to start a different action or to refresh state.
+- Every draft POST/PATCH/DELETE and the CUS-016 quote request require
+  `Idempotency-Key: <value>`. Generate a new key for each new logical action;
+  retry the same request with the same key and payload for up to 24 hours.
+  Quote rejection (CUS-020) does not currently use an idempotency header.
+  Never reuse a key for a different action.
 - For PATCH, DELETE and restart use the most recent returned `version` as
   `expectedVersion`. Serialize saves for a given draft. On version conflict,
   GET the current draft and let the user reconcile changes. Use a new key after
@@ -30,6 +31,10 @@ Use Swagger at `/docs` on the running development backend for the DTO schemas.
 | PATCH /v1/orders/:orderId | JSON `{expectedVersion, ...changedFields}` | 200: `{changed,order,requirements,temporaryStorage}` |
 | DELETE /v1/orders/:orderId?expectedVersion=1 | No body | 204, no response body |
 | POST /v1/orders/:orderId/restart | JSON `{"expectedVersion":1}` | 201: new order summary |
+| POST /v1/orders/:orderId/quotes | JSON `{"expectedVersion":6}` + `Idempotency-Key` | 201: `QuoteView` |
+| GET /v1/orders/:orderId/quotes?page=1&limit=20 | Pagination query | 200: `QuoteView[]`, newest first |
+| GET /v1/orders/:orderId/quotes/:quoteId | Quote UUID | 200: `QuoteView` |
+| POST /v1/orders/:orderId/quotes/:quoteId/reject | JSON `{"expectedVersion":6,"reason":"..."}` | 200: rejected `QuoteView` |
 
 An order summary has `id, orderNumber, serviceId, packageId, status, version,
 createdAt, updatedAt`. The UUID is used for subsequent calls. Restart returns
@@ -49,8 +54,45 @@ listing can filter any known status. Maximum limit is 100.
 4. Save step-by-step via PATCH with expectedVersion and only changed fields.
    After success use the returned version, even when a save is a no-op.
    GET details when the UI needs the complete persisted state.
-5. GET or PATCH returns local readiness, not permission to submit. Do not
-   call or simulate a submit route.
+5. GET or PATCH returns local readiness, not a submission or booking guarantee.
+   For the currently supported Furniture Moving Single Trip flow, CUS-016
+   requests a quote using the latest `expectedVersion`. Other service flows,
+   Full Moving packages, Consultation/Inspection and add-ons are not supported
+   by automatic quote issuance yet.
+
+
+## Customer Quotes (CUS-016/017/018/020)
+
+- `POST /v1/orders/:orderId/quotes` body: `{"expectedVersion": <current order version>}`.
+  Send a new `Idempotency-Key` for a new quote request and reuse it only for the
+  same retry. The server calculates the amount; never send price, tax, totals,
+  customer ID or quote snapshots.
+- Current automatic issuance is limited to Furniture Moving, Single Trip,
+  without add-ons. The other three services and Consultation/Inspection need
+  their own completed Orders facts adapters and quote calculations.
+- **Current test-environment blocker:** the development policy deliberately
+  classifies tax as `UNKNOWN`. Therefore issuance returns
+  `QUOTE_TAX_POLICY_REQUIRED` until Finance provides approved per-charge tax
+  treatment and applicable rates. Do not assume zero tax or mark charges
+  non-taxable on the frontend. The development TTL fixture is 525600 minutes
+  (365 days); it is not a production setting.
+- `GET /v1/orders/:orderId/quotes?page=1&limit=20` returns an array of
+  `QuoteView` items ordered newest first. The response includes quote totals,
+  expiry, status, safe line projections and `allowedActions`. It does not expose
+  internal request/component/calculation snapshots or rate IDs.
+- `GET /v1/orders/:orderId/quotes/:quoteId` reads one quote only when it belongs
+  to the supplied owned order.
+- `POST /v1/orders/:orderId/quotes/:quoteId/reject` body:
+  `{"expectedVersion": <current order version>, "reason": "optional"}`.
+  The expected version must match both the current order and the quote's
+  `baseOrderVersion`. Rejection changes quote status and writes audit history;
+  it does not cancel the order or change the order version.
+- CUS-019 quote acceptance is not implemented in this stage. The API does not
+  advertise `ACCEPT` in `allowedActions`; do not implement an accept action
+  against a guessed endpoint.
+- `agreementSummary` is currently `null` until the acceptance flow defines a
+  safe public projection. Expired ACTIVE quotes are returned as `EXPIRED` on
+  reads; the read itself does not mutate the database status.
 
 ## PATCH fields (only applicable fields for the selected service)
 
@@ -141,4 +183,5 @@ Auth0/PostgreSQL/Redis configuration and verify these six routes in Swagger
 with an actual active CUSTOMER, active Catalog service and owned covered
 addresses. Confirm the frontend CORS origin is allowed. Do not share .env
 or tokens. Handoff is complete only after this runtime check and team branch
-integration. A ready local draft is still not a submitted order.
+integration. The quote request success path additionally remains blocked until
+Finance tax policy is configured. A ready local draft is still not a submitted order.
