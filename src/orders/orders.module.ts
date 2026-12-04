@@ -68,5 +68,6 @@ import { OrderStatusHistoryEntity } from './entities/order-status-history.entity
       useClass: OrdersDraftDeletionAdapter,
     },
   ],
+  exports: [OrdersService],
 })
 export class OrdersModule {}

@@ -32,6 +32,8 @@ import type { OrderGeographyPort } from './order-geography.port.js';
 import { updateDraftAggregate, versionConflict } from './draft-update.js';
 import type { DraftDetailsResponseDto } from '../dto/draft-details-response.dto.js';
 import { readDraftDetails } from './draft-details.js';
+import { toFurnitureMovingSingleTripFacts } from './furniture-moving-quote-facts.js';
+import type { FurnitureMovingSingleTripFacts } from './furniture-moving-quote-facts.js';
 import type { CreateDraftOrderDto } from '../dto/create-draft-order.dto.js';
 import type { OrderQueryDto } from '../dto/order-query.dto.js';
 import type { OrderSummaryResponseDto } from '../dto/order-summary-response.dto.js';
@@ -605,6 +607,27 @@ export class OrdersService {
       ...this.toSummary(order),
       ...details,
     };
+  }
+
+  /**
+   * Quote orchestration can collect these facts in a short transaction, call
+   * external routing after commit, then revalidate the order/version and
+   * compare the facts in its issuance transaction before using that route.
+   * Availability, tax policy, and quote issuance are not owned by Orders.
+   */
+  async getFurnitureMovingSingleTripFacts(
+    identity: JwtIdentity,
+    orderId: string,
+    expectedVersion: number,
+    manager: EntityManager,
+  ): Promise<FurnitureMovingSingleTripFacts> {
+    const draft = await this.inspectFurnitureMovingDraftForQuote(
+      identity,
+      orderId,
+      expectedVersion,
+      manager,
+    );
+    return toFurnitureMovingSingleTripFacts(draft);
   }
 
   private assertMutationInput(orderId: string, version: number): void {

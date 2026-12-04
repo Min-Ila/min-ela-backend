@@ -226,7 +226,23 @@ function setupFurnitureQuote() {
       ctx.manager as unknown as EntityManager,
     );
 
-  return { ...ctx, originSnapshot, destinationSnapshot, pickup, dropoff, inspect };
+  const facts = () =>
+    ctx.service.getFurnitureMovingSingleTripFacts(
+      identity,
+      ORDER,
+      5,
+      ctx.manager as unknown as EntityManager,
+    );
+
+  return {
+    ...ctx,
+    originSnapshot,
+    destinationSnapshot,
+    pickup,
+    dropoff,
+    inspect,
+    facts,
+  };
 }
 
 describe('Saved draft details', () => {
@@ -688,5 +704,98 @@ describe('Saved draft details', () => {
       'GEOGRAPHY_COVERAGE',
     );
     expect(ctx.geography.resolveOwnedCoveredAddress).not.toHaveBeenCalled();
+  });
+
+  it('exposes only authoritative Single Trip facts for routing and pricing', async () => {
+    const ctx = setupFurnitureQuote();
+
+    const result = await ctx.facts();
+
+    expect(result).toEqual({
+      orderId: ORDER,
+      orderVersion: 5,
+      serviceId: 3,
+      serviceSlug: 'furniture-moving',
+      trips: { flow: 'SINGLE_TRIP', count: 1 },
+      origin: {
+        latitude: 33.5,
+        longitude: 36.3,
+        floorNo: 0,
+        elevatorType: 'NONE',
+      },
+      destination: {
+        latitude: 33.6,
+        longitude: 36.3,
+        floorNo: 2,
+        elevatorType: 'NONE',
+      },
+    });
+    expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('never supplies pricing facts when current address validation blocks the order', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.geography.resolveOwnedCoveredAddress.mockRejectedValueOnce(
+      new BusinessException(
+        'LOCATION_NOT_COVERED',
+        'Location not covered',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      ),
+    );
+
+    await expect(ctx.facts()).rejects.toMatchObject({
+      code: 'DRAFT_VALIDATION_FAILED',
+      details: [
+        expect.objectContaining({
+          code: 'LOCATION_NOT_COVERED',
+          field: 'addresses.originAddressId',
+        }),
+      ],
+    });
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('does not supply pricing facts for an inactive service', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.catalog.resolveDraftPolicy.mockResolvedValue({
+      kind: 'FURNITURE_MOVING',
+      serviceActive: false,
+      packageActive: null,
+    });
+
+    await expect(ctx.facts()).rejects.toMatchObject({
+      code: 'DRAFT_VALIDATION_FAILED',
+      details: [expect.objectContaining({ code: 'SERVICE_INACTIVE' })],
+    });
+  });
+
+  it('does not infer a trip count for an inspection request', async () => {
+    const ctx = setupFurnitureQuote();
+    Object.assign(ctx.order.requestConfig, { inspectionRequested: true });
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: null,
+    });
+
+    await expect(ctx.facts()).rejects.toMatchObject({
+      code: 'ASSESSMENT_REQUIRED',
+    });
+  });
+
+  it('does not silently omit requested temporary storage from pricing', async () => {
+    const ctx = setupFurnitureQuote();
+    Object.assign(ctx.order.requestConfig, {
+      schema_version: 2,
+      temporaryStorage: {
+        requested: true,
+        storageStartDate: '2026-12-10',
+        storageEndDate: '2026-12-12',
+      },
+    });
+
+    await expect(ctx.facts()).rejects.toMatchObject({
+      code: 'MANUAL_PRICE_REQUIRED',
+    });
   });
 });
