@@ -1,4 +1,4 @@
-﻿import type { RouteResult } from '../../geography/services/routing.service.js';
+import type { RouteResult } from '../../geography/services/routing.service.js';
 import type {
   CatalogPackageReadModel,
   CatalogServiceReadModel,
@@ -245,13 +245,13 @@ function getTariff<T extends Tariff>(
   };
 }
 
-function getDeposit(input: FullMovingInput) {
+function requiresDeposit(input: Omit<FullMovingInput, 'rates'>): boolean {
   const { boxQuantity, depositApplicability } = input;
   if (
     depositApplicability === 'NOT_APPLICABLE' ||
     (boxQuantity === 0 && depositApplicability === undefined)
   ) {
-    return { requiredRefundableDeposit: null, settlementTariffs: null };
+    return false;
   }
   if (depositApplicability !== 'REQUIRED' || boxQuantity === 0) {
     throw new FullMovingCalculationError(
@@ -259,6 +259,13 @@ function getDeposit(input: FullMovingInput) {
       'A trusted deposit decision consistent with box usage is required',
     );
   }
+  return true;
+}
+
+function getDeposit(input: FullMovingInput, required: boolean) {
+  if (!required)
+    return { requiredRefundableDeposit: null, settlementTariffs: null };
+  const { boxQuantity } = input;
   const tariff = getTariff(input, 'BOX_DEPOSIT');
   const digits = BigInt(boxQuantity) * fourDecimalDigits(tariff.appliedRate);
   const amount = roundMoney(digits, 4);
@@ -282,7 +289,7 @@ function getDeposit(input: FullMovingInput) {
   };
 }
 
-export function calculateFullMoving(input: FullMovingInput): FullMovingResult {
+export function prepareFullMoving(input: Omit<FullMovingInput, 'rates'>) {
   const {
     service,
     package: pkg,
@@ -355,7 +362,7 @@ export function calculateFullMoving(input: FullMovingInput): FullMovingResult {
   }
   const origin = getFloor(input.origin, 'Origin');
   const destination = getFloor(input.destination, 'Destination');
-  const deposit = getDeposit(input);
+  const depositRequired = requiresDeposit(input);
   const components = componentCodes.map((code) => ({
     code,
     included: pkg[componentCharges[code].flag],
@@ -368,104 +375,132 @@ export function calculateFullMoving(input: FullMovingInput): FullMovingResult {
     BigInt(Math.min(billableRentalDays, pkg.includedRentalDays));
   const extraBoxDays = totalBoxDays - includedBoxDays;
   const extraTrips = Math.max(0, approvedTripCount - pkg.includedTrips);
-  const trips = BigInt(approvedTripCount);
-  const kmScale = meters.scale + 3;
-  const quantityScale = 10n ** BigInt(kmScale);
-  const amountScale = kmScale + 4;
-  const charges: FullMovingCharge[] = [];
-  let subtotalDigits = 0n;
+  const chargeableComponents = components.filter(
+    ({ code, included, selected }) =>
+      selected && !included && (code !== Component.PACKING || boxQuantity > 0),
+  );
+  const rateTypes: Tariff[] = ['PACKAGE_BASE', 'TRANSPORT_DISTANCE'];
+  if (extraBoxDays > 0n) rateTypes.push('FULL_MOVING_EXTRA_BOX_DAY');
+  if (extraTrips > 0) rateTypes.push('FULL_MOVING_EXTRA_TRIP');
+  for (const floor of [origin, destination]) {
+    if (floor.billableFloors > 0)
+      rateTypes.push(floorTariffs[floor.elevatorType]);
+  }
+  for (const { code } of chargeableComponents)
+    rateTypes.push(componentCharges[code].tariff);
+  if (depositRequired) rateTypes.push('BOX_DEPOSIT', 'BOX_DAMAGE', 'BOX_LOSS');
 
-  function addCharge(kind: ChargeKind, type: Tariff, qty: bigint) {
-    const tariff = getTariff(input, type);
-    const amountDigits = qty * fourDecimalDigits(tariff.appliedRate);
-    subtotalDigits += amountDigits;
-    charges.push({
-      kind,
-      ...tariff,
-      quantity: formatDecimal(qty, kmScale),
-      exactAmount: formatDecimal(amountDigits, amountScale),
-    });
-  }
-
-  addCharge('PACKAGE_BASE', 'PACKAGE_BASE', quantityScale);
-  if (extraBoxDays > 0n)
-    addCharge(
-      'EXTRA_BOX_DAYS',
-      'FULL_MOVING_EXTRA_BOX_DAY',
-      extraBoxDays * quantityScale,
-    );
-  if (extraTrips > 0)
-    addCharge(
-      'EXTRA_TRIPS',
-      'FULL_MOVING_EXTRA_TRIP',
-      BigInt(extraTrips) * quantityScale,
-    );
-  addCharge('DISTANCE', 'TRANSPORT_DISTANCE', trips * meters.digits);
-  if (origin.billableFloors > 0) {
-    addCharge(
-      'ORIGIN_FLOORS',
-      floorTariffs[origin.elevatorType],
-      trips * BigInt(origin.billableFloors) * quantityScale,
-    );
-  }
-  if (destination.billableFloors > 0) {
-    addCharge(
-      'DESTINATION_FLOORS',
-      floorTariffs[destination.elevatorType],
-      trips * BigInt(destination.billableFloors) * quantityScale,
-    );
-  }
-  for (const { code, included, selected } of components) {
-    const quantity = code === Component.PACKING ? BigInt(boxQuantity) : 1n;
-    if (selected && !included && quantity > 0n) {
-      addCharge(code, componentCharges[code].tariff, quantity * quantityScale);
-    }
-  }
-
-  const subtotal = roundMoney(subtotalDigits, amountScale);
-  if (subtotal === undefined) {
-    throw new FullMovingCalculationError(
-      'AMOUNT_OVERFLOW',
-      'Full Moving service subtotal exceeds monetary range',
-    );
-  }
   return {
-    currencyCode: SUPPORTED_CURRENCY,
-    service: { id: service.id, slug: service.slug },
-    package: {
-      id: pkg.id,
-      serviceId: pkg.serviceId,
-      code: pkg.code,
-      includedBoxes: pkg.includedBoxes,
-      includedTrips: pkg.includedTrips,
-      includedRentalDays: pkg.includedRentalDays,
-      includesPacking: pkg.includesPacking,
-      includesDisassembly: pkg.includesDisassembly,
-      includesAssembly: pkg.includesAssembly,
-      includesArrangement: pkg.includesArrangement,
+    rateTypes: rateTypes,
+    calculate(rates: FullMovingInput['rates']): FullMovingResult {
+      const pricedInput = { ...input, rates };
+      const deposit = getDeposit(pricedInput, depositRequired);
+      const trips = BigInt(approvedTripCount);
+      const kmScale = meters.scale + 3;
+      const quantityScale = 10n ** BigInt(kmScale);
+      const amountScale = kmScale + 4;
+      const charges: FullMovingCharge[] = [];
+      let subtotalDigits = 0n;
+
+      function addCharge(kind: ChargeKind, type: Tariff, qty: bigint) {
+        const tariff = getTariff(pricedInput, type);
+        const amountDigits = qty * fourDecimalDigits(tariff.appliedRate);
+        subtotalDigits += amountDigits;
+        charges.push({
+          kind,
+          ...tariff,
+          quantity: formatDecimal(qty, kmScale),
+          exactAmount: formatDecimal(amountDigits, amountScale),
+        });
+      }
+
+      addCharge('PACKAGE_BASE', 'PACKAGE_BASE', quantityScale);
+      if (extraBoxDays > 0n)
+        addCharge(
+          'EXTRA_BOX_DAYS',
+          'FULL_MOVING_EXTRA_BOX_DAY',
+          extraBoxDays * quantityScale,
+        );
+      if (extraTrips > 0)
+        addCharge(
+          'EXTRA_TRIPS',
+          'FULL_MOVING_EXTRA_TRIP',
+          BigInt(extraTrips) * quantityScale,
+        );
+      addCharge('DISTANCE', 'TRANSPORT_DISTANCE', trips * meters.digits);
+      if (origin.billableFloors > 0) {
+        addCharge(
+          'ORIGIN_FLOORS',
+          floorTariffs[origin.elevatorType],
+          trips * BigInt(origin.billableFloors) * quantityScale,
+        );
+      }
+      if (destination.billableFloors > 0) {
+        addCharge(
+          'DESTINATION_FLOORS',
+          floorTariffs[destination.elevatorType],
+          trips * BigInt(destination.billableFloors) * quantityScale,
+        );
+      }
+      for (const { code } of chargeableComponents) {
+        const quantity = code === Component.PACKING ? BigInt(boxQuantity) : 1n;
+        addCharge(
+          code,
+          componentCharges[code].tariff,
+          quantity * quantityScale,
+        );
+      }
+
+      const subtotal = roundMoney(subtotalDigits, amountScale);
+      if (subtotal === undefined) {
+        throw new FullMovingCalculationError(
+          'AMOUNT_OVERFLOW',
+          'Full Moving service subtotal exceeds monetary range',
+        );
+      }
+      return {
+        currencyCode: SUPPORTED_CURRENCY,
+        service: { id: service.id, slug: service.slug },
+        package: {
+          id: pkg.id,
+          serviceId: pkg.serviceId,
+          code: pkg.code,
+          includedBoxes: pkg.includedBoxes,
+          includedTrips: pkg.includedTrips,
+          includedRentalDays: pkg.includedRentalDays,
+          includesPacking: pkg.includesPacking,
+          includesDisassembly: pkg.includesDisassembly,
+          includesAssembly: pkg.includesAssembly,
+          includesArrangement: pkg.includesArrangement,
+        },
+        boxDays: {
+          boxQuantity,
+          billableRentalDays,
+          total: totalBoxDays.toString(),
+          included: includedBoxDays.toString(),
+          extra: extraBoxDays.toString(),
+        },
+        trips: {
+          approved: approvedTripCount,
+          included: Math.min(approvedTripCount, pkg.includedTrips),
+          extra: extraTrips,
+        },
+        components,
+        distance: {
+          meters: formatDecimal(meters.digits, meters.scale),
+          kilometers: formatDecimal(meters.digits, kmScale),
+        },
+        origin,
+        destination,
+        charges,
+        exactSubtotal: formatDecimal(subtotalDigits, amountScale),
+        subtotal,
+        ...deposit,
+      };
     },
-    boxDays: {
-      boxQuantity,
-      billableRentalDays,
-      total: totalBoxDays.toString(),
-      included: includedBoxDays.toString(),
-      extra: extraBoxDays.toString(),
-    },
-    trips: {
-      approved: approvedTripCount,
-      included: Math.min(approvedTripCount, pkg.includedTrips),
-      extra: extraTrips,
-    },
-    components,
-    distance: {
-      meters: formatDecimal(meters.digits, meters.scale),
-      kilometers: formatDecimal(meters.digits, kmScale),
-    },
-    origin,
-    destination,
-    charges,
-    exactSubtotal: formatDecimal(subtotalDigits, amountScale),
-    subtotal,
-    ...deposit,
   };
+}
+
+export function calculateFullMoving(input: FullMovingInput): FullMovingResult {
+  return prepareFullMoving(input).calculate(input.rates);
 }

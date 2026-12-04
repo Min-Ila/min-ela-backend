@@ -34,6 +34,11 @@ export interface RateCandidate {
   readonly pricingUnit: string;
   readonly effectiveFrom: Date;
   readonly effectiveTo: Date | null;
+  /** PostgreSQL precision when available. Null marks a non-finite endpoint or an open end. */
+  readonly effectiveMicros?: {
+    readonly from: string | null;
+    readonly to: string | null;
+  };
 }
 
 type RateErrorCode =
@@ -97,6 +102,25 @@ function validateComponent(
 }
 
 function isEffective(rate: RateCandidate, asOf: number): boolean {
+  const exact = rate.effectiveMicros;
+  if (exact) {
+    const { from, to } = exact;
+    if (
+      typeof from !== 'string' ||
+      !/^-?\d+$/.test(from) ||
+      (rate.effectiveTo !== null &&
+        (typeof to !== 'string' || !/^-?\d+$/.test(to))) ||
+      (rate.effectiveTo === null && to !== null) ||
+      (to !== null && BigInt(to) <= BigInt(from))
+    ) {
+      throw new RateResolutionError(
+        'RATE_WINNER_INVALID',
+        'An applicable rate has an invalid effective interval',
+      );
+    }
+    const instant = BigInt(asOf) * 1000n;
+    return BigInt(from) <= instant && (to === null || instant < BigInt(to));
+  }
   const from = dateMillis(rate.effectiveFrom);
   const to =
     rate.effectiveTo === null ? Infinity : dateMillis(rate.effectiveTo);

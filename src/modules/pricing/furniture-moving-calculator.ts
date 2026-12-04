@@ -158,10 +158,10 @@ function validateTariff(
   }
 }
 
-export function calculateFurnitureMoving(
-  input: FurnitureMovingInput,
-): FurnitureMovingResult {
-  const { service, trips, route, rates } = input;
+export function prepareFurnitureMoving(
+  input: Omit<FurnitureMovingInput, 'rates'>,
+) {
+  const { service, trips, route } = input;
   if (
     service?.slug !== ServiceSlug.FURNITURE_MOVING ||
     !Number.isInteger(service.id) ||
@@ -184,80 +184,105 @@ export function calculateFurnitureMoving(
   }
   const origin = getFloorFacts(input.origin, 'Origin');
   const destination = getFloorFacts(input.destination, 'Destination');
-  for (const type of tariffTypes) {
-    const resolved = rates?.[type];
-    if (resolved !== undefined) validateTariff(type, resolved, service);
-  }
-
-  const kilometersScale = meters.scale + 3;
-  const quantityFactor = 10n ** BigInt(kilometersScale);
-  const amountScale = kilometersScale + 4;
-  const tripsQuantity = BigInt(tripCount);
-  let subtotalDigits = 0n;
-  const charges: FurnitureCharge[] = [];
-
-  function addCharge(
-    kind: ChargeKind,
-    type: TariffType,
-    quantityDigits: bigint,
-  ) {
-    const rate = rates?.[type]?.rate;
-    if (!rate) {
-      throw new FurnitureMovingCalculationError(
-        'RATE_MISSING',
-        'Missing required tariff: ' + type,
-      );
-    }
-    const amountDigits = quantityDigits * fourDecimalDigits(rate.amount);
-    subtotalDigits += amountDigits;
-    charges.push({
-      kind,
-      rateType: type,
-      rateId: rate.id,
-      pricingUnit: RATE_REGISTRY[type].units[0],
-      quantity: formatDecimal(quantityDigits, kilometersScale),
-      appliedRate: rate.amount,
-      exactAmount: formatDecimal(amountDigits, amountScale),
-    });
-  }
-
-  addCharge('TRIP_BASE', 'FURNITURE_TRIP_BASE', tripsQuantity * quantityFactor);
-  addCharge('DISTANCE', 'TRANSPORT_DISTANCE', tripsQuantity * meters.digits);
-  if (origin.billableFloors > 0) {
-    addCharge(
-      'ORIGIN_FLOORS',
-      floorTariffs[origin.elevatorType],
-      tripsQuantity * BigInt(origin.billableFloors) * quantityFactor,
-    );
-  }
-  if (destination.billableFloors > 0) {
-    addCharge(
-      'DESTINATION_FLOORS',
-      floorTariffs[destination.elevatorType],
-      tripsQuantity * BigInt(destination.billableFloors) * quantityFactor,
-    );
-  }
-
-  const subtotal = roundMoney(subtotalDigits, amountScale);
-  if (subtotal === undefined) {
-    throw new FurnitureMovingCalculationError(
-      'AMOUNT_OVERFLOW',
-      'Furniture Moving subtotal exceeds monetary range',
-    );
-  }
-
   return {
-    currencyCode: SUPPORTED_CURRENCY,
-    service: { id: service.id, slug: service.slug },
-    tripCount,
-    distance: {
-      meters: formatDecimal(meters.digits, meters.scale),
-      kilometers: formatDecimal(meters.digits, kilometersScale),
+    rateTypes: [
+      'FURNITURE_TRIP_BASE',
+      'TRANSPORT_DISTANCE',
+      ...[origin, destination]
+        .filter(({ billableFloors }) => billableFloors > 0)
+        .map(({ elevatorType }) => floorTariffs[elevatorType]),
+    ] satisfies TariffType[],
+    calculate(rates: FurnitureMovingInput['rates']): FurnitureMovingResult {
+      for (const type of tariffTypes) {
+        const resolved = rates?.[type];
+        if (resolved !== undefined) validateTariff(type, resolved, service);
+      }
+
+      const kilometersScale = meters.scale + 3;
+      const quantityFactor = 10n ** BigInt(kilometersScale);
+      const amountScale = kilometersScale + 4;
+      const tripsQuantity = BigInt(tripCount);
+      let subtotalDigits = 0n;
+      const charges: FurnitureCharge[] = [];
+
+      function addCharge(
+        kind: ChargeKind,
+        type: TariffType,
+        quantityDigits: bigint,
+      ) {
+        const rate = rates?.[type]?.rate;
+        if (!rate) {
+          throw new FurnitureMovingCalculationError(
+            'RATE_MISSING',
+            'Missing required tariff: ' + type,
+          );
+        }
+        const amountDigits = quantityDigits * fourDecimalDigits(rate.amount);
+        subtotalDigits += amountDigits;
+        charges.push({
+          kind,
+          rateType: type,
+          rateId: rate.id,
+          pricingUnit: RATE_REGISTRY[type].units[0],
+          quantity: formatDecimal(quantityDigits, kilometersScale),
+          appliedRate: rate.amount,
+          exactAmount: formatDecimal(amountDigits, amountScale),
+        });
+      }
+
+      addCharge(
+        'TRIP_BASE',
+        'FURNITURE_TRIP_BASE',
+        tripsQuantity * quantityFactor,
+      );
+      addCharge(
+        'DISTANCE',
+        'TRANSPORT_DISTANCE',
+        tripsQuantity * meters.digits,
+      );
+      if (origin.billableFloors > 0) {
+        addCharge(
+          'ORIGIN_FLOORS',
+          floorTariffs[origin.elevatorType],
+          tripsQuantity * BigInt(origin.billableFloors) * quantityFactor,
+        );
+      }
+      if (destination.billableFloors > 0) {
+        addCharge(
+          'DESTINATION_FLOORS',
+          floorTariffs[destination.elevatorType],
+          tripsQuantity * BigInt(destination.billableFloors) * quantityFactor,
+        );
+      }
+
+      const subtotal = roundMoney(subtotalDigits, amountScale);
+      if (subtotal === undefined) {
+        throw new FurnitureMovingCalculationError(
+          'AMOUNT_OVERFLOW',
+          'Furniture Moving subtotal exceeds monetary range',
+        );
+      }
+
+      return {
+        currencyCode: SUPPORTED_CURRENCY,
+        service: { id: service.id, slug: service.slug },
+        tripCount,
+        distance: {
+          meters: formatDecimal(meters.digits, meters.scale),
+          kilometers: formatDecimal(meters.digits, kilometersScale),
+        },
+        origin,
+        destination,
+        charges,
+        exactSubtotal: formatDecimal(subtotalDigits, amountScale),
+        subtotal,
+      };
     },
-    origin,
-    destination,
-    charges,
-    exactSubtotal: formatDecimal(subtotalDigits, amountScale),
-    subtotal,
   };
+}
+
+export function calculateFurnitureMoving(
+  input: FurnitureMovingInput,
+): FurnitureMovingResult {
+  return prepareFurnitureMoving(input).calculate(input.rates);
 }

@@ -4,6 +4,8 @@ import type { EntityManager } from 'typeorm';
 import { CatalogReader } from '../catalog/catalog-reader.js';
 import { getCommercialRateRule } from './commercial-rate-rules.js';
 import { validateRateInputStructure } from './pricing-admin.dto.js';
+import type { RateScope, RateType } from './rate-registry.js';
+import type { ResolvedRate } from './rate-resolver.js';
 
 type Code =
   | 'RATE_SERVICE_NOT_FOUND'
@@ -36,9 +38,49 @@ function assertServiceCompatible(
   }
 }
 
+function assertCommercialBinding(
+  rule: ReturnType<typeof getCommercialRateRule>,
+  scope: RateScope,
+  rate: {
+    readonly deliveryZoneId: number | null;
+    readonly componentId: number | null;
+  },
+): void {
+  if (scope !== rule.scope) {
+    throw new RateCompatibilityError(
+      'RATE_SCOPE_INCOMPATIBLE',
+      'The tariff requires its approved commercial scope',
+    );
+  }
+  if (rate.deliveryZoneId !== null) {
+    throw new RateCompatibilityError(
+      'RATE_ZONE_PROHIBITED',
+      'The MVP tariff applies globally',
+    );
+  }
+
+  if (rate.componentId !== null) {
+    throw new RateCompatibilityError(
+      'RATE_COMPONENT_INCOMPATIBLE',
+      'The MVP tariff has no component binding',
+    );
+  }
+}
+
 @Injectable()
 export class PricingRateCompatibility {
   constructor(private readonly catalog: CatalogReader) {}
+
+  /** The resolver has already validated identity, unit, currency and ownership. */
+  assertResolved(
+    type: RateType,
+    resolved: ResolvedRate,
+    serviceSlug: string,
+  ): void {
+    const rule = getCommercialRateRule(type);
+    assertCommercialBinding(rule, resolved.scope, resolved.rate);
+    assertServiceCompatible(rule, serviceSlug);
+  }
 
   /**
    * Validate a prospective administrative rate without writing it.
@@ -59,25 +101,7 @@ export class PricingRateCompatibility {
           ? 'SERVICE'
           : 'GENERAL';
 
-    if (scope !== rule.scope) {
-      throw new RateCompatibilityError(
-        'RATE_SCOPE_INCOMPATIBLE',
-        'The tariff requires its approved commercial scope',
-      );
-    }
-    if (rate.deliveryZoneId !== null) {
-      throw new RateCompatibilityError(
-        'RATE_ZONE_PROHIBITED',
-        'The MVP tariff applies globally',
-      );
-    }
-
-    if (rate.componentId !== null) {
-      throw new RateCompatibilityError(
-        'RATE_COMPONENT_INCOMPATIBLE',
-        'The MVP tariff has no component binding',
-      );
-    }
+    assertCommercialBinding(rule, scope, rate);
 
     const pkg =
       rate.packageId === null

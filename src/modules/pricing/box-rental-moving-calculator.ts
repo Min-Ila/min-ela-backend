@@ -1,6 +1,7 @@
-﻿import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
+import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import {
   BoxRentalCalculationError,
+  boxRentalRateTypes,
   calculateBoxCharge,
   calculateBoxTotals,
   calculateTransport,
@@ -77,9 +78,9 @@ export interface BoxRentalMovingResult {
   };
 }
 
-export function calculateBoxRentalMoving(
-  input: BoxRentalMovingInput,
-): BoxRentalMovingResult {
+export function prepareBoxRentalMoving(
+  input: Omit<BoxRentalMovingInput, 'rates'>,
+) {
   const {
     service,
     boxQuantity,
@@ -120,76 +121,90 @@ export function calculateBoxRentalMoving(
   const movingMeters = getRouteMeters(routes?.moving, 'Moving');
   const returnMeters = getRouteMeters(routes?.return, 'Return');
 
-  const daily = getTariff(input, 'BOX_RENTAL_DAILY', 'GENERAL');
-  const distance = getTariff(input, 'TRANSPORT_DISTANCE', 'GENERAL');
-  const minimum = getTariff(input, 'TRANSPORT_MINIMUM', 'GENERAL');
-  const deposit = getTariff(input, 'BOX_DEPOSIT', 'GENERAL');
-  const damage = getTariff(input, 'BOX_DAMAGE', 'GENERAL');
-  const loss = getTariff(input, 'BOX_LOSS', 'GENERAL');
-  const companyPacking = packingByCompany
-    ? calculateBoxCharge(
-        getTariff(input, 'COMPANY_PACKING_PER_BOX', 'SERVICE'),
-        quantity,
-      )
-    : null;
-
-  const amountScale =
-    Math.max(deliveryMeters.scale, movingMeters.scale, returnMeters.scale) +
-    3 +
-    4;
-  const delivery = calculateTransport(
-    deliveryMeters,
-    distance,
-    minimum,
-    amountScale,
-    trips,
-  );
-  const moving = calculateTransport(
-    movingMeters,
-    distance,
-    minimum,
-    amountScale,
-    trips,
-  );
-  const collection = calculateTransport(
-    returnMeters,
-    distance,
-    minimum,
-    amountScale,
-    trips,
-  );
-  const rental = calculateBoxCharge(
-    daily,
-    quantity * BigInt(timing.billableDays),
-  );
-  const requiredDeposit = calculateBoxCharge(deposit, quantity);
-  const { depositAmount, ...totals } = calculateBoxTotals(
-    rental.digits,
-    delivery.digits + moving.digits + collection.digits,
-    requiredDeposit.digits,
-    amountScale,
-    companyPacking?.digits,
-  );
   return {
-    currencyCode: SUPPORTED_CURRENCY,
-    service: { id: service.id, slug: service.slug },
-    boxQuantity,
-    timing,
-    safeVehicleCapacity,
-    tripsPerStage: Number(trips),
-    totalStageTrips: Number(trips * 3n),
-    rental: rental.charge,
-    delivery: delivery.charge,
-    moving: moving.charge,
-    return: collection.charge,
-    packing: companyPacking
-      ? { byCompany: true, charge: companyPacking.charge }
-      : { byCompany: false, charge: null },
-    ...totals,
-    requiredRefundableDeposit: {
-      ...requiredDeposit.charge,
-      amount: depositAmount,
+    rateTypes: packingByCompany
+      ? [...boxRentalRateTypes, 'COMPANY_PACKING_PER_BOX' as const]
+      : boxRentalRateTypes,
+    calculate(rates: BoxRentalMovingInput['rates']): BoxRentalMovingResult {
+      const pricedInput = { ...input, rates };
+      const daily = getTariff(pricedInput, 'BOX_RENTAL_DAILY', 'GENERAL');
+      const distance = getTariff(pricedInput, 'TRANSPORT_DISTANCE', 'GENERAL');
+      const minimum = getTariff(pricedInput, 'TRANSPORT_MINIMUM', 'GENERAL');
+      const deposit = getTariff(pricedInput, 'BOX_DEPOSIT', 'GENERAL');
+      const damage = getTariff(pricedInput, 'BOX_DAMAGE', 'GENERAL');
+      const loss = getTariff(pricedInput, 'BOX_LOSS', 'GENERAL');
+      const companyPacking = packingByCompany
+        ? calculateBoxCharge(
+            getTariff(pricedInput, 'COMPANY_PACKING_PER_BOX', 'SERVICE'),
+            quantity,
+          )
+        : null;
+
+      const amountScale =
+        Math.max(deliveryMeters.scale, movingMeters.scale, returnMeters.scale) +
+        3 +
+        4;
+      const delivery = calculateTransport(
+        deliveryMeters,
+        distance,
+        minimum,
+        amountScale,
+        trips,
+      );
+      const moving = calculateTransport(
+        movingMeters,
+        distance,
+        minimum,
+        amountScale,
+        trips,
+      );
+      const collection = calculateTransport(
+        returnMeters,
+        distance,
+        minimum,
+        amountScale,
+        trips,
+      );
+      const rental = calculateBoxCharge(
+        daily,
+        quantity * BigInt(timing.billableDays),
+      );
+      const requiredDeposit = calculateBoxCharge(deposit, quantity);
+      const { depositAmount, ...totals } = calculateBoxTotals(
+        rental.digits,
+        delivery.digits + moving.digits + collection.digits,
+        requiredDeposit.digits,
+        amountScale,
+        companyPacking?.digits,
+      );
+      return {
+        currencyCode: SUPPORTED_CURRENCY,
+        service: { id: service.id, slug: service.slug },
+        boxQuantity,
+        timing,
+        safeVehicleCapacity,
+        tripsPerStage: Number(trips),
+        totalStageTrips: Number(trips * 3n),
+        rental: rental.charge,
+        delivery: delivery.charge,
+        moving: moving.charge,
+        return: collection.charge,
+        packing: companyPacking
+          ? { byCompany: true, charge: companyPacking.charge }
+          : { byCompany: false, charge: null },
+        ...totals,
+        requiredRefundableDeposit: {
+          ...requiredDeposit.charge,
+          amount: depositAmount,
+        },
+        settlementTariffs: { damage, loss },
+      };
     },
-    settlementTariffs: { damage, loss },
   };
+}
+
+export function calculateBoxRentalMoving(
+  input: BoxRentalMovingInput,
+): BoxRentalMovingResult {
+  return prepareBoxRentalMoving(input).calculate(input.rates);
 }

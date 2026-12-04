@@ -1,6 +1,7 @@
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import {
   BoxRentalCalculationError,
+  boxRentalRateTypes,
   calculateBoxCharge,
   calculateBoxTotals,
   calculateTransport,
@@ -67,7 +68,7 @@ export interface BoxRentalResult {
   };
 }
 
-export function calculateBoxRental(input: BoxRentalInput): BoxRentalResult {
+export function prepareBoxRental(input: Omit<BoxRentalInput, 'rates'>) {
   const { service, boxQuantity, routes } = input;
   if (
     service?.slug !== ServiceSlug.BOX_RENTAL ||
@@ -85,51 +86,61 @@ export function calculateBoxRental(input: BoxRentalInput): BoxRentalResult {
   const timing = getTiming(input.timing);
   const deliveryMeters = getRouteMeters(routes?.delivery, 'Delivery');
   const returnMeters = getRouteMeters(routes?.return, 'Return');
-  const daily = getTariff(input, 'BOX_RENTAL_DAILY', 'GENERAL');
-  const distance = getTariff(input, 'TRANSPORT_DISTANCE', 'GENERAL');
-  const minimum = getTariff(input, 'TRANSPORT_MINIMUM', 'GENERAL');
-  const deposit = getTariff(input, 'BOX_DEPOSIT', 'GENERAL');
-  const damage = getTariff(input, 'BOX_DAMAGE', 'GENERAL');
-  const loss = getTariff(input, 'BOX_LOSS', 'GENERAL');
-
-  // Use one integer scale for the two exact route amounts and the rental subtotal.
-  const amountScale =
-    Math.max(deliveryMeters.scale, returnMeters.scale) + 3 + 4;
-  const delivery = calculateTransport(
-    deliveryMeters,
-    distance,
-    minimum,
-    amountScale,
-  );
-  const collection = calculateTransport(
-    returnMeters,
-    distance,
-    minimum,
-    amountScale,
-  );
-  const boxDays = BigInt(boxQuantity) * BigInt(timing.billableDays);
-  const rental = calculateBoxCharge(daily, boxDays);
-  const requiredDeposit = calculateBoxCharge(deposit, BigInt(boxQuantity));
-  const { depositAmount, ...totals } = calculateBoxTotals(
-    rental.digits,
-    delivery.digits + collection.digits,
-    requiredDeposit.digits,
-    amountScale,
-  );
-
   return {
-    currencyCode: SUPPORTED_CURRENCY,
-    service: { id: service.id, slug: service.slug },
-    boxQuantity,
-    timing,
-    rental: rental.charge,
-    delivery: delivery.charge,
-    return: collection.charge,
-    ...totals,
-    requiredRefundableDeposit: {
-      ...requiredDeposit.charge,
-      amount: depositAmount,
+    rateTypes: boxRentalRateTypes,
+    calculate(rates: BoxRentalInput['rates']): BoxRentalResult {
+      const pricedInput = { ...input, rates };
+      const daily = getTariff(pricedInput, 'BOX_RENTAL_DAILY', 'GENERAL');
+      const distance = getTariff(pricedInput, 'TRANSPORT_DISTANCE', 'GENERAL');
+      const minimum = getTariff(pricedInput, 'TRANSPORT_MINIMUM', 'GENERAL');
+      const deposit = getTariff(pricedInput, 'BOX_DEPOSIT', 'GENERAL');
+      const damage = getTariff(pricedInput, 'BOX_DAMAGE', 'GENERAL');
+      const loss = getTariff(pricedInput, 'BOX_LOSS', 'GENERAL');
+
+      // Use one integer scale for the two exact route amounts and the rental subtotal.
+      const amountScale =
+        Math.max(deliveryMeters.scale, returnMeters.scale) + 3 + 4;
+      const delivery = calculateTransport(
+        deliveryMeters,
+        distance,
+        minimum,
+        amountScale,
+      );
+      const collection = calculateTransport(
+        returnMeters,
+        distance,
+        minimum,
+        amountScale,
+      );
+      const boxDays = BigInt(boxQuantity) * BigInt(timing.billableDays);
+      const rental = calculateBoxCharge(daily, boxDays);
+      const requiredDeposit = calculateBoxCharge(deposit, BigInt(boxQuantity));
+      const { depositAmount, ...totals } = calculateBoxTotals(
+        rental.digits,
+        delivery.digits + collection.digits,
+        requiredDeposit.digits,
+        amountScale,
+      );
+
+      return {
+        currencyCode: SUPPORTED_CURRENCY,
+        service: { id: service.id, slug: service.slug },
+        boxQuantity,
+        timing,
+        rental: rental.charge,
+        delivery: delivery.charge,
+        return: collection.charge,
+        ...totals,
+        requiredRefundableDeposit: {
+          ...requiredDeposit.charge,
+          amount: depositAmount,
+        },
+        settlementTariffs: { damage, loss },
+      };
     },
-    settlementTariffs: { damage, loss },
   };
+}
+
+export function calculateBoxRental(input: BoxRentalInput): BoxRentalResult {
+  return prepareBoxRental(input).calculate(input.rates);
 }

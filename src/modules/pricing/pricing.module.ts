@@ -1,0 +1,31 @@
+﻿import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { AuditModule } from '../../audit/audit.module.js';
+import { IdempotencyModule } from '../../idempotency/idempotency.module.js';
+import { CatalogModule } from '../catalog/catalog.module.js';
+import { PriceRate } from './entities/price-rate.entity.js';
+import { TaxRate } from './entities/tax-rate.entity.js';
+import { PricingAdminQueries } from './pricing-admin-queries.js';
+import { PricingRateCommands } from './pricing-rate-commands.js';
+import { PricingRateCompatibility } from './pricing-rate-compatibility.js';
+import { PricingRateReader } from './pricing-rate-reader.js';
+import { PricingService } from './pricing.service.js';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([PriceRate, TaxRate]),
+    CatalogModule,
+    AuditModule,
+    IdempotencyModule,
+  ],
+  providers: [
+    PricingRateReader,
+    PricingAdminQueries,
+    PricingRateCommands,
+    PricingRateCompatibility,
+    PricingService,
+  ],
+  exports: [PricingService],
+})
+export class PricingModule {}

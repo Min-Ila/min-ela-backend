@@ -20,6 +20,15 @@ export type BoxTariffType =
   | 'BOX_DAMAGE'
   | 'BOX_LOSS';
 
+export const boxRentalRateTypes = [
+  'BOX_RENTAL_DAILY',
+  'TRANSPORT_DISTANCE',
+  'TRANSPORT_MINIMUM',
+  'BOX_DEPOSIT',
+  'BOX_DAMAGE',
+  'BOX_LOSS',
+] as const satisfies readonly BoxTariffType[];
+
 export type ConfirmedRoute = Readonly<Pick<RouteResult, 'distanceMeters'>>;
 
 type PackingTariff = 'COMPANY_PACKING_PER_BOX';
