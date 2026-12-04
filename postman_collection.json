@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Min-Ela API v1",
-    "description": "Frontend handoff for 45 versioned API operations, including gated admin contracts. Email sync has two request examples. Keep customer and staff access tokens and fixture values in a private local environment.",
+    "description": "Frontend handoff for 51 versioned API operations, including gated admin contracts. Email sync has two request examples. Keep customer and staff access tokens and fixture values in a private local environment.",
     "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -152,6 +152,42 @@
       "value": "",
       "type": "string",
       "description": "Size in bytes of the attached image."
+    },
+    {
+      "key": "orderId",
+      "value": "",
+      "type": "string",
+      "description": "ID of your disposable owned draft, returned by create or restart."
+    },
+    {
+      "key": "orderVersion",
+      "value": "",
+      "type": "string",
+      "description": "Current integer version returned by GET or PATCH."
+    },
+    {
+      "key": "orderCreateKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft create command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "orderUpdateKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft update command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "orderDeleteKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft delete command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "orderRestartKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft restart command. Keep the same key and request for a retry."
     }
   ],
   "item": [
@@ -2488,6 +2524,156 @@
           }
         ]
       }
+    },
+    {
+      "name": "Customer - Orders",
+      "item": [
+        {
+          "name": "Start or resume draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderCreateKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders",
+            "description": "Explicitly start a draft for an active service. Use actual numeric serviceId from Catalog. 201 created, 200 existing. Save order.id and order.version.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceId\": {{serviceId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List my drafts for service",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders?status=DRAFT&serviceId={{serviceId}}",
+            "description": "Read-only lookup before creating. Set serviceId from Catalog. Supports page and limit."
+          },
+          "response": []
+        },
+        {
+          "name": "Get draft details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Returns saved editable DRAFT data and local readiness. Use the returned version for writes."
+          },
+          "response": []
+        },
+        {
+          "name": "Save box rental draft step",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderUpdateKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Example for Box Rental only: use the latest version, then save the returned order.version. Not submission.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"boxQuantity\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Discard disposable draft",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderDeleteKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}?expectedVersion={{orderVersion}}",
+            "description": "Explicit action only. 204, no body. Use latest version. Only discard your own disposable test draft, never a real saved request."
+          },
+          "response": []
+        },
+        {
+          "name": "Restart disposable draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderRestartKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/restart",
+            "description": "Explicit action only. Atomically discard and create an empty draft for the same service. 201; save the new id and version.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }

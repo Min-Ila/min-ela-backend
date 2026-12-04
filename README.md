@@ -51,7 +51,7 @@ PostgreSQL stores durable application records, audit events and idempotency stat
 
 ## Frontend handoff
 
-The versioned API documents 45 operations across Customer IAM, health, Geography, Catalog, and Files. The handoff includes anonymous routes, customer operations, and admin contracts gated by staff access or Admin MFA. The social contact features start disabled pending live provider verification. [Frontend integration](FRONTEND_INTEGRATION.md) · [Auth0 setup](AUTH_FLOW.md) · [API errors](API_ERROR_CODES.md) · [OpenAPI](openapi.json) · [Postman](postman_collection.json) · [Provider verification](test/README.md#live-testing-social-contact-step-up)
+The versioned API documents 51 operations across Customer IAM, health, Geography, Catalog, Files, and Orders drafts. The handoff includes anonymous routes, customer operations, and admin contracts gated by staff access or Admin MFA. The social contact features start disabled pending live provider verification. [Frontend integration](FRONTEND_INTEGRATION.md) · [Orders draft API](FRONTEND_ORDERS_HANDOFF.md) · [Auth0 setup](AUTH_FLOW.md) · [API errors](API_ERROR_CODES.md) · [OpenAPI](openapi.json) · [Postman](postman_collection.json) · [Provider verification](test/README.md#live-testing-social-contact-step-up)
 
 ## Local setup
 

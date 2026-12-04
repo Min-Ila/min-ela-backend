@@ -13,8 +13,14 @@ import type { UsersService } from '../../users/users.service.js';
 import { OrderEntity } from '../entities/order.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import type { OrderCatalogPort } from './order-catalog.port.js';
+import { IdempotencyService } from '../../idempotency/idempotency.service.js';
+import {
+  IdempotencyStatus,
+  type IdempotencyKeyEntity,
+} from '../../idempotency/idempotency-key.entity.js';
 import { OrdersService } from './orders.service.js';
 
+const REQUEST_ID = '00000000-0000-4000-8000-000000000099';
 const CUSTOMER = '00000000-0000-4000-8000-000000000001';
 const ORDER = '00000000-0000-4000-8000-000000000002';
 const identity: JwtIdentity = {
@@ -73,6 +79,17 @@ function setup() {
     reviewPackageEligibility: vi.fn(),
     assertServiceCanStartDraft: vi.fn().mockResolvedValue(undefined),
   };
+  const audit = { appendDraftAudit: vi.fn().mockResolvedValue(undefined) };
+  const idempotency = new IdempotencyService();
+  vi.spyOn(idempotency, 'begin').mockImplementation(
+    async (_manager, request) =>
+      ({
+        id: 'request',
+        requestHash: request.requestHash,
+        status: IdempotencyStatus.IN_PROGRESS,
+      }) as IdempotencyKeyEntity,
+  );
+  vi.spyOn(idempotency, 'complete').mockResolvedValue(undefined);
   const service = new OrdersService(
     dataSource as unknown as DataSource,
     users as unknown as UsersService,
@@ -82,10 +99,13 @@ function setup() {
       resolveOwnedCoveredAddress: vi.fn(),
       projectDraftAddressSnapshot: vi.fn(),
     },
-    { assertNoProtectedReferences: vi.fn(), appendDraftDeletionAudit: vi.fn() },
+    { assertNoProtectedReferences: vi.fn() },
+    audit,
+    idempotency,
   );
   return {
     service,
+    audit,
     repository,
     transactionRepository,
     manager,
@@ -114,7 +134,12 @@ describe('OrdersService draft creation and customer reads', () => {
     ctx.transactionRepository.findOne
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(saved);
-    const result = await ctx.service.createDraft(identity, { serviceId: 3 });
+    const result = await ctx.service.createDraft(
+      identity,
+      { serviceId: 3 },
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(ctx.users.findByAuth0Id).toHaveBeenCalledWith(identity.auth0Id);
     expect(ctx.roles.getPermissionScope).toHaveBeenCalledWith(
       5,
@@ -143,12 +168,39 @@ describe('OrdersService draft creation and customer reads', () => {
       order: { id: ORDER, version: 1 },
     });
     expect(result.order).not.toHaveProperty('internalNotes');
+    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledExactlyOnceWith(
+      {
+        action: 'DRAFT_CREATED',
+        actorId: CUSTOMER,
+        requestId: REQUEST_ID,
+        before: null,
+        after: {
+          id: ORDER,
+          orderNumber: saved.orderNumber,
+          serviceId: 3,
+          packageId: null,
+          status: OrderStatus.DRAFT,
+          version: 1,
+        },
+      },
+      ctx.manager,
+    );
+    expect(
+      ctx.audit.appendDraftAudit.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(
+      ctx.transactionRepository.insert.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('returns an existing draft unchanged and does not allocate another number', async () => {
     ctx.transactionRepository.findOne.mockResolvedValue(saved);
     expect(
-      await ctx.service.createDraft(identity, { serviceId: 3 }),
+      await ctx.service.createDraft(
+        identity,
+        { serviceId: 3 },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).toMatchObject({
       created: false,
       order: { id: ORDER },
@@ -165,6 +217,24 @@ describe('OrdersService draft creation and customer reads', () => {
     expect(ctx.catalog.assertServiceCanStartDraft).not.toHaveBeenCalled();
     expect(ctx.manager.query).not.toHaveBeenCalled();
     expect(ctx.transactionRepository.insert).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('propagates audit failure instead of reporting a created draft', async () => {
+    ctx.transactionRepository.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(saved);
+    const failure = new Error('audit unavailable');
+    ctx.audit.appendDraftAudit.mockRejectedValueOnce(failure);
+    await expect(
+      ctx.service.createDraft(
+        identity,
+        { serviceId: 3 },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
+    ).rejects.toBe(failure);
+    expect(ctx.transactionRepository.insert).toHaveBeenCalledTimes(1);
   });
 
   it('prevents new drafts when Catalog refuses the service', async () => {
@@ -176,7 +246,12 @@ describe('OrdersService draft creation and customer reads', () => {
     );
     ctx.catalog.assertServiceCanStartDraft.mockRejectedValue(rejected);
     await expect(
-      ctx.service.createDraft(identity, { serviceId: 3 }),
+      ctx.service.createDraft(
+        identity,
+        { serviceId: 3 },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toBe(rejected);
     expect(ctx.transactionRepository.insert).not.toHaveBeenCalled();
     expect(ctx.manager.query).not.toHaveBeenCalled();
@@ -186,14 +261,19 @@ describe('OrdersService draft creation and customer reads', () => {
     ctx.dataSource.transaction.mockRejectedValueOnce(
       uniqueViolation('UQ_orders_customer_service_draft'),
     );
-    ctx.repository.findOne.mockResolvedValueOnce(saved);
+    ctx.transactionRepository.findOne.mockResolvedValueOnce(saved);
     expect(
-      await ctx.service.createDraft(identity, { serviceId: 3 }),
+      await ctx.service.createDraft(
+        identity,
+        { serviceId: 3 },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).toMatchObject({
       created: false,
       order: { id: ORDER },
     });
-    expect(ctx.repository.findOne).toHaveBeenCalledWith(
+    expect(ctx.transactionRepository.findOne).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           customerId: CUSTOMER,
@@ -206,15 +286,25 @@ describe('OrdersService draft creation and customer reads', () => {
     ctx.dataSource.transaction.mockRejectedValueOnce(
       uniqueViolation('UQ_orders_customer_service_draft'),
     );
-    ctx.repository.findOne.mockResolvedValueOnce(null);
+    ctx.transactionRepository.findOne.mockResolvedValueOnce(null);
     await expect(
-      ctx.service.createDraft(identity, { serviceId: 3 }),
+      ctx.service.createDraft(
+        identity,
+        { serviceId: 3 },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'DRAFT_CONFLICT' });
 
     const unrelated = uniqueViolation('UQ_orders_order_number');
     ctx.dataSource.transaction.mockRejectedValueOnce(unrelated);
     await expect(
-      ctx.service.createDraft(identity, { serviceId: 3 }),
+      ctx.service.createDraft(
+        identity,
+        { serviceId: 3 },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toBe(unrelated);
   });
 
@@ -224,11 +314,21 @@ describe('OrdersService draft creation and customer reads', () => {
       status: UserStatus.SUSPENDED,
     });
     await expect(
-      ctx.service.createDraft(identity, { serviceId: 3 }),
+      ctx.service.createDraft(
+        identity,
+        { serviceId: 3 },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'ORDER_ACCESS_DENIED' });
     ctx.roles.getPermissionScope.mockResolvedValueOnce(null);
     await expect(
-      ctx.service.createDraft(identity, { serviceId: 3 }),
+      ctx.service.createDraft(
+        identity,
+        { serviceId: 3 },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'ORDER_ACCESS_DENIED' });
     expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
   });

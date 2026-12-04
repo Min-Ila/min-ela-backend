@@ -17,8 +17,14 @@ import { OrderTransportDetailsEntity } from '../entities/order-transport-details
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import type { OrderDraftPolicy } from './order-catalog.port.js';
+import { IdempotencyService } from '../../idempotency/idempotency.service.js';
+import {
+  IdempotencyStatus,
+  type IdempotencyKeyEntity,
+} from '../../idempotency/idempotency-key.entity.js';
 import { OrdersService } from './orders.service.js';
 
+const REQUEST_ID = '00000000-0000-4000-8000-000000000099';
 const CUSTOMER = '00000000-0000-4000-8000-000000000001';
 const ORDER = '00000000-0000-4000-8000-000000000002';
 const ADDRESS = '00000000-0000-4000-8000-000000000003';
@@ -121,13 +127,26 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
       .fn()
       .mockResolvedValue({ addressId: ADDRESS, snapshot }),
   };
+  const audit = { appendDraftAudit: vi.fn().mockResolvedValue(undefined) };
+  const idempotency = new IdempotencyService();
+  vi.spyOn(idempotency, 'begin').mockImplementation(
+    async (_manager, request) =>
+      ({
+        id: 'request',
+        requestHash: request.requestHash,
+        status: IdempotencyStatus.IN_PROGRESS,
+      }) as IdempotencyKeyEntity,
+  );
+  vi.spyOn(idempotency, 'complete').mockResolvedValue(undefined);
   const service = new OrdersService(
     dataSource as unknown as DataSource,
     users as unknown as UsersService,
     roles as unknown as RolesService,
     catalog,
     geography,
-    { assertNoProtectedReferences: vi.fn(), appendDraftDeletionAudit: vi.fn() },
+    { assertNoProtectedReferences: vi.fn() },
+    audit,
+    idempotency,
   );
   return {
     order,
@@ -142,6 +161,7 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     geography,
     roles,
     service,
+    audit,
   };
 }
 
@@ -158,10 +178,16 @@ describe('Draft aggregate update', () => {
     const ctx = setup();
     ctx.orders.findOne.mockResolvedValueOnce(null);
     await expect(
-      ctx.service.updateDraft(identity, ORDER, {
-        expectedVersion: 1,
-        boxQuantity: 4,
-      }),
+      ctx.service.updateDraft(
+        identity,
+        ORDER,
+        {
+          expectedVersion: 1,
+          boxQuantity: 4,
+        },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'ORDER_NOT_FOUND' });
     expect(ctx.orders.findOne).toHaveBeenCalledWith({
       where: { id: ORDER, customerId: CUSTOMER },
@@ -172,16 +198,28 @@ describe('Draft aggregate update', () => {
       status: OrderStatus.CONFIRMED,
     });
     await expect(
-      ctx.service.updateDraft(identity, ORDER, {
-        expectedVersion: 1,
-        boxQuantity: 4,
-      }),
+      ctx.service.updateDraft(
+        identity,
+        ORDER,
+        {
+          expectedVersion: 1,
+          boxQuantity: 4,
+        },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'ORDER_NOT_DRAFT' });
     await expect(
-      ctx.service.updateDraft(identity, ORDER, {
-        expectedVersion: 2,
-        boxQuantity: 4,
-      }),
+      ctx.service.updateDraft(
+        identity,
+        ORDER,
+        {
+          expectedVersion: 2,
+          boxQuantity: 4,
+        },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
     expect(ctx.roles.getPermissionScope).toHaveBeenCalledWith(
       5,
@@ -193,12 +231,18 @@ describe('Draft aggregate update', () => {
 
   it('writes a valid incomplete step using CAS and stores a pending phase only until there is an address', async () => {
     const ctx = setup();
-    const result = await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      boxQuantity: 20,
-      windows: { boxDelivery: delivery },
-      contacts: { boxDelivery: { contactName: 'Override' } },
-    });
+    const result = await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        boxQuantity: 20,
+        windows: { boxDelivery: delivery },
+        contacts: { boxDelivery: { contactName: 'Override' } },
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(ctx.query.where).toHaveBeenCalledWith({
       id: ORDER,
       customerId: CUSTOMER,
@@ -222,6 +266,33 @@ describe('Draft aggregate update', () => {
     });
     expect(ctx.stops.save).not.toHaveBeenCalled();
     expect(result).toMatchObject({ changed: true, order: { version: 2 } });
+    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledExactlyOnceWith(
+      {
+        action: 'DRAFT_UPDATED',
+        actorId: CUSTOMER,
+        requestId: REQUEST_ID,
+        before: {
+          id: ORDER,
+          orderNumber: 'ORD-000007',
+          serviceId: 3,
+          packageId: null,
+          status: OrderStatus.DRAFT,
+          version: 1,
+        },
+        after: {
+          id: ORDER,
+          orderNumber: 'ORD-000007',
+          serviceId: 3,
+          packageId: null,
+          status: OrderStatus.DRAFT,
+          version: 2,
+        },
+      },
+      ctx.manager,
+    );
+    expect(
+      ctx.audit.appendDraftAudit.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(ctx.boxes.save.mock.invocationCallOrder[0]!);
     expect(result.requirements.missingFields).toContain(
       'addresses.boxDeliveryAddressId',
     );
@@ -240,11 +311,17 @@ describe('Draft aggregate update', () => {
   it('returns all detected invalid patch business fields as 422 before writing', async () => {
     const ctx = setup();
     await expect(
-      ctx.service.updateDraft(identity, ORDER, {
-        expectedVersion: 1,
-        inspectionRequested: true,
-        windows: { moving },
-      }),
+      ctx.service.updateDraft(
+        identity,
+        ORDER,
+        {
+          expectedVersion: 1,
+          inspectionRequested: true,
+          windows: { moving },
+        },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({
       status: 422,
       code: 'DRAFT_VALIDATION_FAILED',
@@ -276,10 +353,16 @@ describe('Draft aggregate update', () => {
         pendingContacts: { boxDelivery: { contactName: null } },
       },
     });
-    await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      addresses: { boxDeliveryAddressId: ADDRESS },
-    });
+    await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        addresses: { boxDeliveryAddressId: ADDRESS },
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledWith(
       ADDRESS,
       CUSTOMER,
@@ -304,11 +387,17 @@ describe('Draft aggregate update', () => {
 
   it('maps Box + Moving origin to delivery and pickup, retaining one moving phase across two stops', async () => {
     const ctx = setup('BOX_RENTAL_MOVING');
-    const result = await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      addresses: { originAddressId: ADDRESS, destinationAddressId: ADDRESS },
-      windows: { moving },
-    });
+    const result = await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        addresses: { originAddressId: ADDRESS, destinationAddressId: ADDRESS },
+        windows: { moving },
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(1);
     expect(ctx.stops.save).toHaveBeenCalledWith([
       expect.objectContaining({
@@ -333,10 +422,16 @@ describe('Draft aggregate update', () => {
 
   it('derives one trip when the customer selects Single Trip', async () => {
     const ctx = setup('FURNITURE_MOVING');
-    const result = await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      inspectionRequested: false,
-    });
+    const result = await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        inspectionRequested: false,
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
 
     expect(ctx.query.setParameter).toHaveBeenCalledWith(
       'draftConfig',
@@ -355,10 +450,16 @@ describe('Draft aggregate update', () => {
 
   it('keeps trip count null when the customer requests an inspection', async () => {
     const ctx = setup('FURNITURE_MOVING');
-    const result = await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      inspectionRequested: true,
-    });
+    const result = await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        inspectionRequested: true,
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
 
     expect(ctx.query.setParameter).toHaveBeenCalledWith(
       'draftConfig',
@@ -380,10 +481,16 @@ describe('Draft aggregate update', () => {
       tripCount: null,
     });
 
-    await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      inspectionRequested: false,
-    });
+    await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        inspectionRequested: false,
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
 
     expect(ctx.transport.save).toHaveBeenCalledWith({
       orderId: ORDER,
@@ -400,10 +507,16 @@ describe('Draft aggregate update', () => {
       tripCount: 1,
     });
 
-    await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      inspectionRequested: true,
-    });
+    await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        inspectionRequested: true,
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
 
     expect(ctx.transport.save).toHaveBeenCalledWith({
       orderId: ORDER,
@@ -420,10 +533,16 @@ describe('Draft aggregate update', () => {
       tripCount: 3,
     });
 
-    await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      customerNotes: 'Keep this note',
-    });
+    await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        customerNotes: 'Keep this note',
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
 
     expect(ctx.transport.save).toHaveBeenCalledWith({
       orderId: ORDER,
@@ -436,11 +555,18 @@ describe('Draft aggregate update', () => {
     const ctx = setup();
     ctx.boxes.findOneBy.mockResolvedValue({ quantity: 20 });
     expect(
-      await ctx.service.updateDraft(identity, ORDER, {
-        expectedVersion: 1,
-        boxQuantity: 20,
-      }),
+      await ctx.service.updateDraft(
+        identity,
+        ORDER,
+        {
+          expectedVersion: 1,
+          boxQuantity: 20,
+        },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).toMatchObject({ changed: false, order: { version: 1 } });
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
     const outside = new BusinessException(
       'ADDRESS_OUTSIDE_COVERAGE',
       'Not covered',
@@ -448,10 +574,16 @@ describe('Draft aggregate update', () => {
     );
     ctx.geography.resolveOwnedCoveredAddress.mockRejectedValue(outside);
     await expect(
-      ctx.service.updateDraft(identity, ORDER, {
-        expectedVersion: 1,
-        addresses: { boxDeliveryAddressId: ADDRESS },
-      }),
+      ctx.service.updateDraft(
+        identity,
+        ORDER,
+        {
+          expectedVersion: 1,
+          addresses: { boxDeliveryAddressId: ADDRESS },
+        },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toBe(outside);
     expect(ctx.query.execute).not.toHaveBeenCalled();
     expect(ctx.boxes.save).not.toHaveBeenCalled();
@@ -461,21 +593,50 @@ describe('Draft aggregate update', () => {
     const ctx = setup();
     ctx.query.execute.mockResolvedValueOnce({ affected: 0 });
     await expect(
-      ctx.service.updateDraft(identity, ORDER, {
-        expectedVersion: 1,
-        boxQuantity: 20,
-      }),
+      ctx.service.updateDraft(
+        identity,
+        ORDER,
+        {
+          expectedVersion: 1,
+          boxQuantity: 20,
+        },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
     expect(ctx.boxes.save).not.toHaveBeenCalled();
     const failure = new Error('child write failed');
     ctx.boxes.save.mockRejectedValueOnce(failure);
     await expect(
-      ctx.service.updateDraft(identity, ORDER, {
-        expectedVersion: 1,
-        boxQuantity: 20,
-      }),
+      ctx.service.updateDraft(
+        identity,
+        ORDER,
+        {
+          expectedVersion: 1,
+          boxQuantity: 20,
+        },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toBe(failure);
     expect(ctx.orders.findOneBy).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('propagates audit failure after aggregate writes', async () => {
+    const ctx = setup();
+    const failure = new Error('audit unavailable');
+    ctx.audit.appendDraftAudit.mockRejectedValueOnce(failure);
+    await expect(
+      ctx.service.updateDraft(
+        identity,
+        ORDER,
+        { expectedVersion: 1, boxQuantity: 20 },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
+    ).rejects.toBe(failure);
+    expect(ctx.boxes.save).toHaveBeenCalledTimes(1);
   });
 
   it('preserves an independent stop snapshot after the address-book entry is deleted', async () => {
@@ -494,10 +655,16 @@ describe('Draft aggregate update', () => {
         windowEndAt: new Date(delivery.endAt),
       },
     ]);
-    const result = await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      customerNotes: 'Keep my old snapshot',
-    });
+    const result = await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        customerNotes: 'Keep my old snapshot',
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(ctx.geography.resolveOwnedCoveredAddress).not.toHaveBeenCalled();
     expect(ctx.stops.save).not.toHaveBeenCalled();
     expect(result.requirements.missingFields).not.toContain(
@@ -523,10 +690,16 @@ describe('Draft aggregate update', () => {
         packageRequiresInspection: true,
       });
     await expect(
-      ctx.service.updateDraft(identity, ORDER, {
-        expectedVersion: 1,
-        packageId: 4,
-      }),
+      ctx.service.updateDraft(
+        identity,
+        ORDER,
+        {
+          expectedVersion: 1,
+          packageId: 4,
+        },
+        REQUEST_ID,
+        'draft-test-key',
+      ),
     ).rejects.toMatchObject({
       code: 'PACKAGE_CONFIGURATION_REVIEW_REQUIRED',
       status: 409,
@@ -547,10 +720,16 @@ describe('Draft aggregate update', () => {
         allowedExtraComponentCodes: [],
       },
     });
-    await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      packageId: 4,
-    });
+    await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        packageId: 4,
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(ctx.query.set).toHaveBeenCalledWith(
       expect.objectContaining({ packageId: 4 }),
     );
@@ -559,28 +738,46 @@ describe('Draft aggregate update', () => {
     ctx.orders.findOne.mockResolvedValue({ ...ctx.order, packageId: 4 });
     for (const packageId of [5, null]) {
       await expect(
-        ctx.service.updateDraft(identity, ORDER, {
-          expectedVersion: 1,
-          packageId,
-        }),
+        ctx.service.updateDraft(
+          identity,
+          ORDER,
+          {
+            expectedVersion: 1,
+            packageId,
+          },
+          REQUEST_ID,
+          'draft-test-key',
+        ),
       ).rejects.toMatchObject({ code: 'PACKAGE_LOCKED', status: 409 });
     }
     expect(ctx.query.execute).not.toHaveBeenCalled();
     expect(ctx.catalog.resolveDraftPolicy).not.toHaveBeenCalled();
-    const unchanged = await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      packageId: 4,
-    });
+    const unchanged = await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        packageId: 4,
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(unchanged.changed).toBe(false);
     expect(ctx.query.execute).not.toHaveBeenCalled();
   });
 
   it('saves one storage date, merges the other and returns backend duration without persisting it', async () => {
     const ctx = setup();
-    const first = await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      temporaryStorage: { requested: true, storageStartDate: '2026-12-10' },
-    });
+    const first = await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        temporaryStorage: { requested: true, storageStartDate: '2026-12-10' },
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(first.temporaryStorage).toEqual({
       requested: true,
       storageStartDate: '2026-12-10',
@@ -597,10 +794,16 @@ describe('Draft aggregate update', () => {
         temporaryStorage: { requested: true, storageStartDate: '2026-12-10' },
       },
     });
-    const second = await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      temporaryStorage: { requested: true, storageEndDate: '2026-12-13' },
-    });
+    const second = await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        temporaryStorage: { requested: true, storageEndDate: '2026-12-13' },
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(second.temporaryStorage).toEqual({
       requested: true,
       storageStartDate: '2026-12-10',
@@ -645,10 +848,16 @@ describe('Draft aggregate update', () => {
         message: 'Review package',
       },
     ]);
-    const result = await ctx.service.updateDraft(identity, ORDER, {
-      expectedVersion: 1,
-      propertyDetails: { areaM2: 90.5 },
-    });
+    const result = await ctx.service.updateDraft(
+      identity,
+      ORDER,
+      {
+        expectedVersion: 1,
+        propertyDetails: { areaM2: 90.5 },
+      },
+      REQUEST_ID,
+      'draft-test-key',
+    );
     expect(ctx.property.save).toHaveBeenCalledWith({
       orderId: ORDER,
       areaM2: '90.50',

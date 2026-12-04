@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -11,7 +12,6 @@ import {
   Post,
   Query,
   Res,
-  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -19,6 +19,7 @@ import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiHeader,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -29,9 +30,12 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { requireServerRequestId } from '../../common/require-server-request-id.js';
 
 import { CurrentIdentity } from '../../auth/current-identity.decorator.js';
-import { JwtAuthGuard } from '../../auth/jwt-auth.guard.js';
+import { RequirePermission } from '../../auth/access-policy.js';
+import { PermissionRegistry as P } from '../../permissions/permission-registry.js';
+import { PermissionScope } from '../../roles/permission-scope.enum.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import { CreateDraftOrderDto } from '../dto/create-draft-order.dto.js';
 import { DeleteDraftOrderQueryDto } from '../dto/delete-draft-order-query.dto.js';
@@ -47,9 +51,7 @@ import { UpdateDraftResponseDto } from '../dto/update-draft-response.dto.js';
 import { OrdersService } from '../services/orders.service.js';
 
 /**
- * Customer draft HTTP boundary. Intentionally NOT registered in OrdersModule.
- * Register only after the actual Catalog/Geography/protection/audit adapters,
- * migrations, RBAC grant, idempotency and API contract review are complete.
+ * Customer draft HTTP boundary. All routes use the shared global AccessGuard.
  */
 @ApiTags('Customer - Orders')
 @ApiBearerAuth()
@@ -65,12 +67,18 @@ import { OrdersService } from '../services/orders.service.js';
   type: OrderApiErrorResponseDto,
   description: 'Invalid request input',
 })
-@UseGuards(JwtAuthGuard)
 @Controller({ path: 'orders', version: '1' })
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
   @Post()
+  @RequirePermission(P.ORDERS_CREATE.code, [PermissionScope.OWN])
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description:
+      'Reuse the same key only for a retry of the same command (24 hours).',
+  })
   @ApiOperation({
     summary: 'Start a draft or retrieve the existing draft for the service',
     description:
@@ -101,9 +109,15 @@ export class OrdersController {
   async createDraft(
     @CurrentIdentity() identity: JwtIdentity,
     @Body() dto: CreateDraftOrderDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<StartDraftResponseDto> {
-    const result = await this.ordersService.createDraft(identity, dto);
+    const result = await this.ordersService.createDraft(
+      identity,
+      dto,
+      requireServerRequestId(response),
+      idempotencyKey,
+    );
     response.status(result.created ? HttpStatus.CREATED : HttpStatus.OK);
     if (result.created) {
       response.setHeader('Location', `/v1/orders/${result.order.id}`);
@@ -112,6 +126,7 @@ export class OrdersController {
   }
 
   @Get()
+  @RequirePermission(P.ORDERS_READ.code, [PermissionScope.OWN])
   @ApiOperation({
     summary: 'List my orders',
     description:
@@ -126,6 +141,7 @@ export class OrdersController {
   }
 
   @Get(':orderId')
+  @RequirePermission(P.ORDERS_READ.code, [PermissionScope.OWN])
   @ApiOperation({
     summary: 'Resume my saved draft',
     description:
@@ -149,6 +165,13 @@ export class OrdersController {
   }
 
   @Patch(':orderId')
+  @RequirePermission(P.ORDERS_UPDATE.code, [PermissionScope.OWN])
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description:
+      'Reuse the same key only for a retry of the same command (24 hours).',
+  })
   @ApiOperation({
     summary: 'Save a partial draft update',
     description:
@@ -173,11 +196,26 @@ export class OrdersController {
     @CurrentIdentity() identity: JwtIdentity,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() dto: UpdateDraftOrderDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<UpdateDraftResponseDto> {
-    return this.ordersService.updateDraft(identity, orderId, dto);
+    return this.ordersService.updateDraft(
+      identity,
+      orderId,
+      dto,
+      requireServerRequestId(response),
+      idempotencyKey,
+    );
   }
 
   @Delete(':orderId')
+  @RequirePermission(P.ORDERS_DRAFT_DELETE.code, [PermissionScope.OWN])
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description:
+      'Reuse the same key only for a retry of the same command (24 hours).',
+  })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Explicitly discard my unused draft',
@@ -198,17 +236,32 @@ export class OrdersController {
     @CurrentIdentity() identity: JwtIdentity,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Query() query: DeleteDraftOrderQueryDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    await this.ordersService.deleteDraft(identity, orderId, query);
+    await this.ordersService.deleteDraft(
+      identity,
+      orderId,
+      query,
+      requireServerRequestId(response),
+      idempotencyKey,
+    );
   }
 
   @Post(':orderId/restart')
+  @RequirePermission(P.ORDERS_DRAFT_DELETE.code, [PermissionScope.OWN])
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description:
+      'Reuse the same key only for a retry of the same command (24 hours).',
+  })
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
       'Discard my unused draft and start a fresh draft of the same service',
     description:
-      'Requires orders.draft.delete OWN and orders.create OWN. Atomic replacement; idempotency integration is a prerequisite for enabling this route.',
+      'Requires orders.draft.delete OWN and orders.create OWN. Atomic replacement; repeat the same Idempotency-Key to recover the original result.',
   })
   @ApiParam({ name: 'orderId', type: String, format: 'uuid' })
   @ApiCreatedResponse({
@@ -234,12 +287,15 @@ export class OrdersController {
     @CurrentIdentity() identity: JwtIdentity,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() dto: DraftVersionDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<OrderSummaryResponseDto> {
     const result = await this.ordersService.restartDraft(
       identity,
       orderId,
       dto,
+      requireServerRequestId(response),
+      idempotencyKey,
     );
     response.setHeader('Location', `/v1/orders/${result.id}`);
     return result;

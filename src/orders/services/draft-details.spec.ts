@@ -15,6 +15,7 @@ import { OrderTransportDetailsEntity } from '../entities/order-transport-details
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import type { OrderDraftPolicy } from './order-catalog.port.js';
+import { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import { OrdersService } from './orders.service.js';
 
 const CUSTOMER = '00000000-0000-4000-8000-000000000001';
@@ -140,13 +141,16 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
       .fn()
       .mockReturnValue({ ...addressView, privateField: 'must not leak' }),
   };
+  const audit = { appendDraftAudit: vi.fn().mockResolvedValue(undefined) };
   const service = new OrdersService(
     dataSource as unknown as DataSource,
     users as unknown as UsersService,
     roles as unknown as RolesService,
     catalog,
     geography,
-    { assertNoProtectedReferences: vi.fn(), appendDraftDeletionAudit: vi.fn() },
+    { assertNoProtectedReferences: vi.fn() },
+    audit,
+    new IdempotencyService(),
   );
   return {
     order,
@@ -162,6 +166,7 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     catalog,
     geography,
     service,
+    audit,
   };
 }
 
