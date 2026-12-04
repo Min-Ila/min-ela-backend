@@ -1,7 +1,9 @@
-import type { DataSource } from 'typeorm';
+import { HttpStatus } from '@nestjs/common';
+import type { DataSource, EntityManager } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
+import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { PermissionScope } from '../../roles/permission-scope.enum.js';
 import { RoleCode } from '../../roles/role-code.enum.js';
 import type { RolesService } from '../../roles/roles.service.js';
@@ -21,6 +23,7 @@ import { OrdersService } from './orders.service.js';
 const CUSTOMER = '00000000-0000-4000-8000-000000000001';
 const ORDER = '00000000-0000-4000-8000-000000000002';
 const ADDRESS = '00000000-0000-4000-8000-000000000003';
+const DESTINATION_ADDRESS = '00000000-0000-4000-8000-000000000004';
 const identity: JwtIdentity = {
   auth0Id: 'auth0|customer',
   clientId: 'client',
@@ -114,6 +117,7 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     [OrderTransportDetailsEntity, transport],
   ]);
   const manager = {
+    queryRunner: { isTransactionActive: true },
     getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
   };
   const dataSource = {
@@ -168,6 +172,61 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     service,
     audit,
   };
+}
+
+function setupFurnitureQuote() {
+  const ctx = setup('FURNITURE_MOVING');
+  Object.assign(ctx.order.requestConfig, { inspectionRequested: false });
+  const originSnapshot = {
+    ...addressView,
+    schema_version: 1,
+    governorateId: 1,
+    deliveryZoneId: 2,
+    areaName: 'Origin area',
+    governorateName: 'Damascus',
+  };
+  const destinationSnapshot = {
+    ...originSnapshot,
+    latitude: 33.6,
+    floorNo: 2,
+    label: 'Destination',
+  };
+  const pickup = {
+    ...stop(OrderStopType.PICKUP, 2, moving, ADDRESS),
+    addressSnapshot: originSnapshot,
+  };
+  const dropoff = {
+    ...stop(OrderStopType.DROPOFF, 3, moving, DESTINATION_ADDRESS),
+    addressSnapshot: destinationSnapshot,
+  };
+
+  ctx.stops.find.mockResolvedValue([pickup, dropoff]);
+  ctx.transport.findOneBy.mockResolvedValue({
+    transportMode: 'TRIP_BASED',
+    tripCount: 1,
+  });
+  ctx.geography.projectDraftAddressSnapshot.mockImplementation(
+    (snapshot) => snapshot,
+  );
+  ctx.geography.resolveOwnedCoveredAddress.mockImplementation(
+    async (addressId: string) => {
+      if (addressId === ADDRESS)
+        return { addressId, snapshot: { ...originSnapshot } };
+      if (addressId === DESTINATION_ADDRESS)
+        return { addressId, snapshot: { ...destinationSnapshot } };
+      throw new Error('Unexpected address lookup');
+    },
+  );
+
+  const inspect = () =>
+    ctx.service.inspectFurnitureMovingDraftForQuote(
+      identity,
+      ORDER,
+      5,
+      ctx.manager as unknown as EntityManager,
+    );
+
+  return { ...ctx, originSnapshot, destinationSnapshot, pickup, dropoff, inspect };
 }
 
 describe('Saved draft details', () => {
@@ -419,5 +478,215 @@ describe('Saved draft details', () => {
     await expect(
       ctx.service.getDraftDetails(identity, ORDER),
     ).rejects.toThrow();
+  });
+
+  it('inspects an owned Single Trip draft for a quote', async () => {
+    const ctx = setupFurnitureQuote();
+    const result = await ctx.inspect();
+
+    expect(result.tripCount).toBe(1);
+    expect(result.inspectionRequested).toBe(false);
+    expect(result.requirements.validation.localChecksPassed).toBe(true);
+    expect(ctx.roles.getPermissionScope).toHaveBeenCalledWith(
+      5,
+      'quotes.request',
+    );
+    expect(ctx.orders.findOne).toHaveBeenCalledWith({
+      where: { id: ORDER, customerId: CUSTOMER },
+      lock: { mode: 'pessimistic_write' },
+    });
+    expect(ctx.catalog.resolveDraftPolicy).toHaveBeenCalledTimes(1);
+    expect(ctx.catalog.resolveDraftPolicy).toHaveBeenCalledWith(
+      3,
+      null,
+      ctx.manager,
+      'write',
+    );
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(2);
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledWith(
+      ADDRESS,
+      CUSTOMER,
+      ctx.manager,
+    );
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledWith(
+      DESTINATION_ADDRESS,
+      CUSTOMER,
+      ctx.manager,
+    );
+    expect(result.requirements.validation.pendingChecks).toEqual([
+      'OPERATIONAL_AVAILABILITY',
+      'WORKFLOW_PREREQUISITES',
+    ]);
+    expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('rejects a stale version before loading draft details', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+
+    await expect(
+      ctx.service.inspectFurnitureMovingDraftForQuote(
+        identity,
+        ORDER,
+        4,
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toMatchObject({
+      code: 'ORDER_VERSION_CONFLICT',
+    });
+
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+  });
+
+  it('rejects a request for another customer order', async () => {
+    const ctx = setup('FURNITURE_MOVING');
+
+    ctx.orders.findOne.mockResolvedValueOnce(null);
+
+    await expect(
+      ctx.service.inspectFurnitureMovingDraftForQuote(
+        identity,
+        ORDER,
+        5,
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toMatchObject({
+      code: 'ORDER_NOT_FOUND',
+    });
+
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+  });
+
+  it('aggregates uncovered and missing saved addresses as blocking issues', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.geography.resolveOwnedCoveredAddress
+      .mockRejectedValueOnce(
+        new BusinessException(
+          'LOCATION_NOT_COVERED',
+          'Location not covered',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        ),
+      )
+      .mockRejectedValueOnce(
+        new BusinessException(
+          'ADDRESS_NOT_FOUND',
+          'Address not found',
+          HttpStatus.NOT_FOUND,
+        ),
+      );
+
+    const result = await ctx.inspect();
+
+    expect(result.requirements.validation.localChecksPassed).toBe(false);
+    expect(result.requirements.validation.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          field: 'addresses.originAddressId',
+          code: 'LOCATION_NOT_COVERED',
+          severity: 'BLOCKING',
+          category: 'CONFLICT',
+        }),
+        expect.objectContaining({
+          field: 'addresses.destinationAddressId',
+          code: 'ADDRESS_NOT_FOUND',
+          severity: 'BLOCKING',
+          category: 'CONFLICT',
+        }),
+      ]),
+    );
+    expect(result.requirements.validation.pendingChecks).toContain(
+      'GEOGRAPHY_COVERAGE',
+    );
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(2);
+  });
+
+  it('blocks changed operational address facts without changing the saved snapshot', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.geography.resolveOwnedCoveredAddress.mockResolvedValueOnce({
+      addressId: ADDRESS,
+      snapshot: { ...ctx.originSnapshot, floorNo: 4 },
+    });
+
+    const result = await ctx.inspect();
+
+    expect(result.requirements.validation.localChecksPassed).toBe(false);
+    expect(result.requirements.issues).toContainEqual(
+      expect.objectContaining({
+        field: 'addresses.originAddressId',
+        code: 'ADDRESS_RESELECTION_REQUIRED',
+      }),
+    );
+    expect(result.addresses.origin?.snapshot.floorNo).toBe(0);
+    expect(ctx.pickup.addressSnapshot.floorNo).toBe(0);
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('asks for reselection if the draft address-book reference was deleted', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.stops.find.mockResolvedValue([
+      { ...ctx.pickup, addressId: null },
+      ctx.dropoff,
+    ]);
+
+    const result = await ctx.inspect();
+
+    expect(result.requirements.validation.localChecksPassed).toBe(false);
+    expect(result.requirements.issues).toContainEqual(
+      expect.objectContaining({
+        field: 'addresses.originAddressId',
+        code: 'ADDRESS_RESELECTION_REQUIRED',
+      }),
+    );
+    expect(result.addresses.origin?.addressId).toBeNull();
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(1);
+    expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledWith(
+      DESTINATION_ADDRESS,
+      CUSTOMER,
+      ctx.manager,
+    );
+  });
+
+  it('does not block a cosmetic label change', async () => {
+    const ctx = setupFurnitureQuote();
+    ctx.geography.resolveOwnedCoveredAddress.mockResolvedValueOnce({
+      addressId: ADDRESS,
+      snapshot: { ...ctx.originSnapshot, label: 'Renamed address' },
+    });
+
+    const result = await ctx.inspect();
+
+    expect(result.requirements.validation.localChecksPassed).toBe(true);
+    expect(result.requirements.issues).toEqual([]);
+    expect(result.requirements.validation.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'REQUESTED_WINDOW_NOT_CONFIRMED',
+          severity: 'WARNING',
+        }),
+      ]),
+    );
+  });
+
+  it('propagates Geography system failures rather than hiding them as validation issues', async () => {
+    const ctx = setupFurnitureQuote();
+    const failure = new BusinessException(
+      'AREA_BOUNDARY_UNAVAILABLE',
+      'Area boundary unavailable',
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+    ctx.geography.resolveOwnedCoveredAddress.mockRejectedValueOnce(failure);
+
+    await expect(ctx.inspect()).rejects.toBe(failure);
+  });
+
+  it('does not revalidate live addresses when the customer merely resumes a draft', async () => {
+    const ctx = setupFurnitureQuote();
+    const result = await ctx.service.getDraftDetails(identity, ORDER);
+
+    expect(result.requirements.validation.localChecksPassed).toBe(true);
+    expect(result.requirements.validation.pendingChecks).toContain(
+      'GEOGRAPHY_COVERAGE',
+    );
+    expect(ctx.geography.resolveOwnedCoveredAddress).not.toHaveBeenCalled();
   });
 });

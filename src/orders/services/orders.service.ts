@@ -73,6 +73,7 @@ type CustomerOrderPermission =
   | typeof PermissionRegistry.ORDERS_CREATE.code
   | typeof PermissionRegistry.ORDERS_READ.code
   | typeof PermissionRegistry.ORDERS_UPDATE.code
+  | typeof PermissionRegistry.QUOTES_REQUEST.code
   | typeof ORDER_DRAFT_DELETE_PERMISSION;
 
 @Injectable()
@@ -548,6 +549,62 @@ export class OrdersService {
       }
       throw error;
     }
+  }
+
+  /** Internal quote preparation; current checks alone do not authorize issuance. */
+  async inspectFurnitureMovingDraftForQuote(
+    identity: JwtIdentity,
+    orderId: string,
+    expectedVersion: number,
+    manager: EntityManager,
+  ): Promise<DraftDetailsResponseDto> {
+    if (!manager.queryRunner?.isTransactionActive) {
+      throw new Error('An active transaction is required');
+    }
+
+    const customer = await this.requireCustomer(
+      identity,
+      PermissionRegistry.QUOTES_REQUEST.code,
+    );
+
+    this.assertMutationInput(orderId, expectedVersion);
+
+    const order = await this.lockOwnedDraft(
+      manager,
+      customer.id,
+      orderId,
+      expectedVersion,
+    );
+
+    const policy = await this.catalog.resolveDraftPolicy(
+      order.serviceId,
+      order.packageId,
+      manager,
+      'write',
+    );
+
+    if (policy.kind !== 'FURNITURE_MOVING') {
+      throw new BusinessException(
+        'SERVICE_NOT_SUPPORTED',
+        'This operation supports Furniture Moving only.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+
+    const details = await readDraftDetails(
+      manager,
+      order,
+      this.catalog,
+      this.geography,
+      new Date(),
+      policy,
+      customer.id,
+    );
+
+    return {
+      ...this.toSummary(order),
+      ...details,
+    };
   }
 
   private assertMutationInput(orderId: string, version: number): void {
