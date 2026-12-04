@@ -22,6 +22,7 @@ import type { RolesService } from '../../roles/roles.service.js';
 import { UserStatus } from '../../users/user-status.enum.js';
 import type { UsersService } from '../../users/users.service.js';
 import { OrderEntity } from '../entities/order.entity.js';
+import { OrderStatusHistoryEntity } from '../entities/order-status-history.entity.js';
 import { OrderStopEntity } from '../entities/order-stop.entity.js';
 import { OrderBoxDetailsEntity } from '../entities/order-box-details.entity.js';
 import { OrderPropertyDetailsEntity } from '../entities/order-property-details.entity.js';
@@ -116,7 +117,11 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     updatedAt: now,
     internalNotes: 'must not leak',
   };
-  const orders = { findOne: vi.fn().mockResolvedValue(order) };
+  const orders = {
+    findOne: vi.fn().mockResolvedValue(order),
+    update: vi.fn().mockResolvedValue({ affected: 1 }),
+  };
+  const history = { insert: vi.fn().mockResolvedValue({}) };
   const stops = { find: vi.fn().mockResolvedValue([]) };
   const details = () => ({ findOneBy: vi.fn().mockResolvedValue(null) });
   const boxes = details();
@@ -124,6 +129,7 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   const transport = details();
   const repositories = new Map<unknown, unknown>([
     [OrderEntity, orders],
+    [OrderStatusHistoryEntity, history],
     [OrderStopEntity, stops],
     [OrderBoxDetailsEntity, boxes],
     [OrderPropertyDetailsEntity, property],
@@ -173,6 +179,7 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   return {
     order,
     orders,
+    history,
     stops,
     boxes,
     property,
@@ -1215,6 +1222,7 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
       orderId: ORDER,
       customerId: CUSTOMER,
       version: 5,
+      status: OrderStatus.DRAFT,
       serviceId: 3,
       serviceSlug: ServiceSlug.FURNITURE_MOVING,
       submissionReady: true,
@@ -1287,11 +1295,11 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
     ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
     ctx.orders.findOne.mockResolvedValue({
       ...ctx.order,
-      status: OrderStatus.AWAITING_APPROVAL,
+      status: OrderStatus.CONFIRMED,
     });
     await expect(
       ctx.reader.lockIssuable(command, manager),
-    ).rejects.toMatchObject({ code: 'ORDER_NOT_DRAFT' });
+    ).rejects.toMatchObject({ code: 'ORDER_NOT_QUOTABLE' });
     expect(ctx.stops.find).not.toHaveBeenCalled();
   });
 
@@ -1301,5 +1309,119 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
     await expect(ctx.reader.readIssuable(command)).rejects.toThrow(
       'Expected two distinct persisted Furniture Moving stops',
     );
+  });
+
+  it('permits a new quote for the unchanged pending unaccepted request', async () => {
+    const ctx = readerFixture();
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+      acceptedQuoteId: null,
+    });
+    await expect(ctx.reader.readIssuable(command)).resolves.toMatchObject({
+      version: 5,
+      status: OrderStatus.AWAITING_APPROVAL,
+    });
+  });
+
+  it('records the initial transition with CAS, history and audit using the issuance manager', async () => {
+    const ctx = readerFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    const requestId = '00000000-0000-4000-8000-000000000099';
+    await expect(
+      ctx.reader.markIssued({ ...command, requestId }, manager),
+    ).resolves.toBe(6);
+    expect(ctx.orders.update).toHaveBeenCalledWith(
+      {
+        id: ORDER,
+        customerId: CUSTOMER,
+        status: OrderStatus.DRAFT,
+        version: 5,
+      },
+      { status: OrderStatus.AWAITING_APPROVAL, version: 6 },
+    );
+    expect(ctx.history.insert).toHaveBeenCalledWith({
+      orderId: ORDER,
+      fromStatus: OrderStatus.DRAFT,
+      toStatus: OrderStatus.AWAITING_APPROVAL,
+      orderVersion: 6,
+      actorType: 'USER',
+      changedBy: CUSTOMER,
+      actionCode: 'QUOTE_ISSUED',
+      reason: null,
+    });
+    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ORDER_QUOTE_ISSUED',
+        actorId: CUSTOMER,
+        requestId,
+        before: expect.objectContaining({
+          status: OrderStatus.DRAFT,
+          version: 5,
+        }),
+        after: expect.objectContaining({
+          status: OrderStatus.AWAITING_APPROVAL,
+          version: 6,
+        }),
+      }),
+      manager,
+    );
+    expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('does not write a duplicate transition when replacing a pending quote', async () => {
+    const ctx = readerFixture();
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+    });
+    await expect(
+      ctx.reader.markIssued(
+        { ...command, requestId: ORDER },
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).resolves.toBe(5);
+    expect(ctx.orders.update).not.toHaveBeenCalled();
+    expect(ctx.history.insert).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('propagates the CAS conflict before appending history or audit', async () => {
+    const ctx = readerFixture();
+    ctx.orders.update.mockResolvedValue({ affected: 0 });
+    await expect(
+      ctx.reader.markIssued(
+        { ...command, requestId: ORDER },
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toMatchObject({
+      code: 'ORDER_VERSION_CONFLICT',
+    });
+    expect(ctx.history.insert).not.toHaveBeenCalled();
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('propagates audit failure to roll back the caller transaction', async () => {
+    const ctx = readerFixture();
+    ctx.audit.appendDraftAudit.mockRejectedValue(new Error('audit failed'));
+    await expect(
+      ctx.reader.markIssued(
+        { ...command, requestId: ORDER },
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toThrow('audit failed');
+  });
+
+  it('rejects a pending order that already has an accepted agreement', async () => {
+    const ctx = readerFixture();
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+      acceptedQuoteId: ORDER,
+    });
+    await expect(ctx.reader.readIssuable(command)).rejects.toMatchObject({
+      code: 'ORDER_NOT_QUOTABLE',
+    });
+    expect(ctx.stops.find).not.toHaveBeenCalled();
   });
 });

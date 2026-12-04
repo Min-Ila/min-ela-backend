@@ -1,5 +1,6 @@
 ﻿import type { EntityManager } from 'typeorm';
 
+import type { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type { ElevatorType } from '../../geography/constants/address.enums.js';
 import type { AuditContext } from '../../audit/audit.service.js';
@@ -31,6 +32,7 @@ export interface QuoteOrderReference {
 /** Orders-owned projection for new issuance. No direct Orders reads in Quotes. */
 export interface QuoteOrderFacts extends QuoteOrderReference {
   readonly version: number;
+  readonly status: OrderStatus.DRAFT | OrderStatus.AWAITING_APPROVAL;
   readonly serviceId: number;
   readonly serviceSlug: string;
   /** Orders-local readiness only; not a resource or commercial-policy guarantee. */
@@ -57,6 +59,12 @@ export interface QuoteOrderSource {
     command: IssueFurnitureQuote,
     manager: EntityManager,
   ): Promise<QuoteOrderFacts>;
+
+  /** Called after quote/lines are persisted; atomically records the order transition. */
+  markIssued(
+    command: IssueFurnitureQuote,
+    manager: EntityManager,
+  ): Promise<number>;
 }
 
 export type QuoteTaxTreatment =

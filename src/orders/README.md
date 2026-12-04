@@ -104,5 +104,19 @@ The Quotes consumer contract now separates readOwned from readIssuable,
 keeping authorized same-key replay independent of the current editable state.
 The real OrderQuoteReader structurally satisfies QuoteOrderSource and can be
 bound via useExisting when QuotesModule registers its issuance provider and
-the required policy. No order transition or public quote endpoint is included
-in this stage.
+the required policy. No public quote endpoint is included in this stage.
+
+
+## Quote issuance — atomic initial order transition
+
+After successful FINAL quote and line writes, Quotes calls the Orders-owned
+markIssued in the same transaction. The first DRAFT issuance increments the
+order version and moves it to AWAITING_APPROVAL, appending status history and
+a redacted order audit. The quote snapshot/baseOrderVersion/requestHash use
+the committed post-transition version so later acceptance validates correctly.
+An unchanged, unaccepted AWAITING_APPROVAL order may request a replacement
+quote at the current version; no duplicate status event/version increment is
+written. The legacy draft-edit and draft-only inspection methods are unchanged.
+A same-key replay performs only authorization, not another transition. All
+quote, line, order, history, audit and idempotency writes commit together.
+No resource reservation, confirmation, public state mutation or migration.

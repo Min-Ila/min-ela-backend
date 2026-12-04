@@ -48,4 +48,17 @@ export class OrderQuoteReader {
       manager,
     );
   }
+
+  markIssued(
+    command: ReadFurnitureQuoteCommand & { readonly requestId: string },
+    manager: EntityManager,
+  ): Promise<number> {
+    return this.orders.markFurnitureQuoteIssued(
+      command.identity,
+      command.orderId,
+      command.expectedVersion,
+      command.requestId,
+      manager,
+    );
+  }
 }

@@ -27,7 +27,7 @@ export type DraftAuditEvent = DraftAuditContext &
   (
     | { action: 'DRAFT_CREATED'; before: null; after: DraftAuditReference }
     | {
-        action: 'DRAFT_UPDATED';
+        action: 'DRAFT_UPDATED' | 'ORDER_QUOTE_ISSUED';
         before: DraftAuditReference;
         after: DraftAuditReference;
       }

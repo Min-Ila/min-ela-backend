@@ -1,3 +1,4 @@
+import type { OrderStatus } from '../enums/order-status.enum.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type { FurnitureMovingLocationFacts } from './furniture-moving-quote-facts.js';
 
@@ -16,6 +17,7 @@ export interface ReadFurnitureQuoteCommand {
 /** Orders-owned facts; additional issuance policies must be checked by their owners. */
 export interface FurnitureQuoteOrderFacts extends OwnedQuoteOrderReference {
   readonly version: number;
+  readonly status: OrderStatus.DRAFT | OrderStatus.AWAITING_APPROVAL;
   readonly serviceId: number;
   readonly serviceSlug: 'furniture-moving';
   /** Orders-local readiness only; not an availability or booking guarantee. */

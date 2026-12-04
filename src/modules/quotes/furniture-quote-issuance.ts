@@ -9,6 +9,7 @@ import { AuditService } from '../../audit/audit.service.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { RoutingService } from '../../geography/services/routing.service.js';
 import { IdempotencyService } from '../../idempotency/idempotency.service.js';
+import { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import { PricingService } from '../pricing/pricing.service.js';
 import type { TaxCalculationInput } from '../pricing/pricing.service.js';
@@ -87,6 +88,16 @@ function projectOrder(order: QuoteOrderFacts, command: IssueFurnitureQuote) {
     throw new BusinessException(
       'ORDER_VERSION_CONFLICT',
       'The order changed before quote issuance',
+      HttpStatus.CONFLICT,
+    );
+  }
+  if (
+    order.status !== OrderStatus.DRAFT &&
+    order.status !== OrderStatus.AWAITING_APPROVAL
+  ) {
+    throw new BusinessException(
+      'ORDER_NOT_QUOTABLE',
+      'The order is not in an issuable state',
       HttpStatus.CONFLICT,
     );
   }
@@ -237,6 +248,7 @@ export class FurnitureQuoteIssuance {
           const snapshot = projectOrder(locked, normalized);
           if (
             locked.customerId !== owned.customerId ||
+            locked.status !== ready.status ||
             requestHash(snapshot) !== hash
           ) {
             throw new BusinessException(
@@ -322,11 +334,30 @@ export class FurnitureQuoteIssuance {
             { currencyCode: 'SYP', asOf, lines: taxLines },
             manager,
           );
+          // The status transition increments the order version but does not
+          // change the verified request. Bind the offer to the version the
+          // customer will actually see after this transaction commits.
+          const issuedVersion =
+            locked.status === OrderStatus.DRAFT
+              ? locked.version + 1
+              : locked.version;
+          if (issuedVersion > maxInt) {
+            throw new BusinessException(
+              'ORDER_VERSION_EXHAUSTED',
+              'Order version is exhausted',
+              HttpStatus.CONFLICT,
+            );
+          }
+          const issuedSnapshot = {
+            ...snapshot,
+            base_order_version: issuedVersion,
+          };
+          const issuedHash = requestHash(issuedSnapshot);
           const result = await this.persist(
             manager,
-            locked,
-            snapshot,
-            hash,
+            { ...locked, version: issuedVersion },
+            issuedSnapshot,
+            issuedHash,
             asOf,
             policy.expiresAt,
             priced,
@@ -334,6 +365,17 @@ export class FurnitureQuoteIssuance {
             tax,
             normalized.requestId,
           );
+          const actualVersion = await this.orders.markIssued(
+            normalized,
+            manager,
+          );
+          if (actualVersion !== issuedVersion) {
+            throw new BusinessException(
+              'ORDER_VERSION_CONFLICT',
+              'Issued quote and order version differ',
+              HttpStatus.CONFLICT,
+            );
+          }
           await this.idempotency.complete(
             manager,
             record.id,
