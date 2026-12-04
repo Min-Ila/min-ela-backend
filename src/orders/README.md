@@ -1,7 +1,7 @@
 # OrdersModule (M11) — customer orders
 
-The module exposes six authenticated, versioned customer order routes under
-`/v1/orders`: create/resume, list, details, partial update, delete and restart.
+The module exposes seven authenticated, versioned customer order routes under
+`/v1/orders`: create/resume, list, details, timeline, partial update, delete and restart.
 AppModule registers OrdersModule; the global AccessGuard and OrdersService
 enforce CUSTOMER OWN permissions and ownership. All four write commands
 require an Idempotency-Key; successful mutations, audit and replay records
@@ -72,3 +72,37 @@ their owning module integrations; allowedActions is empty until actual action
 policies exist. No status transitions, extra permissions or migrations.
 Swagger source annotations describe both response shapes; checked-in generated
 API exports should be refreshed with the project export workflow after tests.
+
+
+## CUS-026 — customer timeline
+
+GET /v1/orders/{orderId}/timeline returns a chronological CustomerTimelineEventDto
+array for the authenticated owner, with orders.read OWN. ORDER_CREATED uses
+orders.created_at (DRAFT creation is not separately stored in status history);
+STATUS_CHANGED uses recorded from_status, to_status and changed_at only.
+STORAGE_COMPLETED is emitted only when storage_completed_at is persisted.
+Status-based milestones come from recorded transitions, not invented dates
+or versions. Version gaps are legitimate. Internal action codes, reasons,
+actor IDs/types, audit data and history IDs are never exposed. The parent and
+history are read in the same REPEATABLE READ transaction. No status writes,
+new permissions, cross-module dependencies or migrations.
+
+## Orders-owned QuoteOrderReader — integration handoff
+
+OrdersModule exports OrderQuoteReader. Use readOwned(orderId, identity) for
+authorization and owner identity before idempotency replay; it intentionally
+does not require DRAFT or ready facts. For a new issuance only, call
+readIssuable({identity, orderId, expectedVersion}) before external routing,
+then lockIssuable(command, manager) in the Quotes issuance transaction.
+Both issuance reads share the existing locked validation and return the actual
+stop IDs, persisted moving window, verified coordinates and floor/elevator
+facts for Furniture Moving Single Trip without add-ons. submissionReady
+means Orders-local readiness only; operational availability and approved
+commercial policy checks remain with their owning modules.
+
+The Quotes consumer contract now separates readOwned from readIssuable,
+keeping authorized same-key replay independent of the current editable state.
+The real OrderQuoteReader structurally satisfies QuoteOrderSource and can be
+bound via useExisting when QuotesModule registers its issuance provider and
+the required policy. No order transition or public quote endpoint is included
+in this stage.

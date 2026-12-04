@@ -1,0 +1,30 @@
+import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
+import type { FurnitureMovingLocationFacts } from './furniture-moving-quote-facts.js';
+
+/** Authorization-only result, also usable for idempotent replay after issuance. */
+export interface OwnedQuoteOrderReference {
+  readonly orderId: string;
+  readonly customerId: string;
+}
+
+export interface ReadFurnitureQuoteCommand {
+  readonly identity: JwtIdentity;
+  readonly orderId: string;
+  readonly expectedVersion: number;
+}
+
+/** Orders-owned facts; additional issuance policies must be checked by their owners. */
+export interface FurnitureQuoteOrderFacts extends OwnedQuoteOrderReference {
+  readonly version: number;
+  readonly serviceId: number;
+  readonly serviceSlug: 'furniture-moving';
+  /** Orders-local readiness only; not an availability or booking guarantee. */
+  readonly submissionReady: true;
+  readonly tripFlow: 'SINGLE_TRIP';
+  readonly hasAdditionalServices: false;
+  readonly origin: FurnitureMovingLocationFacts & { readonly stopId: string };
+  readonly destination: FurnitureMovingLocationFacts & {
+    readonly stopId: string;
+  };
+  readonly movingWindow: { readonly startAt: string; readonly endAt: string };
+}

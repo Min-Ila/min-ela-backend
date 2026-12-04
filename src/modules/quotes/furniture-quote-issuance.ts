@@ -205,7 +205,17 @@ export class FurnitureQuoteIssuance {
       if (error !== noReplay) throw error;
     }
 
-    const orderSnapshot = projectOrder(owned, normalized);
+    // A new issuance must validate current facts; a valid replay returned
+    // above must not depend on today's editable state, coverage or routing.
+    const ready = await this.orders.readIssuable(normalized);
+    if (ready.customerId !== owned.customerId) {
+      throw new BusinessException(
+        'QUOTE_ORDER_INVALID',
+        'The authorized order identity changed',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    const orderSnapshot = projectOrder(ready, normalized);
     const hash = requestHash(orderSnapshot);
     const route = await this.routing.getRoute(
       orderSnapshot.origin,

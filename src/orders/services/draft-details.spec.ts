@@ -31,6 +31,7 @@ import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import type { OrderDraftPolicy } from './order-catalog.port.js';
 import { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import { OrdersService } from './orders.service.js';
+import { OrderQuoteReader } from './order-quote-reader.js';
 
 const CUSTOMER = '00000000-0000-4000-8000-000000000001';
 const ORDER = '00000000-0000-4000-8000-000000000002';
@@ -133,6 +134,7 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
   };
   const dataSource = {
+    getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
     transaction: vi.fn(
       async (
         _isolation: string,
@@ -1161,5 +1163,143 @@ describe('Customer order detail after DRAFT (CUS-015)', () => {
     await expect(
       ctx.service.getOrderDetails(identity, ORDER),
     ).rejects.toThrow();
+  });
+});
+
+describe('Orders-owned QuoteOrderReader boundary', () => {
+  const originStopId = '00000000-0000-4000-8000-000000000010';
+  const destinationStopId = '00000000-0000-4000-8000-000000000011';
+  const command = { identity, orderId: ORDER, expectedVersion: 5 };
+
+  function readerFixture() {
+    const ctx = setupFurnitureQuote();
+    ctx.stops.find.mockResolvedValue([
+      { ...ctx.pickup, id: originStopId },
+      { ...ctx.dropoff, id: destinationStopId },
+    ]);
+    const reader = new OrderQuoteReader(
+      ctx.service,
+      ctx.dataSource as unknown as DataSource,
+    );
+    return { ...ctx, reader };
+  }
+
+  it('authorizes the owner before replay without requiring an unchanged DRAFT or ready facts', async () => {
+    const ctx = readerFixture();
+    ctx.orders.findOne.mockResolvedValue({
+      id: ORDER,
+      customerId: CUSTOMER,
+      status: OrderStatus.CONFIRMED,
+      version: 6,
+    });
+    expect(await ctx.reader.readOwned(ORDER, identity)).toEqual({
+      orderId: ORDER,
+      customerId: CUSTOMER,
+    });
+    expect(ctx.roles.getPermissionScope).toHaveBeenCalledWith(
+      5,
+      'quotes.request',
+    );
+    expect(ctx.orders.findOne).toHaveBeenCalledWith({
+      where: { id: ORDER, customerId: CUSTOMER },
+      select: { id: true, customerId: true },
+    });
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+    expect(ctx.catalog.resolveDraftPolicy).not.toHaveBeenCalled();
+    expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('collects the full proposed facts from existing validation and actual persisted stop IDs', async () => {
+    const ctx = readerFixture();
+    expect(await ctx.reader.readIssuable(command)).toEqual({
+      orderId: ORDER,
+      customerId: CUSTOMER,
+      version: 5,
+      serviceId: 3,
+      serviceSlug: ServiceSlug.FURNITURE_MOVING,
+      submissionReady: true,
+      tripFlow: 'SINGLE_TRIP',
+      hasAdditionalServices: false,
+      origin: {
+        stopId: originStopId,
+        latitude: 33.5,
+        longitude: 36.3,
+        floorNo: 0,
+        elevatorType: 'NONE',
+      },
+      destination: {
+        stopId: destinationStopId,
+        latitude: 33.6,
+        longitude: 36.3,
+        floorNo: 2,
+        elevatorType: 'NONE',
+      },
+      movingWindow: moving,
+    });
+    expect(ctx.dataSource.transaction).toHaveBeenCalledWith(
+      'REPEATABLE READ',
+      expect.any(Function),
+    );
+    expect(ctx.orders.findOne).toHaveBeenCalledWith({
+      where: { id: ORDER, customerId: CUSTOMER },
+      lock: { mode: 'pessimistic_write' },
+    });
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('rechecks facts under the caller transaction rather than opening a nested transaction', async () => {
+    const ctx = readerFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    await expect(
+      ctx.reader.lockIssuable(command, manager),
+    ).resolves.toMatchObject({
+      orderId: ORDER,
+      version: 5,
+    });
+    expect(ctx.dataSource.transaction).not.toHaveBeenCalled();
+    expect(ctx.catalog.resolveDraftPolicy).toHaveBeenCalledWith(
+      3,
+      null,
+      manager,
+      'write',
+    );
+  });
+
+  it('fails closed on a missing owner or revoked quote permission', async () => {
+    const ctx = readerFixture();
+    ctx.orders.findOne.mockResolvedValueOnce(null);
+    await expect(ctx.reader.readOwned(ORDER, identity)).rejects.toMatchObject({
+      code: 'ORDER_NOT_FOUND',
+    });
+    ctx.roles.getPermissionScope.mockResolvedValueOnce(null);
+    await expect(ctx.reader.readOwned(ORDER, identity)).rejects.toMatchObject({
+      code: 'ORDER_ACCESS_DENIED',
+    });
+    expect(ctx.orders.findOne).toHaveBeenCalledTimes(1);
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+  });
+
+  it('rejects a stale version or progressed order for new quote issuance', async () => {
+    const ctx = readerFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    await expect(
+      ctx.reader.lockIssuable({ ...command, expectedVersion: 4 }, manager),
+    ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+    });
+    await expect(
+      ctx.reader.lockIssuable(command, manager),
+    ).rejects.toMatchObject({ code: 'ORDER_NOT_DRAFT' });
+    expect(ctx.stops.find).not.toHaveBeenCalled();
+  });
+
+  it('does not fabricate a stop identifier from a saved address ID', async () => {
+    const ctx = readerFixture();
+    ctx.stops.find.mockResolvedValue([ctx.pickup, ctx.dropoff]);
+    await expect(ctx.reader.readIssuable(command)).rejects.toThrow(
+      'Expected two distinct persisted Furniture Moving stops',
+    );
   });
 });

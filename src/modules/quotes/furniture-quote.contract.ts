@@ -22,13 +22,18 @@ interface QuoteStop {
   readonly elevatorType: ElevatorType;
 }
 
-/** Proposed owner-supplied projection for this command. No direct Orders reads in Quotes. */
-export interface QuoteOrderFacts {
+/** Authorization-only reference, including on idempotent replay. */
+export interface QuoteOrderReference {
   readonly orderId: string;
   readonly customerId: string;
+}
+
+/** Orders-owned projection for new issuance. No direct Orders reads in Quotes. */
+export interface QuoteOrderFacts extends QuoteOrderReference {
   readonly version: number;
   readonly serviceId: number;
   readonly serviceSlug: string;
+  /** Orders-local readiness only; not a resource or commercial-policy guarantee. */
   readonly submissionReady: boolean;
   readonly tripFlow: 'SINGLE_TRIP' | 'CONSULTATION';
   readonly hasAdditionalServices: boolean;
@@ -38,10 +43,16 @@ export interface QuoteOrderFacts {
 }
 
 export interface QuoteOrderSource {
-  /** Authorize quote creation in OWN scope and verify the current account and order identity. */
-  readOwned(orderId: string, identity: JwtIdentity): Promise<QuoteOrderFacts>;
+  /** Authorize the current owner before replay, independently of order state/version. */
+  readOwned(
+    orderId: string,
+    identity: JwtIdentity,
+  ): Promise<QuoteOrderReference>;
 
-  /** Reauthorize and validate expectedVersion and submission readiness under the owning order lock. */
+  /** Validate current facts only for new issuance, in a short transaction before routing. */
+  readIssuable(command: IssueFurnitureQuote): Promise<QuoteOrderFacts>;
+
+  /** Reauthorize and validate expectedVersion and readiness under the owning order lock. */
   lockIssuable(
     command: IssueFurnitureQuote,
     manager: EntityManager,

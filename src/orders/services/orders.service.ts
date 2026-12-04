@@ -43,6 +43,12 @@ import type { OrderQueryDto } from '../dto/order-query.dto.js';
 import type { OrderSummaryResponseDto } from '../dto/order-summary-response.dto.js';
 import type { PaginatedOrdersResponseDto } from '../dto/paginated-orders-response.dto.js';
 import { OrderEntity } from '../entities/order.entity.js';
+import { OrderStopEntity } from '../entities/order-stop.entity.js';
+import { OrderStopType } from '../enums/order-stop-type.enum.js';
+import type {
+  FurnitureQuoteOrderFacts,
+  OwnedQuoteOrderReference,
+} from './order-quote-reader.types.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import {
   IdempotencyService,
@@ -636,6 +642,36 @@ export class OrdersService {
     }
   }
 
+  /** Authorize quote requests independently of the order's editable state. */
+  async getOwnedQuoteOrderReference(
+    identity: JwtIdentity,
+    orderId: string,
+  ): Promise<OwnedQuoteOrderReference> {
+    const customer = await this.requireCustomer(
+      identity,
+      PermissionRegistry.QUOTES_REQUEST.code,
+    );
+    if (!this.isUuid(orderId)) {
+      throw new BusinessException(
+        'INVALID_ORDER_ID',
+        'Invalid order ID',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const order = await this.dataSource.getRepository(OrderEntity).findOne({
+      where: { id: orderId.toLowerCase(), customerId: customer.id },
+      select: { id: true, customerId: true },
+    });
+    if (!order) {
+      throw new BusinessException(
+        'ORDER_NOT_FOUND',
+        'Order was not found',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    return { orderId: order.id, customerId: order.customerId };
+  }
+
   /** Internal quote preparation; current checks alone do not authorize issuance. */
   async inspectFurnitureMovingDraftForQuote(
     identity: JwtIdentity,
@@ -643,6 +679,21 @@ export class OrdersService {
     expectedVersion: number,
     manager: EntityManager,
   ): Promise<DraftDetailsResponseDto> {
+    const { details } = await this.prepareFurnitureMovingDraftForQuote(
+      identity,
+      orderId,
+      expectedVersion,
+      manager,
+    );
+    return details;
+  }
+
+  private async prepareFurnitureMovingDraftForQuote(
+    identity: JwtIdentity,
+    orderId: string,
+    expectedVersion: number,
+    manager: EntityManager,
+  ): Promise<{ order: OrderEntity; details: DraftDetailsResponseDto }> {
     if (!manager.queryRunner?.isTransactionActive) {
       throw new Error('An active transaction is required');
     }
@@ -687,8 +738,8 @@ export class OrdersService {
     );
 
     return {
-      ...this.toSummary(order),
-      ...details,
+      order,
+      details: { ...this.toSummary(order), ...details },
     };
   }
 
@@ -711,6 +762,66 @@ export class OrdersService {
       manager,
     );
     return toFurnitureMovingSingleTripFacts(draft);
+  }
+
+  /** Complete Orders-owned facts for the Single Trip quote contract. */
+  async getFurnitureMovingQuoteOrderFacts(
+    identity: JwtIdentity,
+    orderId: string,
+    expectedVersion: number,
+    manager: EntityManager,
+  ): Promise<FurnitureQuoteOrderFacts> {
+    const { order, details } = await this.prepareFurnitureMovingDraftForQuote(
+      identity,
+      orderId,
+      expectedVersion,
+      manager,
+    );
+    const facts = toFurnitureMovingSingleTripFacts(details);
+    if (details.extraComponentCodes.length !== 0 || order.packageId !== null) {
+      throw new BusinessException(
+        'QUOTE_FLOW_UNSUPPORTED',
+        'Only Furniture Moving Single Trip without add-ons is supported.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+    const movingWindow = details.windows.moving;
+    if (!movingWindow) throw new Error('Expected a validated moving window');
+
+    // Read the actual stop IDs, not the address-book IDs. The parent is
+    // already locked and the snapshot is checked in the same transaction.
+    const stops = await manager.getRepository(OrderStopEntity).find({
+      where: { orderId: order.id },
+      select: { id: true, stopType: true },
+      order: { sequenceNo: 'ASC', id: 'ASC' },
+    });
+    const pickup = stops.find((stop) => stop.stopType === OrderStopType.PICKUP);
+    const dropoff = stops.find(
+      (stop) => stop.stopType === OrderStopType.DROPOFF,
+    );
+    if (
+      stops.length !== 2 ||
+      !pickup ||
+      !dropoff ||
+      !this.isUuid(pickup.id) ||
+      !this.isUuid(dropoff.id) ||
+      pickup.id === dropoff.id
+    ) {
+      throw new Error('Expected two distinct persisted Furniture Moving stops');
+    }
+    return {
+      orderId: order.id,
+      customerId: order.customerId,
+      version: facts.orderVersion,
+      serviceId: facts.serviceId,
+      serviceSlug: facts.serviceSlug,
+      submissionReady: true,
+      tripFlow: 'SINGLE_TRIP',
+      hasAdditionalServices: false,
+      origin: { ...facts.origin, stopId: pickup.id },
+      destination: { ...facts.destination, stopId: dropoff.id },
+      movingWindow: { ...movingWindow },
+    };
   }
 
   private assertMutationInput(orderId: string, version: number): void {

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+﻿import { randomUUID } from 'node:crypto';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken, TypeOrmModule } from '@nestjs/typeorm';
@@ -562,6 +562,9 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         const orders: QuoteOrderSource = {
           readOwned: vi
             .fn<QuoteOrderSource['readOwned']>()
+            .mockResolvedValue({ orderId, customerId }),
+          readIssuable: vi
+            .fn<QuoteOrderSource['readIssuable']>()
             .mockResolvedValue(facts),
           lockIssuable: vi.fn<QuoteOrderSource['lockIssuable']>(
             async (_command, manager) => {
@@ -678,11 +681,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           }),
         ).toBe(1);
 
-        vi.mocked(f.orders.readOwned).mockResolvedValueOnce({
-          ...f.facts,
-          version: 2,
-        });
+        vi.mocked(f.orders.readIssuable).mockRejectedValue(
+          new Error('Order is no longer an issuable draft'),
+        );
         await expect(f.service.issue(f.command)).resolves.toEqual(result);
+        expect(f.orders.readIssuable).toHaveBeenCalledTimes(1);
         expect(f.route).toHaveBeenCalledTimes(1);
         await expect(
           f.service.issue({ ...f.command, expectedVersion: 2 }),
@@ -729,7 +732,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
 
       it('blocks stale facts, unsupported flows, absent tax policy and unallocated rounding', async () => {
         const f = await fixture();
-        vi.mocked(f.orders.readOwned).mockResolvedValueOnce({
+        vi.mocked(f.orders.readIssuable).mockResolvedValueOnce({
           ...f.facts,
           tripFlow: 'CONSULTATION',
         });
