@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { FULL_MOVING_QUOTE_ENGINE_VERSION } from '../full-moving-quote-facts.js';
 import { HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import type { EntityManager, FindOptionsSelect } from 'typeorm';
@@ -281,7 +282,8 @@ export class QuotesService {
     if (
       quote.baseOrderVersion !== order.version ||
       quote.serviceId !== order.serviceId ||
-      quote.packageId !== null
+      quote.packageId !==
+        (order.serviceSlug === 'full-moving' ? order.package.id : null)
     ) {
       throw new BusinessException(
         'ORDER_VERSION_CONFLICT',
@@ -343,6 +345,20 @@ export class QuotesService {
         quote.componentsSnapshot?.storage_terms,
         storage?.terms,
       ) ||
+      (order.serviceSlug === 'full-moving' &&
+        (priced.serviceSlug !== 'full-moving' ||
+          !isDeepStrictEqual(quote.packageSnapshot, {
+            schema_version: 1,
+            ...order.package,
+          }) ||
+          !isDeepStrictEqual(
+            quote.componentsSnapshot?.package_components,
+            priced.breakdown.components,
+          ) ||
+          !isDeepStrictEqual(
+            quote.componentsSnapshot?.selections,
+            order.selectedComponents,
+          ))) ||
       !sameFurnitureQuoteLines(saved, current.lines)
     ) {
       throw new BusinessException(
@@ -539,6 +555,7 @@ export class QuotesService {
                 FURNITURE_CONSULTATION_ENGINE_VERSION,
                 BOX_RENTAL_QUOTE_ENGINE_VERSION,
                 BOX_MOVING_QUOTE_ENGINE_VERSION,
+                FULL_MOVING_QUOTE_ENGINE_VERSION,
               ].includes(quote.pricingEngineVersion) &&
               this.demo?.isEnabled() === true
                 ? [QuoteAllowedAction.ACCEPT]

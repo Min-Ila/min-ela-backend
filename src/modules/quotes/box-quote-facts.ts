@@ -85,7 +85,10 @@ export async function collectCustomerQuoteRoutes(
   order: CustomerQuoteFacts,
   routing: RoutingService,
 ): Promise<CustomerQuoteRoutes> {
-  if (order.serviceSlug === 'furniture-moving')
+  if (
+    order.serviceSlug === 'furniture-moving' ||
+    order.serviceSlug === 'full-moving'
+  )
     return routing.getRoute(order.origin, order.destination);
   const [delivery, collection, moving] = await Promise.all([
     routing.getRoute(DEMO_BOX_DEPOT, order.delivery),
@@ -98,6 +101,14 @@ export async function collectCustomerQuoteRoutes(
 }
 
 export function quoteWindows(order: CustomerQuoteFacts) {
+  if (order.serviceSlug === 'full-moving')
+    return order.rental
+      ? [
+          order.rental.deliveryWindow,
+          order.movingWindow,
+          order.rental.returnWindow,
+        ]
+      : [order.movingWindow];
   return order.serviceSlug === 'furniture-moving'
     ? [order.movingWindow]
     : [

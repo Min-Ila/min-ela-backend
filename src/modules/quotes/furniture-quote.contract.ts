@@ -1,6 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import type {
   BoxQuoteOrderFacts,
+  FullMovingQuoteOrderFacts,
   DemoAssessmentJob,
   QuoteStorageSelection,
 } from '../../orders/services/order-quote-reader.types.js';
@@ -56,7 +57,8 @@ export interface QuoteOrderFacts extends QuoteOrderReference {
   readonly movingWindow: { readonly startAt: string; readonly endAt: string };
 }
 
-export type CustomerQuoteFacts = QuoteOrderFacts | BoxQuoteOrderFacts;
+export type CustomerQuoteFacts =
+  QuoteOrderFacts | BoxQuoteOrderFacts | FullMovingQuoteOrderFacts;
 
 export interface QuoteOrderSource {
   /** Authorize the current owner before replay, independently of order state/version. */

@@ -41,6 +41,7 @@ import type { DraftDetailsResponseDto } from '../dto/draft-details-response.dto.
 import { readDraftDetails } from './draft-details.js';
 import { projectStorageQuoteSelection } from './storage-quote-selection.js';
 import { projectBoxQuoteFacts } from './box-quote-facts.js';
+import { projectFullMovingQuoteFacts } from './full-moving-quote-facts.js';
 import { readProgressedOrderDetails } from './order-details.js';
 import { readCustomerTimeline } from './order-timeline.js';
 import type { CustomerTimelineEventDto } from '../dto/customer-timeline-response.dto.js';
@@ -1124,7 +1125,9 @@ export class OrdersService {
       return this.projectFurnitureQuoteFacts(manager, order, details);
     }
     if (
-      (policy.kind !== 'BOX_RENTAL' && policy.kind !== 'BOX_RENTAL_MOVING') ||
+      (policy.kind !== 'BOX_RENTAL' &&
+        policy.kind !== 'BOX_RENTAL_MOVING' &&
+        policy.kind !== 'FULL_MOVING') ||
       !this.demo?.isEnabled()
     ) {
       throw new BusinessException(
@@ -1147,6 +1150,13 @@ export class OrdersService {
       select: { id: true, stopType: true },
       order: { sequenceNo: 'ASC', id: 'ASC' },
     });
+    if (policy.kind === 'FULL_MOVING')
+      return projectFullMovingQuoteFacts(
+        order,
+        Object.assign({}, this.toSummary(order), details),
+        policy,
+        stops,
+      );
     return projectBoxQuoteFacts(
       order,
       Object.assign({}, this.toSummary(order), details),

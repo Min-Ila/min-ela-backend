@@ -234,7 +234,7 @@ export function createApiDocument(app: INestApplication) {
     const issue = document.paths['/v1/orders/{orderId}/quotes']?.post;
     if (issue)
       issue.description =
-        'CUS-016. Requires quotes.request OWN. The server calculates the current order version. Automatic issuance supports Furniture Moving (Single Trip, or approved consultation), Box Rental and Box Rental + Moving. Optional temporary storage and service tax appear in the same quote totals and lines. Send expectedVersion only.';
+        'CUS-016. Requires quotes.request OWN. The server calculates the current order version. Automatic issuance supports Furniture Moving (Single Trip, or approved consultation), Box Rental, Box Rental + Moving and Full Moving packages. Optional temporary storage and service tax appear in the same quote totals and lines. Send expectedVersion only.';
   }
   if (!document.paths['/v1/box-calculator/estimate']) {
     const schemas = document.components?.schemas;

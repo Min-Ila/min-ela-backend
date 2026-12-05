@@ -197,6 +197,52 @@ describe('Customer booking command', () => {
     },
   );
 
+  it.each([true, false])(
+    'validates Full Moving booking windows (boxes=%s)',
+    async (withBoxes) => {
+      const c = setup();
+      const deliveryWindow = {
+        startAt: '2098-12-09T10:00:00Z',
+        endAt: '2098-12-09T12:00:00Z',
+      };
+      const returnWindow = {
+        startAt: '2098-12-11T10:00:00Z',
+        endAt: '2098-12-11T12:00:00Z',
+      };
+      const order = {
+        ...c.order,
+        serviceSlug: 'full-moving',
+        rental: withBoxes ? { deliveryWindow, returnWindow } : null,
+      };
+      c.orders.getCustomerQuoteOrderFacts.mockResolvedValue(order);
+      const confirm = vi.spyOn(c.resources, 'confirm');
+      await expect(c.service.accept(input)).resolves.toMatchObject({
+        status: OrderStatus.CONFIRMED,
+      });
+      expect(c.routing.getRoute).toHaveBeenCalledTimes(1);
+      expect(confirm.mock.calls.map(([phase]) => phase)).toEqual(
+        withBoxes ? [deliveryWindow, window, returnWindow] : [window],
+      );
+      if (withBoxes) {
+        const expired = setup();
+        expired.orders.getCustomerQuoteOrderFacts.mockResolvedValue({
+          ...order,
+          rental: {
+            deliveryWindow,
+            returnWindow: {
+              startAt: '2020-01-01T10:00:00Z',
+              endAt: '2020-01-01T12:00:00Z',
+            },
+          },
+        });
+        await expect(expired.service.accept(input)).rejects.toMatchObject({
+          code: 'BOOKING_WINDOW_UNAVAILABLE',
+        });
+        expect(expired.quotes.markAccepted).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it('reauthorizes, reprices and commits quote/order/history receipt through the same manager', async () => {
     const c = setup();
     await expect(c.service.accept(input)).resolves.toEqual({

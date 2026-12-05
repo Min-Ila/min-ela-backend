@@ -31,7 +31,7 @@ export interface FurnitureMovingSingleTripFacts {
   readonly destination: FurnitureMovingLocationFacts;
 }
 
-function toLocationFacts(
+export function toLocationFacts(
   selection: DraftAddressSelectionResponseDto | undefined,
 ): FurnitureMovingLocationFacts {
   if (!selection || !selection.addressId) {

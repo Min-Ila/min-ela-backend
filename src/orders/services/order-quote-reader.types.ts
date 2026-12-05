@@ -1,3 +1,4 @@
+import type { ServiceComponentCode } from '../../modules/catalog/constants/service-component-code.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type { PermissionRegistry } from '../../permissions/permission-registry.js';
 import type { OrderStatus } from '../enums/order-status.enum.js';
@@ -97,5 +98,29 @@ export interface QuoteWindow {
   readonly startAt: string;
   readonly endAt: string;
 }
+export type FullMovingExtra =
+  | ServiceComponentCode.PACKING
+  | ServiceComponentCode.DISASSEMBLY
+  | ServiceComponentCode.ASSEMBLY
+  | ServiceComponentCode.ARRANGEMENT;
+export type FullMovingQuoteOrderFacts = OwnedQuoteOrderReference & {
+  readonly serviceSlug: 'full-moving';
+  readonly serviceId: number;
+  readonly version: number;
+  readonly status: OrderStatus.DRAFT | OrderStatus.AWAITING_APPROVAL;
+  readonly submissionReady: true;
+  readonly package: import('./order-catalog.port.js').FullMovingPackageFacts;
+  readonly selectedComponents: readonly FullMovingExtra[];
+  readonly origin: FurnitureQuoteOrderFacts['origin'];
+  readonly destination: FurnitureQuoteOrderFacts['destination'];
+  readonly movingWindow: QuoteWindow;
+  readonly rental: {
+    readonly delivery: BoxQuoteStop;
+    readonly collection: BoxQuoteStop;
+    readonly deliveryWindow: QuoteWindow;
+    readonly returnWindow: QuoteWindow;
+  } | null;
+  readonly storage?: QuoteStorageSelection;
+};
 export type CustomerQuoteOrderFacts =
-  FurnitureQuoteOrderFacts | BoxQuoteOrderFacts;
+  FurnitureQuoteOrderFacts | BoxQuoteOrderFacts | FullMovingQuoteOrderFacts;

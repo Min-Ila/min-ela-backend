@@ -165,3 +165,12 @@ windows via OrderQuoteReader only. Existing quote endpoints and atomic
 Orders history/confirmation transitions are reused. Flag-enabled storage facts
 carry only validated dates and duration; Quotes owns the provisional pricing.
 Flag-off storage requires manual pricing.
+
+## Full Moving quote facts (T07)
+
+The opt-in quote reader rechecks the locked selected package, service, saved
+addresses and phase requirements. It projects the authoritative Catalog
+allowances and permitted extras, not customer-supplied prices or trip/box
+counts. The selected package determines the two- or four-stop plan. Legacy
+packages requiring inspection and inactive packages cannot be quoted in this
+path. The existing atomic issuance and confirmation transitions apply.

@@ -19,10 +19,12 @@ import {
   type LineTarget,
 } from './furniture-quote-lines.js';
 
-export type CustomerPricingResult = Exclude<
-  PricingCalculationResult,
+export type CustomerPricingResult = PricingCalculationResult;
+type FullResult = Extract<
+  CustomerPricingResult,
   { serviceSlug: 'full-moving' }
 >;
+
 type BoxResult = Extract<
   CustomerPricingResult,
   { serviceSlug: 'box-rental' | 'box-rental-moving' }
@@ -54,7 +56,10 @@ function transportation(kind: string, value: TransportCharge) {
 export function customerQuoteTargets(
   pricing: CustomerPricingResult,
 ): LineTarget[] {
-  if (pricing.serviceSlug === 'furniture-moving')
+  if (
+    pricing.serviceSlug === 'furniture-moving' ||
+    pricing.serviceSlug === 'full-moving'
+  )
     return pricing.breakdown.charges.map((item) => ({
       id: randomUUID(),
       charge: item,
@@ -112,6 +117,42 @@ export function buildCustomerQuoteLines(
       grandTotal: result.serviceTotal,
     };
   }
+  if (pricing.serviceSlug === 'full-moving') {
+    const b = pricing.breakdown;
+    const result = buildRateQuoteLines(
+      quoteId,
+      pricing,
+      targets,
+      tax,
+      {
+        package: b.package,
+        box_days: b.boxDays,
+        trips: b.trips,
+        components: b.components,
+        origin: b.origin,
+        destination: b.destination,
+        distance: b.distance,
+      },
+      storage,
+    );
+    const deposit = b.requiredRefundableDeposit;
+    if (!deposit) {
+      if (b.settlementTariffs !== null) invalid();
+      return {
+        ...result,
+        depositTotal: '0.0000',
+        grandTotal: result.serviceTotal,
+      };
+    }
+    if (!b.settlementTariffs) invalid();
+    return appendDeposit(
+      quoteId,
+      pricing,
+      result,
+      { ...deposit, tariff: deposit },
+      b.settlementTariffs,
+    );
+  }
   return buildBoxQuoteLines(quoteId, pricing, targets, tax, storage);
 }
 
@@ -140,7 +181,32 @@ function buildBoxQuoteLines(
     },
     storage,
   );
-  const deposit = b.requiredRefundableDeposit;
+  return appendDeposit(
+    quoteId,
+    pricing,
+    result,
+    b.requiredRefundableDeposit,
+    b.settlementTariffs,
+  );
+}
+
+function appendDeposit(
+  quoteId: string,
+  pricing: BoxResult | FullResult,
+  result: ReturnType<typeof buildRateQuoteLines>,
+  deposit: Omit<
+    BoxResult['breakdown']['requiredRefundableDeposit'],
+    'tariff'
+  > & {
+    tariff: Pick<
+      NonNullable<FullResult['breakdown']['requiredRefundableDeposit']>,
+      'rateId' | 'rateType' | 'appliedRate' | 'pricingUnit'
+    >;
+  },
+  settlementTariffs:
+    | BoxResult['breakdown']['settlementTariffs']
+    | NonNullable<FullResult['breakdown']['settlementTariffs']>,
+) {
   const source = pricing.rateSources.find(
     (r) =>
       r.rate.id === deposit.tariff.rateId && r.rate.rateType === 'BOX_DEPOSIT',
@@ -150,7 +216,7 @@ function buildBoxQuoteLines(
   const quantity = asFourDecimals(deposit.quantity);
   const serviceTotal = asFourDecimals(result.serviceTotal);
   if (amount === null || quantity === null || serviceTotal === null) invalid();
-  for (const tariff of Object.values(b.settlementTariffs)) {
+  for (const tariff of Object.values(settlementTariffs)) {
     if (
       !pricing.rateSources.some(
         ({ rate }) =>
@@ -182,7 +248,7 @@ function buildBoxQuoteLines(
       kind: 'BOX_DEPOSIT',
       exact_amount: deposit.exactAmount,
       as_of: pricing.asOf,
-      settlement_tariffs: b.settlementTariffs,
+      settlement_tariffs: settlementTariffs,
       tariff: {
         scope: source.scope,
         priority: source.priority,

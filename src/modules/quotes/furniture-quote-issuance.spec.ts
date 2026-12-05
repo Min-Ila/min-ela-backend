@@ -24,6 +24,7 @@ import { OrderQuoteReader } from '../../orders/services/order-quote-reader.js';
 import type {
   BoxQuoteOrderFacts,
   FurnitureQuoteOrderFacts,
+  FullMovingQuoteOrderFacts,
 } from '../../orders/services/order-quote-reader.types.js';
 import type { OrdersService } from '../../orders/services/orders.service.js';
 import type {
@@ -36,6 +37,7 @@ import type {
 } from './furniture-quote.contract.js';
 import { QuoteEntity } from './entities/quote.entity.js';
 import { QuoteLineEntity } from './entities/quote-line.entity.js';
+import { calculateFullMoving } from '../pricing/full-moving-calculator.js';
 import { calculateBoxRental } from '../pricing/box-rental-calculator.js';
 import { calculateBoxRentalMoving } from '../pricing/box-rental-moving-calculator.js';
 import { RATE_REGISTRY, type RateType } from '../pricing/rate-registry.js';
@@ -336,6 +338,172 @@ describe('Box services: real Pricing calculators through quote issuance and cons
       },
     };
   }
+  it.each([true, false])(
+    'prices a Full Moving package without charging included services twice (boxes=%s)',
+    async (withBoxes) => {
+      const ctx = setup();
+      const pkg = {
+        id: 1,
+        serviceId: 3,
+        code: 'HOME_SMALL',
+        includedBoxes: withBoxes ? 30 : 0,
+        includedTrips: 1,
+        includedRentalDays: 7,
+        includesPacking: true,
+        includesDisassembly: true,
+        includesAssembly: true,
+        includesArrangement: true,
+      };
+      const order: FullMovingQuoteOrderFacts = {
+        orderId,
+        customerId,
+        version: 5,
+        status: OrderStatus.DRAFT,
+        serviceId: 3,
+        serviceSlug: 'full-moving',
+        submissionReady: true,
+        package: pkg,
+        selectedComponents: [],
+        origin: facts.origin,
+        destination: facts.destination,
+        movingWindow: facts.movingWindow,
+        rental: withBoxes
+          ? {
+              delivery: facts.origin,
+              collection: facts.destination,
+              deliveryWindow: rentalWindow,
+              returnWindow,
+            }
+          : null,
+      };
+      ctx.orders.getCustomerQuoteOrderFacts.mockResolvedValue(order);
+      ctx.routing.getRoute.mockResolvedValue({
+        distanceMeters: 1000,
+        durationSeconds: 100,
+      });
+      const packageRate = rate('PACKAGE_BASE', '5000.0000');
+      const rates = {
+        PACKAGE_BASE: {
+          ...packageRate,
+          scope: 'PACKAGE' as const,
+          priority: 2,
+          rate: { ...packageRate.rate, packageId: 1 },
+        },
+        TRANSPORT_DISTANCE: rate('TRANSPORT_DISTANCE', '50.0000'),
+        FLOOR_NONE: rate('FLOOR_NONE', '500.0000', true),
+        FLOOR_PASSENGER: rate('FLOOR_PASSENGER', '250.0000', true),
+        BOX_DEPOSIT: rate('BOX_DEPOSIT', '1500.0000'),
+        BOX_DAMAGE: rate('BOX_DAMAGE', '1000.0000'),
+        BOX_LOSS: rate('BOX_LOSS', '1500.0000'),
+      };
+      ctx.pricing.calculate.mockImplementation(
+        async (input: PricingCalculationInput) => {
+          if (input.serviceSlug !== 'full-moving')
+            throw new Error('Unexpected calculator');
+          return {
+            serviceSlug: input.serviceSlug,
+            asOf: input.asOf.toISOString(),
+            breakdown: calculateFullMoving({
+              ...input.facts,
+              service: { id: input.serviceId, slug: input.serviceSlug },
+              package: pkg,
+              rates,
+            }),
+            rateSources: Object.values(rates),
+          };
+        },
+      );
+      enableDemoTax(ctx);
+      const issued = await ctx.service.issue(command);
+      expect(ctx.routing.getRoute).toHaveBeenCalledTimes(1);
+      const saved = ctx.quotes.insert.mock.calls[0][0];
+      const savedLines = ctx.insertLines.mock.calls.find(
+        ([entity]) => entity === QuoteLineEntity,
+      )?.[1] as QuoteLineEntity[];
+      expect(saved).toMatchObject({
+        packageId: 1,
+        packageSnapshot: { ...pkg, schema_version: 1 },
+        pricingEngineVersion: 'full-moving-demo-v1',
+        subtotal: '6050.0000',
+        taxTotal: '302.5000',
+        serviceTotal: '6352.5000',
+        depositTotal: withBoxes ? '45000.0000' : '0.0000',
+        grandTotal: withBoxes ? '51352.5000' : '6352.5000',
+      });
+      expect(
+        savedLines
+          .filter((line) => line.lineType === 'BASE')
+          .map((line) => line.rateType),
+      ).toEqual([
+        'PACKAGE_BASE',
+        'TRANSPORT_DISTANCE',
+        'FLOOR_NONE',
+        'FLOOR_PASSENGER',
+      ]);
+      expect(ctx.policy.resolve.mock.calls[0][0].chargeKinds).not.toContain(
+        'BOX_DEPOSIT',
+      );
+      const manager = Object.assign({}, ctx.manager, {
+        getRepository: (entity: unknown) =>
+          entity === QuoteEntity
+            ? {
+                findOne: vi
+                  .fn()
+                  .mockResolvedValue({
+                    ...saved,
+                    expiresAt: new Date(issued.expiresAt),
+                  }),
+              }
+            : { find: vi.fn().mockResolvedValue(savedLines) },
+      }) as unknown as EntityManager;
+      const service = new QuotesService(
+        ctx.dataSource as unknown as DataSource,
+        ctx.service,
+        {} as OrderQuoteReader,
+        new AuditService(),
+      );
+      const locked = {
+        ...order,
+        version: 6,
+        status: OrderStatus.AWAITING_APPROVAL as const,
+      };
+      const consent = { ...command, expectedVersion: 6 };
+      const quote = await service.lockFinalForAcceptance(
+        manager,
+        consent,
+        locked,
+        issued.quoteId,
+        issued.requestHash,
+      );
+      const routes = await collectCustomerQuoteRoutes(
+        locked,
+        ctx.routing as unknown as RoutingService,
+      );
+      await expect(
+        service.verifyAcceptancePrice(manager, consent, locked, quote, routes),
+      ).resolves.toBeUndefined();
+      await expect(
+        service.lockFinalForAcceptance(
+          manager,
+          consent,
+          {
+            ...locked,
+            package: { ...pkg, includedRentalDays: 8 },
+          },
+          issued.quoteId,
+          issued.requestHash,
+        ),
+      ).rejects.toMatchObject({ code: 'QUOTE_REQUEST_CHANGED' });
+      rates.PACKAGE_BASE = {
+        ...rates.PACKAGE_BASE,
+        rate: { ...rates.PACKAGE_BASE.rate, amount: '6000.0000' },
+      };
+      await expect(
+        service.verifyAcceptancePrice(manager, consent, locked, quote, routes),
+      ).rejects.toMatchObject({ code: 'QUOTE_PRICE_CHANGED' });
+    },
+  );
+
   it.each([
     ['box-rental', false],
     ['box-rental', true],

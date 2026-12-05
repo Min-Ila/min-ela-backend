@@ -1,4 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { getTiming } from '../pricing/box-rental-calculations.js';
+import {
+  FULL_MOVING_QUOTE_ENGINE_VERSION,
+  projectFullMovingQuoteOrder,
+} from './full-moving-quote-facts.js';
 
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
@@ -227,7 +233,9 @@ export function projectCustomerQuoteOrder(
   const base =
     order.serviceSlug === ServiceSlug.FURNITURE_MOVING
       ? projectFurnitureQuoteOrder(order, command)
-      : projectBoxQuoteOrder(order, command);
+      : order.serviceSlug === ServiceSlug.FULL_MOVING
+        ? projectFullMovingQuoteOrder(order, command)
+        : projectBoxQuoteOrder(order, command);
   return {
     ...base,
     ...(order.storage ? { storage: { ...order.storage } } : {}),
@@ -236,6 +244,8 @@ export function projectCustomerQuoteOrder(
 export function customerQuoteEngineVersion(order: CustomerQuoteFacts) {
   if (order.serviceSlug === ServiceSlug.FURNITURE_MOVING)
     return furnitureQuoteEngineVersion(order.tripFlow);
+  if (order.serviceSlug === ServiceSlug.FULL_MOVING)
+    return FULL_MOVING_QUOTE_ENGINE_VERSION;
   return order.serviceSlug === ServiceSlug.BOX_RENTAL
     ? BOX_RENTAL_QUOTE_ENGINE_VERSION
     : BOX_MOVING_QUOTE_ENGINE_VERSION;
@@ -543,7 +553,40 @@ export class FurnitureQuoteIssuance {
         },
       };
     } else if (
+      snapshot.service_slug === ServiceSlug.FULL_MOVING &&
+      'distanceMeters' in route &&
+      this.demo?.isEnabled()
+    ) {
+      const days = snapshot.rental
+        ? getTiming({
+            mode: 'ESTIMATE',
+            plannedDeliveryStart: new Date(
+              snapshot.rental.delivery_window.startAt,
+            ),
+            agreedReturnWindowEnd: new Date(
+              snapshot.rental.return_window.endAt,
+            ),
+          }).billableDays
+        : 0;
+      input = {
+        asOf,
+        serviceSlug: snapshot.service_slug,
+        serviceId: snapshot.service_id,
+        facts: {
+          packageId: snapshot.package.id,
+          boxQuantity: snapshot.package.includedBoxes,
+          billableRentalDays: days,
+          approvedTripCount: snapshot.package.includedTrips,
+          route,
+          origin: snapshot.origin,
+          destination: snapshot.destination,
+          selectedComponents: snapshot.selected_components,
+          depositApplicability: snapshot.deposit_applicability,
+        },
+      };
+    } else if (
       snapshot.service_slug !== ServiceSlug.FURNITURE_MOVING &&
+      snapshot.service_slug !== ServiceSlug.FULL_MOVING &&
       'delivery' in route &&
       this.demo?.isEnabled()
     ) {
@@ -598,6 +641,17 @@ export class FurnitureQuoteIssuance {
         'QUOTE_PRICING_MISMATCH',
         'Unexpected Pricing calculation result',
         HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+    if (
+      snapshot.service_slug === ServiceSlug.FULL_MOVING &&
+      (priced.serviceSlug !== ServiceSlug.FULL_MOVING ||
+        !isDeepStrictEqual(priced.breakdown.package, snapshot.package))
+    ) {
+      throw new BusinessException(
+        'QUOTE_REQUEST_CHANGED',
+        'The package changed. Request a new quote.',
+        HttpStatus.CONFLICT,
       );
     }
     const targets = customerQuoteTargets(priced);
@@ -779,21 +833,34 @@ export class FurnitureQuoteIssuance {
       orderId: order.orderId,
       quoteNo,
       serviceId: order.serviceId,
-      packageId: null,
+      packageId:
+        order.serviceSlug === ServiceSlug.FULL_MOVING ? order.package.id : null,
       baseOrderVersion: order.version,
       quoteType: QuoteType.FINAL,
       status: QuoteStatus.ACTIVE,
       requestSnapshot: snapshot,
       requestHash: hash,
-      packageSnapshot: null,
+      packageSnapshot:
+        order.serviceSlug === ServiceSlug.FULL_MOVING
+          ? { schema_version: 1, ...order.package }
+          : null,
       componentsSnapshot: {
         schema_version: 1,
         ...(storage ? { storage_terms: storage.terms } : {}),
+        ...(priced.serviceSlug === ServiceSlug.FULL_MOVING
+          ? {
+              package_components: priced.breakdown.components.map(
+                (component) => ({ ...component }),
+              ),
+            }
+          : {}),
         selections:
-          order.serviceSlug === ServiceSlug.BOX_RENTAL_MOVING &&
-          order.packingByCompany
-            ? ['PACKING']
-            : [],
+          order.serviceSlug === ServiceSlug.FULL_MOVING
+            ? [...order.selectedComponents]
+            : order.serviceSlug === ServiceSlug.BOX_RENTAL_MOVING &&
+                order.packingByCompany
+              ? ['PACKING']
+              : [],
       },
       pricingEngineVersion: customerQuoteEngineVersion(order),
       currencyCode: 'SYP',

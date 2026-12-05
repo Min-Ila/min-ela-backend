@@ -91,3 +91,20 @@ database writes at boot. It preserves existing tax history; the actual effective
 rate is used when pricing. Incomplete seed setup fails explicitly. The provisional
 200/day relates to existing 20/box/day, 1000/trip, and 5000–15000/package rates;
 the 5% illustration reflects a proposed sales-tax rate, not enacted law.
+
+## Full Moving packages (T07)
+
+The same opt-in customer issuance and acceptance path supports Full Moving.
+The locked Catalog package supplies included boxes, rental days, trips and
+component flags; the customer selects dates, addresses and only permitted
+extras. PricingService calculates the package rate, excess box-days, road
+distance, floors and any selected non-included extras. No separate charge is
+added for included boxes, trips or included components. With boxes, the demo
+assumes a refundable deposit under the established box tariff, excluded from
+service tax; without boxes there is no deposit. This assumption needs
+commercial approval before production. Optional storage and demo tax reuse T06b.
+Package terms, selected components and all required phase windows are frozen
+with the quote; current package terms, rates and request hash are checked again
+at consent. No new API, migration or seed is needed, but active seeded Catalog
+services/packages and effective rates are required. No real resources are
+allocated. Do not represent this fixture as a production booking.

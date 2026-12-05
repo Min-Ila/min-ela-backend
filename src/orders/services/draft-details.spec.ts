@@ -476,6 +476,103 @@ describe('Saved draft details', () => {
     },
   );
 
+  it.each([true, false])(
+    'reads authoritative Full Moving package facts (boxes=%s)',
+    async (withBoxes) => {
+      const ctx = setup('FULL_MOVING', true);
+      const pkg = {
+        id: 4,
+        serviceId: 3,
+        code: 'HOME_SMALL',
+        includedBoxes: withBoxes ? 30 : 0,
+        includedTrips: 1,
+        includedRentalDays: 7,
+        includesPacking: true,
+        includesDisassembly: true,
+        includesAssembly: true,
+        includesArrangement: true,
+      };
+      ctx.orders.findOne.mockResolvedValue({ ...ctx.order, packageId: pkg.id });
+      const policy: OrderDraftPolicy = {
+        kind: 'FULL_MOVING',
+        serviceActive: true,
+        packageActive: true,
+        packageRequiresInspection: false,
+        fullMovingPackage: pkg,
+        allowedExtraComponentCodes: [],
+        fullMovingScope: {
+          phases: withBoxes
+            ? ['boxDelivery', 'moving', 'boxReturn']
+            : ['moving'],
+          contacts: withBoxes
+            ? ['boxDelivery', 'pickup', 'dropoff', 'boxReturnPickup']
+            : ['pickup', 'dropoff'],
+          allowsBoxQuantityUpdate: false,
+          allowedExtraComponentCodes: [],
+        },
+        ...(withBoxes
+          ? {
+              fullMovingBoxAddresses: {
+                boxDelivery: 'originAddressId',
+                boxReturn: 'destinationAddressId',
+              },
+            }
+          : {}),
+      };
+      ctx.catalog.resolveDraftPolicy.mockResolvedValue(policy);
+      ctx.property.findOneBy.mockResolvedValue({ areaM2: null, roomsCount: 3 });
+      ctx.stops.find.mockResolvedValue(
+        [
+          ...(withBoxes
+            ? [stop(OrderStopType.BOX_DELIVERY, 1, delivery, ADDRESS)]
+            : []),
+          stop(OrderStopType.PICKUP, 2, moving, ADDRESS),
+          stop(OrderStopType.DROPOFF, 3, moving, DESTINATION_ADDRESS),
+          ...(withBoxes
+            ? [
+                stop(
+                  OrderStopType.BOX_RETURN_PICKUP,
+                  4,
+                  returning,
+                  DESTINATION_ADDRESS,
+                ),
+              ]
+            : []),
+        ].map((value) => ({
+          ...value,
+          id: '00000000-0000-4000-8000-00000000000' + (value.sequenceNo + 5),
+        })),
+      );
+      ctx.geography.resolveOwnedCoveredAddress.mockImplementation(
+        async (addressId: string) => ({ addressId, snapshot: rawSnapshot }),
+      );
+      const read = () =>
+        ctx.service.getCustomerQuoteOrderFacts(
+          identity,
+          ORDER,
+          5,
+          ctx.manager as unknown as EntityManager,
+        );
+      await expect(read()).resolves.toMatchObject({
+        serviceSlug: 'full-moving',
+        package: pkg,
+        selectedComponents: [],
+        movingWindow: moving,
+        rental: withBoxes
+          ? { deliveryWindow: delivery, returnWindow: returning }
+          : null,
+      });
+      expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(2);
+      ctx.catalog.resolveDraftPolicy.mockResolvedValue({
+        ...policy,
+        packageActive: false,
+      });
+      await expect(read()).rejects.toMatchObject({
+        code: 'DRAFT_VALIDATION_FAILED',
+      });
+    },
+  );
+
   it('returns one moving window and two logical addresses for Box + Moving', async () => {
     const ctx = setup('BOX_RENTAL_MOVING');
     ctx.stops.find.mockResolvedValue([

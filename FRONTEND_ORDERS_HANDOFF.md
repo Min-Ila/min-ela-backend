@@ -1,8 +1,9 @@
 # Orders (M11) and customer Quotes (M12): frontend handoff
 
 Scope: the editable DRAFT lifecycle plus the currently implemented customer quote
-request/read/reject routes. There is still no order submission, quote acceptance,
-assessment scheduling, booking or resource reservation API in this handoff.
+request/read/reject/accept routes. There is no separate order submission or
+real resource reservation API in this handoff. Development customer-flow
+assessment and quote acceptance are described below.
 Use Swagger at `/docs` on the running development backend for the DTO schemas.
 
 ## Authentication and write safety
@@ -34,11 +35,12 @@ Use Swagger at `/docs` on the running development backend for the DTO schemas.
 | POST /v1/orders/:orderId/quotes | JSON `{"expectedVersion":6}` + `Idempotency-Key` | 201: `QuoteView` |
 | GET /v1/orders/:orderId/quotes?page=1&limit=20 | Pagination query | 200: `QuoteView[]`, newest first |
 | GET /v1/orders/:orderId/quotes/:quoteId | Quote UUID | 200: `QuoteView` |
+| POST /v1/orders/:orderId/quotes/:quoteId/accept | JSON `{expectedVersion,requestHash,consent:true}` + Idempotency-Key | 200: confirmed order (opt-in) |
 | POST /v1/orders/:orderId/quotes/:quoteId/reject | JSON `{"expectedVersion":6,"reason":"..."}` | 200: rejected `QuoteView` |
 
 An order summary has `id, orderNumber, serviceId, packageId, status, version,
 createdAt, updatedAt`. The UUID is used for subsequent calls. Restart returns
-a new UUID and version 1. GET details is currently only for DRAFT. Paginated
+a new UUID and version 1. GET details supports DRAFT and subsequent customer order states. Paginated
 listing can filter any known status. Maximum limit is 100.
 
 ## Screen flow
@@ -60,7 +62,8 @@ listing can filter any known status. Maximum limit is 100.
    customer flow enabled, Furniture Moving Consultation/Inspection follows the
    separate CUS-024 path below. Box Rental and Box Rental + Moving also
    use CUS-016 with the opt-in customer flow, including optional temporary
-   storage. Full Moving remains distinct work.
+   storage. Full Moving uses the same versioned quote endpoint with the selected
+   package.
 
 
 ## Customer Quotes (CUS-016/017/018/020)
@@ -73,7 +76,12 @@ listing can filter any known status. Maximum limit is 100.
   path first submits CUS-024 and waits for the server to issue the final quote.
   CUS-016 cannot complete a pending assessment. Box Rental and Box Rental +
   Moving (with optional PACKING) use CUS-016 with the opt-in customer flow.
-  Optional storage uses the same quote workflow. Full Moving is separate work.
+  Full Moving uses CUS-016 and CUS-019 under the same opt-in flag; the package
+  determines box quantity, included rental days and trips. Only non-included
+  approved extras, additional box-days, road distance and applicable floors
+  are charged beyond the base package. Optional storage is a separate line.
+  Refundable box deposit is separate from service price and tax. No client price
+  or quantity override is necessary.
 - With `DEMO_CUSTOMER_FLOW=true`, the development seed provisions a 5%
   illustrative service tax; refundable deposits are not taxable. The default
   non-opted-in development flow retains zero tax. Both use half-up rounding

@@ -225,6 +225,13 @@ function allocateServiceAmounts(
 }
 
 const descriptions: Record<string, string> = {
+  PACKAGE_BASE: 'Full Moving package',
+  EXTRA_BOX_DAYS: 'Additional box rental days',
+  EXTRA_TRIPS: 'Additional moving trips',
+  PACKING: 'Additional packing',
+  DISASSEMBLY: 'Additional disassembly',
+  ASSEMBLY: 'Additional assembly',
+  ARRANGEMENT: 'Additional arrangement',
   TRIP_BASE: 'Furniture Moving trip base',
   DISTANCE: 'Road distance',
   ORIGIN_FLOORS: 'Pickup floor charge',
