@@ -38,6 +38,7 @@ import { CreateOrders1796256000000 } from '../../src/database/migrations/1796256
 import { CreatePricingTables1796256000001 } from '../../src/database/migrations/1796256000001-CreatePricingTables.js';
 import { GrantOrderDraftDelete1796342400000 } from '../../src/database/migrations/1796342400000-GrantOrderDraftDelete.js';
 import { CreateQuotes1796342400001 } from '../../src/database/migrations/1796342400001-CreateQuotes.js';
+import { RenameDefaultPackageDisplayNames1796342400002 } from '../../src/database/migrations/1796342400002-RenameDefaultPackageDisplayNames.js';
 import { Address } from '../../src/geography/entities/address.entity.js';
 import { Area } from '../../src/geography/entities/area.entity.js';
 import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
@@ -141,7 +142,14 @@ export const latestDevelopMigrations = [
   ...preAuditExpansionMigrations,
   ...commerceMigrations,
 ];
-export const migrations = [...adminMigrations, ...commerceMigrations];
+export const prePackageRenameMigrations = [
+  ...adminMigrations,
+  ...commerceMigrations,
+];
+export const migrations = [
+  ...prePackageRenameMigrations,
+  RenameDefaultPackageDisplayNames1796342400002,
+];
 
 export const authMigrations = [
   CreateRbacTables1796043094837,
@@ -170,6 +178,8 @@ type TestDatabase =
   | 'min_ela_latest_develop_upgrade_test'
   | 'min_ela_admin_merge_upgrade_test'
   | 'min_ela_quotes_test'
+  | 'min_ela_package_names_upgrade_test'
+  | 'min_ela_package_names_fresh_test'
   | 'min_ela_geography_audit_test'
   | 'min_ela_admin_geography_http_test'
   | 'min_ela_catalog_audit_test'

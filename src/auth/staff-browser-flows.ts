@@ -126,7 +126,8 @@ export class StaffBrowserFlows {
     const policy = this.settings;
     if (
       !policy ||
-      !/^https:\/\//.test(policy.portalOrigin) ||
+      typeof policy.portalOrigin !== 'string' ||
+      !policy.portalOrigin.startsWith('https://') ||
       !URL.canParse(policy.portalOrigin) ||
       new URL(policy.portalOrigin).origin !== policy.portalOrigin ||
       policy.csrfKey.length !== 32

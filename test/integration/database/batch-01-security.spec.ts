@@ -80,7 +80,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'min_ela_batch01_security_test',
       );
       db = migrated.db;
-      expect(migrated.applied).toHaveLength(35);
+      expect(migrated.applied).toHaveLength(36);
       role = await db.manager.findOneByOrFail(RoleEntity, {
         code: RoleCode.ADMIN,
       });

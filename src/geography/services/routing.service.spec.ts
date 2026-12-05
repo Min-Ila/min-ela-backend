@@ -81,7 +81,9 @@ describe("RoutingService", () => {
 
     const [url, options] = fetchMock.mock.calls[0]!;
 
-    expect(String(url)).toContain("36.2765,33.5138;36.2901,33.5212");
+    expect(url instanceof URL ? url.href : url).toContain(
+      "36.2765,33.5138;36.2901,33.5212",
+    );
 
     expect(options?.signal).toBeInstanceOf(AbortSignal);
   });

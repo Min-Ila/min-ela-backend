@@ -124,6 +124,7 @@ export function filePublicationEvidence(
     !/^[a-f0-9]{64}$/.test(file.checksum) ||
     typeof storageKey !== 'string' ||
     storageKey.length > 500 ||
+    // oxlint-disable-next-line eslint/no-control-regex -- Storage keys reject whitespace and controls.
     !/^[^\s\x00-\x1f\x7f]+$/.test(storageKey) ||
     typeof providerAssetId !== 'string' ||
     providerAssetId.length > 200 ||

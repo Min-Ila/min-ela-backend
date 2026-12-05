@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource } from 'typeorm';
 import { z } from 'zod';
 import {
   AuditCorrelation,
@@ -74,6 +74,7 @@ export const staffQuery = z.strictObject({
     .trim()
     .min(2)
     .max(100)
+    // oxlint-disable-next-line eslint/no-control-regex -- Account names reject NUL and surrogates.
     .refine((name) => !/[\u0000\p{Cs}]/u.test(name))
     .optional(),
   status: z.enum(UserStatus).optional(),

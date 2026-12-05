@@ -701,7 +701,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         zoneRequests.map(({ zone, key }) => receiptCount(key, zone.id, name)),
       );
       expect(logs.flat()).toHaveLength(1);
-      expect(receipts.sort()).toEqual([0, 1]);
+      expect(receipts.sort((a, b) => a - b)).toEqual([0, 1]);
     });
 
     it('rolls back rename and receipt after the real M02 Audit trigger rejects the insert', async () => {

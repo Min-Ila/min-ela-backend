@@ -53,16 +53,19 @@ const binding = z.strictObject({
     .string()
     .min(1)
     .max(255)
+    // oxlint-disable-next-line eslint/no-control-regex -- Provider subjects reject whitespace and controls.
     .regex(/^[^\s\x00-\x1f\x7f]+$/),
   clientId: z
     .string()
     .min(1)
     .max(255)
+    // oxlint-disable-next-line eslint/no-control-regex -- Provider client IDs reject whitespace and controls.
     .regex(/^[^\s\x00-\x1f\x7f]+$/),
   connection: z
     .string()
     .min(1)
     .max(255)
+    // oxlint-disable-next-line eslint/no-control-regex -- Provider connections reject whitespace and controls.
     .regex(/^[^\s\x00-\x1f\x7f]+$/),
 });
 type Binding = z.infer<typeof binding>;

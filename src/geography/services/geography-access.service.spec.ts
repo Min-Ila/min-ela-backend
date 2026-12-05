@@ -243,8 +243,10 @@ describe("GeographyAccessService", () => {
   );
 
   it("fails closed with the real shared revalidator", async () => {
-    assertCurrent.mockImplementation(
-      new StaffSessionRevalidator().assertCurrent,
+    const realRevalidator = new StaffSessionRevalidator();
+    const readCurrent = vi.spyOn(realRevalidator, "readCurrent");
+    assertCurrent.mockImplementationOnce((manager, session) =>
+      realRevalidator.assertCurrent(manager, session),
     );
     await expect(
       service.requireCurrentAdmin(
@@ -253,5 +255,10 @@ describe("GeographyAccessService", () => {
         P.DELIVERY_ZONES_UPDATE.code,
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(readCurrent).toHaveBeenCalledExactlyOnceWith(
+      manager,
+      session.account.id,
+      session.sessionId,
+    );
   });
 });

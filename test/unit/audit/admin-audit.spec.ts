@@ -532,11 +532,18 @@ describe('Audit queries', () => {
   });
 
   it('does not query events when the production Staff revalidator denies admission', async () => {
-    assertCurrent.mockImplementationOnce(
-      new StaffSessionRevalidator().assertCurrent,
+    const revalidator = new StaffSessionRevalidator();
+    const readCurrent = vi.spyOn(revalidator, 'readCurrent');
+    assertCurrent.mockImplementationOnce((manager, session) =>
+      revalidator.assertCurrent(manager, session),
     );
     await expect(read()).rejects.toBeInstanceOf(ForbiddenException);
     expect(assertCurrent).toHaveBeenCalledExactlyOnceWith(manager, staff);
+    expect(readCurrent).toHaveBeenCalledExactlyOnceWith(
+      manager,
+      staff.account.id,
+      staff.sessionId,
+    );
     expect(eventQuery.getOne).not.toHaveBeenCalled();
     expect(append).not.toHaveBeenCalled();
   });
