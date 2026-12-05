@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "./.tmp/smoke",
+    "incremental": false
+  },
+  "include": [
+    "src/**/*.ts",
+    "test/smoke/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    ".tmp",
+    "**/*.spec.ts",
+    "**/*.e2e-spec.ts"
+  ]
+}

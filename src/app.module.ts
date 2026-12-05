@@ -1,9 +1,22 @@
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { ConfigModule } from '@nestjs/config';
+
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
-import { ConfigModule } from '@nestjs/config';
+import { PermissionsModule } from './permissions/permissions.module.js';
+import { AuthModule } from './auth/auth.module.js';
+import { RedisModule } from './redis/redis.module.js';
+import { CustomerModule } from './customer/customer.module.js';
+import { GeographyModule } from './geography/geography.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { FilesModule } from './modules/files/files.module.js';
+import { AdminModule } from './admin/admin.module.js';
+import { StaffOnboardingModule } from './staff-onboarding/bootstrap.service.js';
+import { PricingModule } from './modules/pricing/pricing.module.js';
+import { OrdersModule } from './orders/orders.module.js';
+import { QuotesModule } from './modules/quotes/quotes.module.js';
 
 @Module({
   imports: [
@@ -11,11 +24,25 @@ import { ConfigModule } from '@nestjs/config';
       isGlobal: true,
       validate: validateEnv,
       skipProcessEnv: true,
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
     }),
 
     DatabaseModule,
+
+    PermissionsModule,
+    AuthModule,
+    RedisModule,
+    CustomerModule,
+    GeographyModule,
+    InventoryModule,
+    FilesModule,
+    CatalogModule,
+    AdminModule,
+    StaffOnboardingModule,
+    OrdersModule,
+    PricingModule,
+    QuotesModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}

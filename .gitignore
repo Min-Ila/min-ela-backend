@@ -47,6 +47,10 @@ lerna-debug.log*
 .env.*
 !.env.example
 
+# Local Postman environments may contain access tokens
+*.postman_environment.json
+postman_environment.json
+
 
 # temp directory
 .temp
@@ -60,3 +64,5 @@ pids
 
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+
+/docs/internal/
