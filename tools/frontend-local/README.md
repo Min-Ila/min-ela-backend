@@ -6,7 +6,7 @@ Opening a gate does not supply missing providers. Live file publication, externa
 
 ## Windows native
 
-Use Node 24, Windows PowerShell 5.1, the installed PostgreSQL 18 binaries (`pg_ctl.exe` in PATH), and the installed Memurai binaries in `C:\Program Files\Memurai`. Docker, WSL, OpenSSL, and new Windows services are unnecessary. Run from the repository root.
+Use Node 24, Windows PowerShell 5.1 or PowerShell 7 on Windows, the installed PostgreSQL 18 binaries (`pg_ctl.exe` in PATH), and the installed Memurai binaries in `C:\Program Files\Memurai`. Docker, WSL, OpenSSL, and new Windows services are unnecessary. Run from the repository root.
 
 ```powershell
 npm ci
@@ -16,7 +16,7 @@ npm run build
 .\tools\frontend-local\windows.ps1 -Action Start -Bootstrap
 ```
 
-`Setup` creates or reuses a current-user-only profile at `%LOCALAPPDATA%\MinIla-FrontendLocal-R0`, starts separate PostgreSQL and Memurai processes on `127.0.0.1:15432` and `127.0.0.1:16379`, and applies pending migrations only to the named frontend database. The profile stores DPAPI-protected passwords and a password-protected TLS PFX. `Trust` imports only its public certificate into the current user's Windows trusted root store. Run it again after `Setup` renews an expiring certificate. `Start` can restart the two isolated stores after shutdown. The existing PostgreSQL and Memurai services stay in place.
+`Setup` creates or reuses a current-user-only profile at `%LOCALAPPDATA%\MinIla-FrontendLocal-R0`, starts separate PostgreSQL and Memurai processes on `127.0.0.1:15432` and `127.0.0.1:16379`, and applies pending migrations only to the named frontend database. On both PowerShell editions the profile is created with its restricted ACL in place and validated before writing credentials. The profile stores DPAPI-protected passwords and a password-protected TLS PFX. `Trust` imports only its public certificate into the current user's Windows trusted root store. Run it again after `Setup` renews an expiring certificate. `Start` can restart the two isolated stores after shutdown. The existing PostgreSQL and Memurai services stay in place.
 
 Open `https://127.0.0.1:3443`. In a second PowerShell terminal, run:
 
@@ -33,6 +33,18 @@ The smoke command trusts only the profile's public certificate for these request
 The native scripts refuse to take over occupied ports and retain the isolated database and certificate between starts. If your PowerShell execution policy blocks local scripts, follow your organization's approved policy for running this reviewed script.
 
 ### Disposable Admin and frontend
+
+For automated first-time activation on Windows, start a new isolated profile with `-Action Start -Bootstrap`, then run `-Action Provision` in a second terminal. Include `-FreshProfile` on both commands if using the alternate profile. For the default profile with a separate portal, set the same `LOCAL_FRONTEND_PORTAL_PORT` in both terminals. Choose the password at the masked prompt and keep it in your local password manager. Provision uses the regular onboarding endpoints, including contact proofs and TOTP confirmation. It stores the TOTP enrollment URI in the profile root as `admin-totp.dpapi`. An existing enrollment file causes Provision to stop. If activation fails after enrollment, keep the protected file and check the profile before retrying.
+
+To import the TOTP enrollment, use the same Windows account that ran Provision. Open a private terminal without transcription, substitute the profile name if needed, and import the URI into your local authenticator. The last line intentionally reveals the URI in that terminal. Close it after import and keep the URI out of logs, chat, source control, and frontend configuration.
+
+```powershell
+$profile = Join-Path $env:LOCALAPPDATA 'MinIla-FrontendLocal-R0'
+$enrollment = ConvertTo-SecureString (Get-Content -LiteralPath (Join-Path $profile 'admin-totp.dpapi') -Raw).Trim()
+[Net.NetworkCredential]::new('', $enrollment).Password
+```
+
+After automated activation, use the browser sign-in in step 4 below. Steps 1–3 are for manual activation on a new profile.
 
 Use `-Bootstrap` only for first-time provisioning. Restart with `-Action Start` so the enrolled account and its MFA key survive. The profile's private `staff` subdirectory contains `bootstrap.json` and the captured `email-proof.json` and `phone-proof.json` files after requesting each proof. Use their values in the local browser only. Do not copy the files, password, proof codes, or TOTP setup URI into logs or source control. The local identity is `frontend-admin@example.test` and the operator chooses its password on the fixture password page.
 
@@ -66,6 +78,30 @@ npm run build
 `-FreshProfile` sets the Staff portal origin to `https://127.0.0.1:3444`. Serve the frontend there and proxy `/v1` and `/__local/identity` to `https://127.0.0.1:3445`. Preserve the portal Host and Origin and verify upstream TLS using `%LOCALAPPDATA%\MinIla-FrontendLocal-Fresh\loopback.cer`. The local identity password forms use `Referrer-Policy: strict-origin` so form submissions retain the portal Origin without sending the referring URL path or query.
 
 In another terminal, run `.\tools\frontend-local\windows.ps1 -Action Smoke -FreshProfile` for direct HTTPS checks against the backend using the portal Host. Open `https://127.0.0.1:3444` in the browser and follow the interactive onboarding steps above using `%LOCALAPPDATA%\MinIla-FrontendLocal-Fresh\staff`. Omit `-Bootstrap` after activation. To stop the new stack, press Ctrl+C in its terminal, then run `.\tools\frontend-local\windows.ps1 -Action Stop -FreshProfile`.
+
+If PostgreSQL port 15433 is already in use, identify the listener and any directly associated Windows service before deciding who owns it:
+
+```powershell
+Get-NetTCPConnection -LocalPort 15433 -State Listen | ForEach-Object {
+  $owner = $_.OwningProcess
+  Get-CimInstance Win32_Process -Filter "ProcessId=$owner" |
+    Select-Object ProcessId, ParentProcessId, Name, ExecutablePath
+  Get-CimInstance Win32_Service -Filter "ProcessId=$owner" |
+    Select-Object Name, DisplayName, State
+}
+```
+
+PostgreSQL may be a child of a service wrapper. If the listener has no direct service match, use its parent PID to identify the wrapper. If the owner has authorized database access, `SHOW data_directory` on that instance confirms the cluster path. A missing frontend-local profile does not make the listener disposable. Leave it running and choose a free dedicated port for the new profile:
+
+```powershell
+.\tools\frontend-local\windows.ps1 -Action Setup -FreshProfile -PostgresPort 15434
+.\tools\frontend-local\windows.ps1 -Action Trust -FreshProfile -PostgresPort 15434
+.\tools\frontend-local\windows.ps1 -Action Start -FreshProfile -PostgresPort 15434 -Bootstrap
+```
+
+Pass the same `-PostgresPort` override on subsequent commands for that profile, including `Stop`. This changes only the isolated PostgreSQL port. Vite still listens on 3444 and the backend on 3445.
+
+For Vite, copy [vite-https.example.mjs](vite-https.example.mjs) into the frontend and call its `localFrontendHttps` helper as the `server` value in the existing Vite configuration. Point `backendCertificate` to the public `loopback.cer` and supply the frontend PFX and its password from the current process. The helper uses the public certificate as the upstream CA, keeps TLS verification enabled, and preserves the portal Host. On the same Windows account, the fresh profile's `loopback.pfx` and DPAPI-protected `tls.dpapi` can also supply Vite's listener. Keep the PFX, decrypted passphrase, and enrollment URI private. With a separate frontend certificate, use that certificate for Vite's listener and keep the backend's public certificate as the upstream CA.
 
 For Docker, use the commands in the next section in a fresh PowerShell terminal with these exact substitutions. Use only one stack on these alternate ports at a time.
 

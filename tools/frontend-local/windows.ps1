@@ -1,10 +1,12 @@
 #requires -Version 5.1
 param(
   [Parameter(Mandatory)]
-  [ValidateSet('Setup', 'Start', 'Stop', 'Trust', 'Smoke')]
+  [ValidateSet('Setup', 'Start', 'Stop', 'Trust', 'Smoke', 'Provision')]
   [string] $Action,
   [switch] $Bootstrap,
-  [switch] $FreshProfile
+  [switch] $FreshProfile,
+  [ValidateRange(1024, 65535)]
+  [int] $PostgresPort
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,16 +19,20 @@ $redisState = Join-Path $redisData 'process.json'
 $certificate = Join-Path $profileRoot 'loopback.cer'
 $pfx = Join-Path $profileRoot 'loopback.pfx'
 $database = 'min_ela_frontend_local'
-$pgPort = if ($FreshProfile) { 15433 } else { 15432 }
+$pgPort = if ($PSBoundParameters.ContainsKey('PostgresPort')) { $PostgresPort }
+  elseif ($FreshProfile) { 15433 } else { 15432 }
 $redisPort = if ($FreshProfile) { 16380 } else { 16379 }
 $httpsPort = if ($FreshProfile) { 3445 } else { 3443 }
 $portalPort = if ($FreshProfile) { 3444 } else { $env:LOCAL_FRONTEND_PORTAL_PORT }
+if ($pgPort -in @(5432, 6379, $redisPort, $httpsPort, $portalPort)) {
+  throw 'Choose a dedicated PostgreSQL loopback port distinct from the portal, backend, and Redis.'
+}
 $pgCtl = (Get-Command pg_ctl.exe).Source
 $pgBin = Split-Path $pgCtl
 $memurai = Join-Path $env:ProgramFiles 'Memurai\memurai.exe'
 $redisCli = Join-Path $env:ProgramFiles 'Memurai\memurai-cli.exe'
 
-if ($Action -in @('Setup', 'Start') -and $env:NODE_ENV -and $env:NODE_ENV -ne 'development') {
+if ($Action -in @('Setup', 'Start', 'Provision') -and $env:NODE_ENV -and $env:NODE_ENV -ne 'development') {
   throw 'Run this profile from a development PowerShell session.'
 }
 if ([IO.Path]::GetFullPath($profileRoot).StartsWith("$repo\", [StringComparison]::OrdinalIgnoreCase)) {
@@ -69,7 +75,11 @@ function Initialize-Profile {
     $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
       $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'
     ))
-    [IO.Directory]::CreateDirectory($profileRoot, $acl) | Out-Null
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+      [IO.FileSystemAclExtensions]::CreateDirectory($acl, $profileRoot) | Out-Null
+    } else {
+      [IO.Directory]::CreateDirectory($profileRoot, $acl) | Out-Null
+    }
   }
 }
 
@@ -227,6 +237,41 @@ if ($Action -eq 'Smoke') {
   $smokeHostPort = if ($portalPort) { $portalPort } else { $httpsPort }
   & node (Join-Path $PSScriptRoot 'windows-smoke.mjs') $certificate $httpsPort $smokeHostPort
   if ($LASTEXITCODE) { throw 'Native HTTPS smoke test failed.' }
+  return
+}
+
+if ($Action -eq 'Provision') {
+  $staff = Join-Path $profileRoot 'staff'
+  $enrollment = Join-Path $profileRoot 'admin-totp.dpapi'
+  if (Test-Path -LiteralPath $enrollment) {
+    throw 'This profile already has a saved Admin enrollment. Use the existing account or a separate profile.'
+  }
+  $password = Read-Host 'Choose a password for the local test administrator (12 to 128 characters)' -AsSecureString
+  $portal = if ($portalPort) { $portalPort } else { $httpsPort }
+  try {
+    $encodedPassword = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(
+      [Net.NetworkCredential]::new('', $password).Password
+    ))
+    $result = $encodedPassword |
+      & node (Join-Path $PSScriptRoot 'staff-smoke.mjs') $certificate $staff $httpsPort $portal --provision
+    $exitCode = $LASTEXITCODE
+    if ($result -match '^otpauth://totp/') {
+      $uri = ConvertTo-SecureString $result -AsPlainText -Force
+      try {
+        ConvertFrom-SecureString $uri | Set-Content -LiteralPath $enrollment -Encoding ASCII
+      } finally {
+        $uri.Dispose()
+      }
+    }
+    if ($exitCode -ne 0 -or !(Test-Path -LiteralPath $enrollment)) {
+      throw 'Admin provisioning did not finish. Check the private profile before attempting setup again.'
+    }
+    Write-Output 'Local Admin activated. Import the DPAPI-protected TOTP enrollment as described in the README.'
+  } finally {
+    $encodedPassword = $null
+    $result = $null
+    $password.Dispose()
+  }
   return
 }
 
