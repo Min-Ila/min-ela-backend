@@ -456,10 +456,13 @@ describe('Customer disclosure transactions and SQL', () => {
   });
 
   it('uses the production session seam to deny unavailable or revoked admission before lookup', async () => {
-    sessionCheck.mockImplementation(
-      StaffSessionRevalidator.prototype.assertCurrent,
+    const revalidator = new StaffSessionRevalidator();
+    const readCurrent = vi.spyOn(revalidator, 'readCurrent');
+    sessionCheck.mockImplementationOnce((manager, session) =>
+      revalidator.assertCurrent(manager, session),
     );
     await expect(reveal()).rejects.toMatchObject({ status: 403 });
+    expect(readCurrent).toHaveBeenCalledTimes(1);
     expect(
       query.mock.calls.some(([sql]) => sql.includes('FROM "users" "customer"')),
     ).toBe(false);

@@ -984,9 +984,8 @@ describe('Furniture Moving routing and pricing contract', () => {
     const result = await f.calculateSubtotal();
 
     expect(f.fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(f.fetchMock.mock.calls[0]![0])).toContain(
-      '36.3,33.5;36.3,33.6',
-    );
+    const [url] = f.fetchMock.mock.calls[0]!;
+    expect(url instanceof URL ? url.href : url).toContain('36.3,33.5;36.3,33.6');
     expect(f.ctx.dataSource.transaction).toHaveBeenCalledTimes(2);
     expect(f.ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(4);
     expect(f.calculate).toHaveBeenCalledTimes(1);
