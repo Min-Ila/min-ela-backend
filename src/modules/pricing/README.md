@@ -46,7 +46,10 @@ With `NODE_ENV=development` and matching local database environment variables,
 preview with `node dist/database/seeds/pricing-development.run.js <database>`.
 Add `--apply` to insert missing fixture keys. The script previews 24 tariff
 keys, preserves existing history, and stops when a key lacks an active
-compatible version. It does not activate Catalog records or insert tax rates.
+compatible version. It does not activate Catalog records. With
+`DEMO_CUSTOMER_FLOW=true` it also provisions the missing demo-only
+`DEMO_SERVICE_TAX` at 5%, preserving existing tax history. This is not an
+approved production tax rate.
 
 For a disposable Furniture Moving check, activate the seeded Furniture Moving
 service in that fixture database. One trip, 10 km by road, origin floor 3 with

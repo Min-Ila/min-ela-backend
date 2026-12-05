@@ -9,6 +9,7 @@ import type {
   Charge,
   TransportCharge,
 } from '../pricing/box-rental-calculations.js';
+import type { DemoStorageTarget } from './demo-storage-price.js';
 import { QuoteLineType, QuoteLineSource } from './quote.enums.js';
 import {
   asFourDecimals,
@@ -88,22 +89,30 @@ export function buildCustomerQuoteLines(
   pricing: CustomerPricingResult,
   targets: readonly LineTarget[],
   tax: TaxCalculationResult,
+  storage?: DemoStorageTarget,
 ) {
   if (pricing.serviceSlug === 'furniture-moving') {
     const b = pricing.breakdown;
-    const result = buildRateQuoteLines(quoteId, pricing, targets, tax, {
-      distance: b.distance,
-      trip_count: b.tripCount,
-      origin: b.origin,
-      destination: b.destination,
-    });
+    const result = buildRateQuoteLines(
+      quoteId,
+      pricing,
+      targets,
+      tax,
+      {
+        distance: b.distance,
+        trip_count: b.tripCount,
+        origin: b.origin,
+        destination: b.destination,
+      },
+      storage,
+    );
     return {
       ...result,
       depositTotal: '0.0000',
       grandTotal: result.serviceTotal,
     };
   }
-  return buildBoxQuoteLines(quoteId, pricing, targets, tax);
+  return buildBoxQuoteLines(quoteId, pricing, targets, tax, storage);
 }
 
 function buildBoxQuoteLines(
@@ -111,18 +120,26 @@ function buildBoxQuoteLines(
   pricing: BoxResult,
   targets: readonly LineTarget[],
   tax: TaxCalculationResult,
+  storage?: DemoStorageTarget,
 ) {
   const b = pricing.breakdown;
-  const result = buildRateQuoteLines(quoteId, pricing, targets, tax, {
-    box_quantity: b.boxQuantity,
-    planned_rental_days: b.timing.billableDays,
-    ...(pricing.serviceSlug === 'box-rental-moving'
-      ? {
-          trips_per_stage: pricing.breakdown.tripsPerStage,
-          safe_vehicle_capacity: pricing.breakdown.safeVehicleCapacity,
-        }
-      : {}),
-  });
+  const result = buildRateQuoteLines(
+    quoteId,
+    pricing,
+    targets,
+    tax,
+    {
+      box_quantity: b.boxQuantity,
+      planned_rental_days: b.timing.billableDays,
+      ...(pricing.serviceSlug === 'box-rental-moving'
+        ? {
+            trips_per_stage: pricing.breakdown.tripsPerStage,
+            safe_vehicle_capacity: pricing.breakdown.safeVehicleCapacity,
+          }
+        : {}),
+    },
+    storage,
+  );
   const deposit = b.requiredRefundableDeposit;
   const source = pricing.rateSources.find(
     (r) =>

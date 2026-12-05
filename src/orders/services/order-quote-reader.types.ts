@@ -15,6 +15,13 @@ export interface ReadFurnitureQuoteCommand {
   readonly expectedVersion: number;
 }
 
+/** Validated calendar selection, never a customer-supplied price. */
+export interface QuoteStorageSelection {
+  readonly storageStartDate: string;
+  readonly storageEndDate: string;
+  readonly storageDays: number;
+}
+
 /** Orders-owned facts; additional issuance policies must be checked by their owners. */
 export interface FurnitureQuoteOrderFacts extends OwnedQuoteOrderReference {
   readonly version: number;
@@ -30,6 +37,7 @@ export interface FurnitureQuoteOrderFacts extends OwnedQuoteOrderReference {
   readonly approvedTripCount?: number;
   readonly assessmentRequestVersion?: number;
   readonly hasAdditionalServices: false;
+  readonly storage?: QuoteStorageSelection;
   readonly origin: FurnitureMovingLocationFacts & { readonly stopId: string };
   readonly destination: FurnitureMovingLocationFacts & {
     readonly stopId: string;
@@ -62,6 +70,7 @@ export type BoxQuoteOrderFacts = OwnedQuoteOrderReference & {
   readonly serviceId: number;
   readonly submissionReady: true;
   readonly boxQuantity: number;
+  readonly storage?: QuoteStorageSelection;
   readonly calculator:
     | import('../box-calculator/box-calculator-estimator.js').BoxCalculatorSnapshot
     | null;

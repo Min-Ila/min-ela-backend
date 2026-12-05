@@ -39,6 +39,7 @@ import type { OrderGeographyPort } from './order-geography.port.js';
 import { updateDraftAggregate, versionConflict } from './draft-update.js';
 import type { DraftDetailsResponseDto } from '../dto/draft-details-response.dto.js';
 import { readDraftDetails } from './draft-details.js';
+import { projectStorageQuoteSelection } from './storage-quote-selection.js';
 import { projectBoxQuoteFacts } from './box-quote-facts.js';
 import { readProgressedOrderDetails } from './order-details.js';
 import { readCustomerTimeline } from './order-timeline.js';
@@ -886,7 +887,11 @@ export class OrdersService {
         ),
       );
       assertFurnitureMovingQuoteReadiness(details);
-      toFurnitureMovingBaseFacts(details, null);
+      toFurnitureMovingBaseFacts(
+        details,
+        null,
+        this.demo?.isEnabled() === true,
+      );
       if (details.extraComponentCodes.length || order.packageId !== null) {
         throw new BusinessException(
           'QUOTE_FLOW_UNSUPPORTED',
@@ -1147,6 +1152,7 @@ export class OrdersService {
       Object.assign({}, this.toSummary(order), details),
       policy.kind,
       stops,
+      true,
     );
   }
 
@@ -1164,12 +1170,21 @@ export class OrdersService {
         ? assessment.approvedTripCount
         : DEMO_ASSESSMENT_TRIP_COUNT;
     if (assessment) assertFurnitureMovingQuoteReadiness(details);
+    const allowDemoStorage = this.demo?.isEnabled() === true;
     const facts = assessment
-      ? toFurnitureMovingBaseFacts(details, {
-          flow: 'CONSULTATION' as const,
-          approvedCount: approvedTripCount,
-        })
-      : toFurnitureMovingSingleTripFacts(details);
+      ? toFurnitureMovingBaseFacts(
+          details,
+          {
+            flow: 'CONSULTATION' as const,
+            approvedCount: approvedTripCount,
+          },
+          allowDemoStorage,
+        )
+      : toFurnitureMovingSingleTripFacts(details, allowDemoStorage);
+    const storage = projectStorageQuoteSelection(
+      details.temporaryStorage,
+      allowDemoStorage,
+    );
     if (details.extraComponentCodes.length !== 0 || order.packageId !== null) {
       throw new BusinessException(
         'QUOTE_FLOW_UNSUPPORTED',
@@ -1222,6 +1237,7 @@ export class OrdersService {
           }
         : {}),
       hasAdditionalServices: false,
+      ...(storage ? { storage } : {}),
       origin: { ...facts.origin, stopId: pickup.id },
       destination: { ...facts.destination, stopId: dropoff.id },
       movingWindow: { ...movingWindow },

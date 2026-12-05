@@ -45,7 +45,7 @@ Quotes owns the production CUS-016 orchestration:
    immutable quote issuance. Never treat the pre-tax subtotal as a final quote.
 
 Inspection requests require an approved assessment; requested temporary storage
-requires manual pricing. The integration tests in draft-details.spec.ts use the
+requires manual pricing outside the opt-in customer demo. The integration tests in draft-details.spec.ts use the
 real routing and PricingService code with deterministic mock OSRM and rate data.
 They do not require Docker, create a quote, mutate the database, or prove a
 live OSRM connection.
@@ -54,7 +54,8 @@ live OSRM connection.
 to the exported `OrderQuoteReader`, Geography, Pricing, Audit and Idempotency
 providers. It exposes the Customer quote request, history, detail and rejection
 routes. The temporary development policy uses a one-year expiry,
-`DEVELOPMENT_HALF_UP` and `NON_TAXABLE` treatment. Production issuance requires
+`DEVELOPMENT_HALF_UP` and the development tax policy (5% illustrative seeded rate
+when the demo flag is enabled, otherwise zero). Production issuance requires
 Finance-approved policy.
 Booking and later status transitions remain separate. Any future non-FK
 reference writer must coordinate with the existing order-row locking protocol;
@@ -126,7 +127,8 @@ quote at the current version; no duplicate status event/version increment is
 written. The legacy draft-edit and draft-only inspection methods are unchanged.
 A same-key replay performs only authorization, not another transition. All
 quote, line, order, history, audit and idempotency writes commit together.
-The development fixture allows end-to-end issuance with zero tax. Production
+The development fixture allows end-to-end issuance with the seeded illustrative
+service tax when opted in, otherwise zero tax. Production
 issuance remains closed pending Finance policy. Resource reservation and
 confirmation are later workflows.
 
@@ -160,5 +162,6 @@ The opt-in development path rechecks each planned box stop, the Catalog and
 local draft requirements before issuing or accepting the quote. It exposes
 selected quantity, optional calculator history, packing and the saved phase
 windows via OrderQuoteReader only. Existing quote endpoints and atomic
-Orders history/confirmation transitions are reused. Storage requests remain
-manual-price-required; neither Orders nor the calculator invents a price.
+Orders history/confirmation transitions are reused. Flag-enabled storage facts
+carry only validated dates and duration; Quotes owns the provisional pricing.
+Flag-off storage requires manual pricing.

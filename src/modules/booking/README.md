@@ -2,8 +2,8 @@
 
 Booking orchestrates the existing Orders, Quotes, Pricing, Geography, Audit and
 Idempotency contracts. This increment supports Furniture Moving Single Trip and the opt-in customer
-inspection path without add-ons/storage, plus Box Rental and Box Rental + Moving
-(with optional PACKING) using the existing final quote flow.
+inspection path, plus Box Rental and Box Rental + Moving (with optional PACKING)
+using the existing final quote flow, including optional temporary storage.
 See [assessment request](../assessments/README.md) for CUS-024.
 
 Enable `DEMO_CUSTOMER_FLOW=true` in the normal local development `.env`.
@@ -69,8 +69,9 @@ REJECT when enabled; estimate and expired quotes cannot be accepted.
 - Auth and the existing `quotes.accept OWN` permission remain mandatory.
 - Lock order before quote, validate version, ownership, state, expiry and
   current request hash, then reprice using the exact issuance calculation.
-- External OSRM routing is outside the database transaction. No fake price or
-  route is introduced; valid tariff fixtures and functioning OSRM are required.
+- External OSRM routing is outside the database transaction. Valid tariff and
+  demo tax fixtures and functioning OSRM are required. Optional storage uses
+  the explicitly gated 200/day development policy and immutable terms.
 - If commercial terms change (amounts/line structure/rate provenance), return 409
   without accepting; the customer must refresh/request a replacement quote.
 - Quote acceptance, order version/status/confirmedAt/acceptedQuoteId, status
@@ -82,7 +83,7 @@ REJECT when enabled; estimate and expired quotes cannot be accepted.
 - Disabling the flag hides new acceptance operations but does not erase orders
   already confirmed in the local demonstration database. Use an isolated
   development database, never copy those records into production.
-- Actual inspection/reporting, storage, Full Moving and actual resource
+- Actual inspection/reporting, storage execution, Full Moving and actual resource
   orchestration remain separate work. This does not claim production booking
   readiness or implement execution after confirmation.
 

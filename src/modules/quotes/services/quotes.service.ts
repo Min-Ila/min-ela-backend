@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import type { EntityManager, FindOptionsSelect } from 'typeorm';
@@ -310,13 +311,20 @@ export class QuotesService {
     route: CustomerQuoteRoutes,
   ): Promise<void> {
     const asOf = await this.databaseNow(manager);
-    const { priced, targets, tax } = await this.issuance.calculateOffer(
-      projectCustomerQuoteOrder(order, command),
-      route,
-      asOf,
-      manager,
+    const { priced, targets, tax, storage } =
+      await this.issuance.calculateOffer(
+        projectCustomerQuoteOrder(order, command),
+        route,
+        asOf,
+        manager,
+      );
+    const current = buildCustomerQuoteLines(
+      quote.id,
+      priced,
+      targets,
+      tax,
+      storage,
     );
-    const current = buildCustomerQuoteLines(quote.id, priced, targets, tax);
     const saved = await manager.getRepository(QuoteLineEntity).find({
       where: { quoteId: quote.id },
       order: { lineNo: 'ASC' },
@@ -331,6 +339,10 @@ export class QuotesService {
       quote.surchargeTotal !== '0.0000' ||
       quote.discountTotal !== '0.0000' ||
       quote.depositTotal !== current.depositTotal ||
+      !isDeepStrictEqual(
+        quote.componentsSnapshot?.storage_terms,
+        storage?.terms,
+      ) ||
       !sameFurnitureQuoteLines(saved, current.lines)
     ) {
       throw new BusinessException(

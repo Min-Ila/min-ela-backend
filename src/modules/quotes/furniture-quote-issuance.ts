@@ -53,6 +53,10 @@ import {
   BOX_MOVING_QUOTE_ENGINE_VERSION,
   type CustomerQuoteRoutes,
 } from './box-quote-facts.js';
+import {
+  demoStorageTarget,
+  type DemoStorageTarget,
+} from './demo-storage-price.js';
 import { QuoteStatus, QuoteType } from './quote.enums.js';
 
 export const FURNITURE_QUOTE_ENGINE_VERSION = 'furniture-single-trip-v1';
@@ -220,9 +224,14 @@ export function projectCustomerQuoteOrder(
   order: CustomerQuoteFacts,
   command: Pick<IssueFurnitureQuote, 'orderId' | 'expectedVersion'>,
 ) {
-  return order.serviceSlug === ServiceSlug.FURNITURE_MOVING
-    ? projectFurnitureQuoteOrder(order, command)
-    : projectBoxQuoteOrder(order, command);
+  const base =
+    order.serviceSlug === ServiceSlug.FURNITURE_MOVING
+      ? projectFurnitureQuoteOrder(order, command)
+      : projectBoxQuoteOrder(order, command);
+  return {
+    ...base,
+    ...(order.storage ? { storage: { ...order.storage } } : {}),
+  };
 }
 export function customerQuoteEngineVersion(order: CustomerQuoteFacts) {
   if (order.serviceSlug === ServiceSlug.FURNITURE_MOVING)
@@ -317,6 +326,7 @@ export class FurnitureQuoteIssuance {
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
+    demoStorageTarget(ready.storage, this.demo?.isEnabled() === true);
     const orderSnapshot = projectCustomerQuoteOrder(ready, normalized);
     const hash = furnitureRequestHash(orderSnapshot);
     const route = await collectCustomerQuoteRoutes(ready, this.routing);
@@ -413,15 +423,15 @@ export class FurnitureQuoteIssuance {
         HttpStatus.CONFLICT,
       );
     }
-    const first = projectFurnitureQuoteOrder(ready, job);
+    const first = projectCustomerQuoteOrder(ready, job);
     const hash = furnitureRequestHash(first);
-    const route = await this.routing.getRoute(first.origin, first.destination);
+    const route = await this.routing.getRoute(ready.origin, ready.destination);
     const operationId = randomUUID();
     // An order lock and the version-bound REQUESTED marker are the durable
     // deduplication boundary. No fake customer identity or idempotency key.
     return this.source.transaction('REPEATABLE READ', async (manager) => {
       const locked = await orders.lockDemoAssessment(job, manager);
-      const snapshot = projectFurnitureQuoteOrder(locked, job);
+      const snapshot = projectCustomerQuoteOrder(locked, job);
       if (
         locked.customerId !== job.customerId ||
         locked.status !== OrderStatus.AWAITING_INSPECTION ||
@@ -456,12 +466,8 @@ export class FurnitureQuoteIssuance {
     const [{ asOf }]: { asOf: Date }[] = await manager.query(
       'SELECT clock_timestamp() AS "asOf"',
     );
-    const { priced, targets, tax, expiresAt } = await this.calculateOffer(
-      snapshot,
-      route,
-      asOf,
-      manager,
-    );
+    const { priced, targets, tax, expiresAt, storage } =
+      await this.calculateOffer(snapshot, route, asOf, manager);
     const issuedVersion =
       locked.status === OrderStatus.AWAITING_APPROVAL
         ? locked.version
@@ -485,6 +491,7 @@ export class FurnitureQuoteIssuance {
       targets,
       tax,
       attribution,
+      storage,
     );
     if ((await markIssued()) !== issuedVersion) {
       throw new BusinessException(
@@ -507,7 +514,12 @@ export class FurnitureQuoteIssuance {
     targets: ReturnType<typeof customerQuoteTargets>;
     tax: Parameters<typeof buildCustomerQuoteLines>[3];
     expiresAt: Date;
+    storage?: DemoStorageTarget;
   }> {
+    const storage = demoStorageTarget(
+      snapshot.storage,
+      this.demo?.isEnabled() === true,
+    );
     let input: PricingCalculationInput;
     if (
       snapshot.service_slug === ServiceSlug.FURNITURE_MOVING &&
@@ -589,11 +601,12 @@ export class FurnitureQuoteIssuance {
       );
     }
     const targets = customerQuoteTargets(priced);
+    const taxTargets = storage ? [...targets, storage] : targets;
     const policy = await this.policy.resolve(
       {
         serviceId: snapshot.service_id,
         asOf,
-        chargeKinds: targets.map(({ charge }) => charge.kind),
+        chargeKinds: taxTargets.map(({ charge }) => charge.kind),
       },
       manager,
     );
@@ -610,7 +623,7 @@ export class FurnitureQuoteIssuance {
       );
     }
 
-    const taxLines = targets.map(
+    const taxLines = taxTargets.map(
       ({ id, charge }): TaxCalculationInput['lines'][number] => {
         const treatment = policy.taxByChargeKind?.[charge.kind];
 
@@ -667,7 +680,7 @@ export class FurnitureQuoteIssuance {
       { currencyCode: 'SYP', asOf, lines: taxLines },
       manager,
     );
-    return { priced, targets, tax, expiresAt: policy.expiresAt };
+    return { priced, targets, tax, expiresAt: policy.expiresAt, storage };
   }
 
   private async begin(
@@ -714,6 +727,7 @@ export class FurnitureQuoteIssuance {
     targets: Parameters<typeof buildCustomerQuoteLines>[2],
     tax: Parameters<typeof buildCustomerQuoteLines>[3],
     attribution: { requestId: string } | { operationId: string },
+    storage?: DemoStorageTarget,
   ): Promise<IssuedFurnitureQuote> {
     const quoteId = randomUUID();
     const {
@@ -723,7 +737,7 @@ export class FurnitureQuoteIssuance {
       serviceTotal,
       depositTotal,
       grandTotal,
-    } = buildCustomerQuoteLines(quoteId, priced, targets, tax);
+    } = buildCustomerQuoteLines(quoteId, priced, targets, tax, storage);
     const quotes = manager.getRepository(QuoteEntity);
     const last = await quotes.findOne({
       where: { orderId: order.orderId },
@@ -774,6 +788,7 @@ export class FurnitureQuoteIssuance {
       packageSnapshot: null,
       componentsSnapshot: {
         schema_version: 1,
+        ...(storage ? { storage_terms: storage.terms } : {}),
         selections:
           order.serviceSlug === ServiceSlug.BOX_RENTAL_MOVING &&
           order.packingByCompany

@@ -11,6 +11,8 @@ import type {
 } from '../pricing/pricing.service.js';
 import type { RateType, PricingUnit } from '../pricing/rate-registry.js';
 import type { QuoteLineEntity } from './entities/quote-line.entity.js';
+import { DEMO_SERVICE_TAX_CODE } from '../../demo/demo-tax-fixture.js';
+import type { DemoStorageTarget } from './demo-storage-price.js';
 import { QuoteLineSource, QuoteLineType } from './quote.enums.js';
 
 type FurnitureResult = Extract<
@@ -254,6 +256,7 @@ export function buildRateQuoteLines(
   targets: readonly LineTarget[],
   tax: TaxCalculationResult,
   details: Record<string, unknown>,
+  storage?: DemoStorageTarget,
 ): {
   lines: QueryDeepPartialEntity<QuoteLineEntity>[];
   subtotal: string;
@@ -367,6 +370,36 @@ export function buildRateQuoteLines(
     pricingMismatch('Allocated service lines do not match Pricing subtotal');
   }
 
+  if (storage) {
+    const amount = asFourDecimals(storage.charge.exactAmount);
+    const classification = taxByTarget.get(storage.id)?.classification;
+    if (amount === null || !classification)
+      pricingMismatch('Missing storage amount or tax classification');
+    subtotal += amount;
+    lines.push({
+      id: storage.id,
+      quoteId,
+      lineNo: lines.length + 1,
+      lineType: QuoteLineType.BASE,
+      sourceType: QuoteLineSource.CODE,
+      rateType: null,
+      priceRateId: null,
+      taxRateId: null,
+      targetLineId: null,
+      descriptionSnapshot: 'Temporary storage',
+      pricingUnit: 'PER_DAY',
+      quantity: quoteMoney(BigInt(storage.terms.billing_days) * 10_000n),
+      unitPrice: storage.terms.daily_rate.amount,
+      lineTotal: quoteMoney(amount),
+      calculationSnapshot: {
+        schema_version: 1,
+        kind: storage.charge.kind,
+        tax_classification: classification,
+        storage_terms: storage.terms,
+      },
+    });
+  }
+
   // Pricing rounds each tax line independently.
   // Preserve those rounded values and sum them without aggregate re-rounding.
   let taxTotal = 0n;
@@ -396,7 +429,10 @@ export function buildRateQuoteLines(
       priceRateId: null,
       taxRateId: result.taxRateId,
       targetLineId: result.targetLineId,
-      descriptionSnapshot: 'Tax ' + result.taxCode,
+      descriptionSnapshot:
+        result.taxCode === DEMO_SERVICE_TAX_CODE
+          ? 'Service tax'
+          : 'Tax ' + result.taxCode,
       pricingUnit: null,
       quantity: null,
       unitPrice: null,

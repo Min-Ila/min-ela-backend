@@ -7,6 +7,7 @@ import type { OrderEntity } from '../entities/order.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import { assertFurnitureMovingQuoteReadiness } from './furniture-moving-quote-facts.js';
+import { projectStorageQuoteSelection } from './storage-quote-selection.js';
 import type { BoxQuoteOrderFacts } from './order-quote-reader.types.js';
 
 export function projectBoxQuoteFacts(
@@ -14,15 +15,13 @@ export function projectBoxQuoteFacts(
   details: DraftDetailsResponseDto,
   kind: 'BOX_RENTAL' | 'BOX_RENTAL_MOVING',
   persistedStops: readonly Pick<OrderStopEntity, 'id' | 'stopType'>[],
+  allowDemoStorage = false,
 ): BoxQuoteOrderFacts {
   assertFurnitureMovingQuoteReadiness(details);
-  if (details.temporaryStorage.requested) {
-    throw new BusinessException(
-      'MANUAL_PRICE_REQUIRED',
-      'Temporary storage requires manual pricing.',
-      HttpStatus.UNPROCESSABLE_ENTITY,
-    );
-  }
+  const storage = projectStorageQuoteSelection(
+    details.temporaryStorage,
+    allowDemoStorage,
+  );
   const moving = kind === 'BOX_RENTAL_MOVING';
   if (
     order.packageId !== null ||
@@ -75,6 +74,7 @@ export function projectBoxQuoteFacts(
     serviceId: order.serviceId,
     submissionReady: true as const,
     boxQuantity: details.boxQuantity!,
+    ...(storage ? { storage } : {}),
     calculator: details.boxCalculator ?? null,
     delivery: stop(OrderStopType.BOX_DELIVERY),
     collection: stop(OrderStopType.BOX_RETURN_PICKUP),

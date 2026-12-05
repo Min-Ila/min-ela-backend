@@ -33,19 +33,18 @@ provider:
   `quote_ttl_minutes`. The repository does not yet implement `SettingsModule`
   or a `system_settings` migration.
 - The rounding marker is `DEVELOPMENT_HALF_UP`.
-- Every requested charge kind is temporarily returned as `NON_TAXABLE`
-  using `DEVELOPMENT_DEFAULT_TAX_CLASSIFICATION`. This allows the frontend to
-  exercise quote issuance without waiting for Finance tax configuration.
-- Under this fixture, `taxTotal` is `0.0000` SYP and no `TAX` line is added.
-  The quote still contains its normal service lines and totals.
+- With the customer-flow flag enabled, service charges are TAXABLE using
+  the development-only DEMO_SERVICE_TAX code (default seed 5%). Pricing
+  resolves the effective tax rate and persists sourced TAX lines. Refundable
+  deposits remain outside the taxable base. Without the flag, the existing
+  development NON_TAXABLE policy remains unchanged.
 - This is a development-only test assumption, not a tax exemption or an
   approved commercial decision. Production use is rejected with
   `QUOTE_POLICY_NOT_CONFIGURED`.
 
 Finance must later replace this fixture with approved per-charge tax
 applicability, tax codes and effective rates, plus production expiry and
-rounding/reconciliation policy. Do not carry the development `NON_TAXABLE`
-classification into production.
+rounding/reconciliation policy. Do not carry either illustrative tax policy into production.
 
 ## Verification
 
@@ -72,5 +71,23 @@ DEPOSIT line; damage/loss tariff terms are frozen on that line. The request
 snapshot includes the optional calculator history and the packing choice.
 Acceptance repeats calculation, compares the request hash, line terms and
 settlement tariffs, and rejects changed terms. No new pricing formula or
-migration. See the frontend handoff for exact contracts. Storage remains
-manual-price-required until its distinct workflow is provided.
+migration. See the frontend handoff for exact contracts. Optional storage is supported by the opt-in policy described below.
+
+## Temporary storage and demo tax (T06b)
+
+Only with the non-production customer-flow flag, a server-owned storage fixture
+uses 200 SYP per calendar day (exclusive end date). This is an explicitly
+simulated substitute for the manual initial storage pricing required by ADR-MVP-04,
+not a new production tariff or manual quote attributed to staff. Selection comes
+from Orders; the charge is a separate CODE BASE line with no invented price-rate
+ID, and it is included in the normal tax calculation. The selection is hashed
+with the other request facts, and storage_terms is frozen in components_snapshot.
+Acceptance compares the same terms and amounts; no extension or storage
+completion is simulated. Flag off retains MANUAL_PRICE_REQUIRED.
+
+The existing local development pricing runner (see Pricing README) inserts a
+missing 5% DEMO_SERVICE_TAX row only with DEMO_CUSTOMER_FLOW=true. No automatic
+database writes at boot. It preserves existing tax history; the actual effective
+rate is used when pricing. Incomplete seed setup fails explicitly. The provisional
+200/day relates to existing 20/box/day, 1000/trip, and 5000–15000/package rates;
+the 5% illustration reflects a proposed sales-tax rate, not enacted law.

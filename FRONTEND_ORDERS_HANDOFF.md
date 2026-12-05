@@ -59,8 +59,8 @@ listing can filter any known status. Maximum limit is 100.
    requests a quote using the latest `expectedVersion`. With the development
    customer flow enabled, Furniture Moving Consultation/Inspection follows the
    separate CUS-024 path below. Box Rental and Box Rental + Moving also
-   use CUS-016 with the opt-in customer flow. Temporary storage and Full
-   Moving remain distinct work.
+   use CUS-016 with the opt-in customer flow, including optional temporary
+   storage. Full Moving remains distinct work.
 
 
 ## Customer Quotes (CUS-016/017/018/020)
@@ -73,9 +73,11 @@ listing can filter any known status. Maximum limit is 100.
   path first submits CUS-024 and waits for the server to issue the final quote.
   CUS-016 cannot complete a pending assessment. Box Rental and Box Rental +
   Moving (with optional PACKING) use CUS-016 with the opt-in customer flow.
-  Storage and Full Moving are separate work.
-- The development fixture applies `NON_TAXABLE`, half-up rounding and a
-  365-day expiry. Use the tax total and expiry from the response. Production
+  Optional storage uses the same quote workflow. Full Moving is separate work.
+- With `DEMO_CUSTOMER_FLOW=true`, the development seed provisions a 5%
+  illustrative service tax; refundable deposits are not taxable. The default
+  non-opted-in development flow retains zero tax. Both use half-up rounding
+  and a 365-day expiry. Use the returned tax total and expiry. Production
   issuance returns `503 QUOTE_POLICY_NOT_CONFIGURED` when the calculation
   reaches the policy check. Production requires Finance-approved tax, expiry
   and rounding rules.
@@ -251,11 +253,38 @@ money strings returned, do not calculate from the estimator, merge the
 deposit with service fees or record it as paid. The existing CUS-019
 accept operation uses expectedVersion, requestHash and consent with a fresh
 Idempotency-Key. It revalidates all phases and the tariff terms before
-atomically recording confirmation. A request containing temporary storage
-returns MANUAL_PRICE_REQUIRED rather than an incomplete price.
+atomically recording confirmation. Optional temporary storage contributes a
+separate BASE line with PER_DAY quantity and unitPrice; it never changes the
+refundable deposit.
 
-The demo requires DEMO_CUSTOMER_FLOW=true, valid seeded tariff data and a
+The demo requires DEMO_CUSTOMER_FLOW=true, valid seeded tariff and tax data and a
 running OSRM instance. The depot coordinate and moving vehicle capacity are
 explicit non-production fixtures; no actual warehouse assignment, inventory
 reservation, deposit collection or staff action takes place. Do not use this
 profile for production operations. No migration is required.
+
+### Temporary storage and financial fixtures (T06b)
+
+The same CUS-016/CUS-019 contracts support optional storage for Furniture Moving
+(including consultation), Box Rental and Box Rental + Moving. Send only the
+storage dates in the draft update, never a price or duration. End date is
+exclusive. The application derives the number of calendar days, adds a
+`Temporary storage` BASE line at the provisional 200 SYP/day rate and includes
+it in the subtotal before tax. The quote saves the selected period and agreement
+terms; acceptance rechecks the period, pricing and tax. No actual storage
+capacity, warehouse assignment, completion or extension is implemented.
+
+For local frontend setup, set `NODE_ENV=development` and
+`DEMO_CUSTOMER_FLOW=true` in .env, build, then run the existing local pricing
+runner with your actual DB_DATABASE (example: min_ela):
+
+```cmd
+node dist/database/seeds/pricing-development.run.js min_ela --apply
+```
+
+It inserts the missing demo-only `DEMO_SERVICE_TAX` default of 5% in tax_rates
+and preserves existing rate history. Other rates are unchanged. Restart the
+backend after configuring the flag. Previous unaccepted quotes may need to be
+reissued because the tax policy has changed. No new HTTP fields or migrations.
+Missing tax data is an error, not a silent zero-tax fallback. Neither 200 SYP/day
+nor 5% is an approved commercial or legal production rate.

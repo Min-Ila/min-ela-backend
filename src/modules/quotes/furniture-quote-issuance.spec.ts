@@ -1,3 +1,9 @@
+import {
+  prepareTaxCalculation,
+  type TaxCalculationInput,
+} from '../pricing/tax-calculator.js';
+import { DevelopmentQuoteIssuancePolicy } from './development-quote-issuance-policy.js';
+import { DEMO_SERVICE_TAX_CODE } from '../../demo/demo-tax-fixture.js';
 import { ConfigService } from '@nestjs/config';
 import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
 import type { DataSource, EntityManager } from 'typeorm';
@@ -87,7 +93,7 @@ const facts: FurnitureQuoteOrderFacts = {
   },
 };
 
-function setup(replay: boolean = false) {
+function setup(replay: boolean = false, demoEnabled = true) {
   const asOf = new Date('2026-12-04T10:00:00Z');
   const quotes = {
     findOne: vi.fn().mockResolvedValue(null),
@@ -160,7 +166,7 @@ function setup(replay: boolean = false) {
     new AuditService(),
     idempotency,
     new DemoCustomerFlowPolicy(
-      new ConfigService({ NODE_ENV: 'test', DEMO_CUSTOMER_FLOW: true }),
+      new ConfigService({ NODE_ENV: 'test', DEMO_CUSTOMER_FLOW: demoEnabled }),
     ),
   );
   return {
@@ -242,7 +248,10 @@ function enableSuccessfulPricing(ctx: ReturnType<typeof setup>) {
   ctx.policy.resolve.mockResolvedValue({
     rounding: 'DEVELOPMENT_HALF_UP',
     expiresAt: new Date(ctx.asOf.getTime() + 300000),
-    taxByChargeKind: { TRIP_BASE: { classification: 'NON_TAXABLE' } },
+    taxByChargeKind: {
+      TRIP_BASE: { classification: 'NON_TAXABLE' },
+      TEMPORARY_STORAGE: { classification: 'NON_TAXABLE' },
+    },
   });
   ctx.pricing.calculateTax.mockImplementation(({ lines }) => ({
     currencyCode: 'SYP',
@@ -250,6 +259,33 @@ function enableSuccessfulPricing(ctx: ReturnType<typeof setup>) {
     lines,
   }));
 }
+
+function enableDemoTax(ctx: ReturnType<typeof setup>) {
+  const policy = new DevelopmentQuoteIssuancePolicy(
+    new DemoCustomerFlowPolicy(
+      new ConfigService({ NODE_ENV: 'test', DEMO_CUSTOMER_FLOW: true }),
+    ),
+  );
+  ctx.policy.resolve.mockImplementation(policy.resolve.bind(policy));
+  const rate = {
+    id: 'demo-tax-rate',
+    code: DEMO_SERVICE_TAX_CODE,
+    ratePercent: '5.0000',
+    fromMicros: '0',
+    toMicros: null,
+    hasEnd: false,
+  };
+  ctx.pricing.calculateTax.mockImplementation((input: TaxCalculationInput) =>
+    prepareTaxCalculation(input).calculate([rate]),
+  );
+  return rate;
+}
+
+const storage = {
+  storageStartDate: '2098-12-02',
+  storageEndDate: '2098-12-05',
+  storageDays: 3,
+} as const;
 
 describe('Box services: real Pricing calculators through quote issuance and consent', () => {
   const rentalWindow = {
@@ -300,17 +336,28 @@ describe('Box services: real Pricing calculators through quote issuance and cons
       },
     };
   }
-  it.each(['box-rental', 'box-rental-moving'] as const)(
-    'issues and reprices %s with refundable deposit excluded from service/tax',
-    async (slug) => {
+  it.each([
+    ['box-rental', false],
+    ['box-rental', true],
+    ['box-rental-moving', false],
+    ['box-rental-moving', true],
+  ] as const)(
+    'issues and reprices %s (storage=%s) with refundable deposit excluded from service/tax',
+    async (slug, withStorage) => {
       const ctx = setup();
       const box: BoxQuoteOrderFacts =
         slug === 'box-rental'
-          ? { ...base, serviceSlug: slug, packingByCompany: false }
+          ? {
+              ...base,
+              serviceSlug: slug,
+              packingByCompany: false,
+              ...(withStorage ? { storage } : {}),
+            }
           : {
               ...base,
               serviceSlug: slug,
               packingByCompany: true,
+              ...(withStorage ? { storage } : {}),
               origin: facts.origin,
               destination: facts.destination,
               movingWindow: {
@@ -363,23 +410,7 @@ describe('Box services: real Pricing calculators through quote issuance and cons
           throw new Error('Unexpected calculator');
         },
       );
-      ctx.policy.resolve.mockImplementation(
-        async ({ chargeKinds }: { chargeKinds: string[] }) => ({
-          rounding: 'DEVELOPMENT_HALF_UP',
-          expiresAt: new Date(ctx.asOf.getTime() + 300000),
-          taxByChargeKind: Object.fromEntries(
-            chargeKinds.map((kind) => [
-              kind,
-              { classification: 'NON_TAXABLE' },
-            ]),
-          ),
-        }),
-      );
-      ctx.pricing.calculateTax.mockImplementation(({ lines }) => ({
-        currencyCode: 'SYP',
-        asOf: ctx.asOf.toISOString(),
-        lines,
-      }));
+      const demoTaxRate = enableDemoTax(ctx);
       const issued = await ctx.service.issue(command);
       expect(ctx.routing.getRoute).toHaveBeenCalledTimes(
         slug === 'box-rental' ? 2 : 3,
@@ -388,13 +419,16 @@ describe('Box services: real Pricing calculators through quote issuance and cons
       const savedLines = ctx.insertLines.mock.calls.find(
         ([entity]) => entity === QuoteLineEntity,
       )?.[1] as QuoteLineEntity[];
-      const serviceTotal = slug === 'box-rental' ? '3000.0000' : '5500.0000';
+      const serviceAmount =
+        (slug === 'box-rental' ? 3000 : 5500) + (withStorage ? 600 : 0);
+      const taxTotal = serviceAmount * 0.05;
+      const serviceTotal = (serviceAmount + taxTotal).toFixed(4);
       expect(saved).toMatchObject({
-        subtotal: serviceTotal,
-        taxTotal: '0.0000',
+        subtotal: serviceAmount.toFixed(4),
+        taxTotal: taxTotal.toFixed(4),
         serviceTotal,
         depositTotal: '30000.0000',
-        grandTotal: slug === 'box-rental' ? '33000.0000' : '35500.0000',
+        grandTotal: (serviceAmount + taxTotal + 30000).toFixed(4),
         requestSnapshot: {
           box_quantity: 20,
           calculator: { estimatedQuantity: 14, selectedQuantity: 20 },
@@ -413,7 +447,25 @@ describe('Box services: real Pricing calculators through quote issuance and cons
         'BOX_DEPOSIT',
       );
       expect(ctx.pricing.calculateTax.mock.calls[0][0].lines).toHaveLength(
-        slug === 'box-rental' ? 3 : 5,
+        (slug === 'box-rental' ? 3 : 5) + (withStorage ? 1 : 0),
+      );
+      expect(
+        savedLines.filter(
+          (line) => line.descriptionSnapshot === 'Temporary storage',
+        ),
+      ).toEqual(
+        withStorage
+          ? [
+              expect.objectContaining({
+                lineType: 'BASE',
+                sourceType: 'CODE',
+                quantity: '3.0000',
+                unitPrice: '200.0000',
+                lineTotal: '600.0000',
+                priceRateId: null,
+              }),
+            ]
+          : [],
       );
       const savedQuote = { ...saved, expiresAt: new Date(issued.expiresAt) };
       const quoteRepo = { findOne: vi.fn().mockResolvedValue(savedQuote) };
@@ -448,6 +500,11 @@ describe('Box services: real Pricing calculators through quote issuance and cons
       await expect(
         service.verifyAcceptancePrice(manager, consent, locked, quote, routes),
       ).resolves.toBeUndefined();
+      demoTaxRate.ratePercent = '6.0000';
+      await expect(
+        service.verifyAcceptancePrice(manager, consent, locked, quote, routes),
+      ).rejects.toMatchObject({ code: 'QUOTE_PRICE_CHANGED' });
+      demoTaxRate.ratePercent = '5.0000';
       rates.BOX_DAMAGE = rate('BOX_DAMAGE', '1200.0000');
       await expect(
         service.verifyAcceptancePrice(manager, consent, locked, quote, routes),
@@ -570,22 +627,41 @@ describe('Furniture quote issuance — Orders reader integration', () => {
     );
   });
 
-  it.each(['SINGLE_TRIP', 'CONSULTATION'] as const)(
-    'revalidates the %s issued request and recalculates exact saved terms before accepting',
-    async (tripFlow) => {
+  it('rejects simulated storage outside the enabled customer flow before routing', async () => {
+    const ctx = setup(false, false);
+    ctx.orders.getCustomerQuoteOrderFacts.mockResolvedValue({
+      ...facts,
+      storage,
+    });
+    await expect(ctx.service.issue(command)).rejects.toMatchObject({
+      code: 'MANUAL_PRICE_REQUIRED',
+    });
+    expect(ctx.routing.getRoute).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['SINGLE_TRIP', false],
+    ['SINGLE_TRIP', true],
+    ['CONSULTATION', false],
+    ['CONSULTATION', true],
+  ] as const)(
+    'revalidates the %s issued request (storage=%s) and recalculates exact saved terms before accepting',
+    async (tripFlow, withStorage) => {
       const ctx = setup();
+      const baseFacts = { ...facts, ...(withStorage ? { storage } : {}) };
       const issuingFacts: FurnitureQuoteOrderFacts =
         tripFlow === 'CONSULTATION'
           ? {
-              ...facts,
+              ...baseFacts,
               status: OrderStatus.AWAITING_INSPECTION,
               tripFlow,
               approvedTripCount: 2,
               assessmentRequestVersion: 5,
             }
-          : facts;
+          : baseFacts;
       ctx.orders.getCustomerQuoteOrderFacts.mockResolvedValue(issuingFacts);
       enableSuccessfulPricing(ctx);
+      enableDemoTax(ctx);
       const job = { orderId, customerId, expectedVersion: 5 };
       const systemSource = {
         readDemoAssessment: vi.fn().mockResolvedValue(issuingFacts),
@@ -612,6 +688,23 @@ describe('Furniture quote issuance — Orders reader integration', () => {
           ? await ctx.service.issueAssessmentQuote(job, systemSource)
           : await ctx.service.issue(command);
       const saved = ctx.quotes.insert.mock.calls[0][0] as QuoteEntity;
+      expect(saved.subtotal).toBe(withStorage ? '1600.0000' : '1000.0000');
+      expect(saved.taxTotal).toBe(withStorage ? '80.0000' : '50.0000');
+      expect(saved.grandTotal).toBe(withStorage ? '1680.0000' : '1050.0000');
+      if (withStorage) {
+        expect(saved.requestSnapshot.storage).toEqual(storage);
+        expect(saved.componentsSnapshot.storage_terms).toMatchObject({
+          billing_days: 3,
+          initial_period: {
+            start_date: storage.storageStartDate,
+            end_date: storage.storageEndDate,
+          },
+          initial_total: { amount: '600.0000', currency_code: 'SYP' },
+          pricing_provenance: { initial_total_source: 'DEVELOPMENT_SIMULATED' },
+        });
+      } else {
+        expect(saved.componentsSnapshot).not.toHaveProperty('storage_terms');
+      }
       if (tripFlow === 'CONSULTATION') {
         expect(saved.pricingEngineVersion).toBe('furniture-consultation-v1');
         expect(systemSource.markDemoAssessmentIssued).toHaveBeenCalledWith(
@@ -694,6 +787,58 @@ describe('Furniture quote issuance — Orders reader integration', () => {
           route,
         ),
       ).resolves.toBeUndefined();
+
+      if (withStorage) {
+        const storageLine = savedLines.find(
+          (line) => line.descriptionSnapshot === 'Temporary storage',
+        );
+        expect(savedLines).toContainEqual(
+          expect.objectContaining({
+            lineType: 'TAX',
+            targetLineId: storageLine?.id,
+            taxRateId: 'demo-tax-rate',
+            lineTotal: '30.0000',
+          }),
+        );
+        expect(savedLines).toContainEqual(
+          expect.objectContaining({
+            descriptionSnapshot: 'Temporary storage',
+            quantity: '3.0000',
+            lineTotal: '600.0000',
+          }),
+        );
+        await expect(
+          quotes.verifyAcceptancePrice(
+            manager,
+            acceptCommand,
+            locked,
+            {
+              ...quote,
+              componentsSnapshot: {
+                ...quote.componentsSnapshot,
+                storage_terms: {},
+              },
+            },
+            route,
+          ),
+        ).rejects.toMatchObject({ code: 'QUOTE_PRICE_CHANGED' });
+        await expect(
+          quotes.lockFinalForAcceptance(
+            manager,
+            acceptCommand,
+            {
+              ...locked,
+              storage: {
+                ...storage,
+                storageEndDate: '2098-12-06',
+                storageDays: 4,
+              },
+            },
+            issued.quoteId,
+            issued.requestHash,
+          ),
+        ).rejects.toMatchObject({ code: 'QUOTE_REQUEST_CHANGED' });
+      }
 
       // New line UUIDs are ignored; changed saved amounts or tariff provenance are not.
       lineRepository.find.mockResolvedValueOnce([
@@ -812,7 +957,7 @@ describe('Furniture quote issuance — Orders reader integration', () => {
         }),
       );
       expect(accepted.agreementSummary).toMatchObject({
-        grandTotal: '1000.0000',
+        grandTotal: saved.grandTotal,
         currencyCode: 'SYP',
       });
       expect(accepted.agreementSummary).not.toHaveProperty(

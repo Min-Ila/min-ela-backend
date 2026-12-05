@@ -1,3 +1,4 @@
+import { projectStorageQuoteSelection } from './storage-quote-selection.js';
 import { HttpStatus } from '@nestjs/common';
 
 import { BusinessException } from '../../common/exceptions/business.exception.js';
@@ -85,6 +86,7 @@ export function assertFurnitureMovingQuoteReadiness(
 
 export function toFurnitureMovingSingleTripFacts(
   draft: DraftDetailsResponseDto,
+  allowDemoStorage = false,
 ): FurnitureMovingSingleTripFacts {
   assertFurnitureMovingQuoteReadiness(draft);
   if (draft.inspectionRequested === true) {
@@ -98,22 +100,21 @@ export function toFurnitureMovingSingleTripFacts(
     throw new Error('Expected an explicit Single Trip with one persisted trip');
   }
 
-  return toFurnitureMovingBaseFacts(draft, { flow: 'SINGLE_TRIP', count: 1 });
+  return toFurnitureMovingBaseFacts(
+    draft,
+    { flow: 'SINGLE_TRIP', count: 1 },
+    allowDemoStorage,
+  );
 }
 
 export function toFurnitureMovingBaseFacts<T>(
   draft: DraftDetailsResponseDto,
   trips: T,
+  allowDemoStorage = false,
 ) {
   // Storage is manually priced under the current MVP policy. Never present
   // a movement-only calculation as the full price of a storage order.
-  if (draft.temporaryStorage.requested) {
-    throw new BusinessException(
-      'MANUAL_PRICE_REQUIRED',
-      'Temporary storage requires manual pricing.',
-      HttpStatus.UNPROCESSABLE_ENTITY,
-    );
-  }
+  projectStorageQuoteSelection(draft.temporaryStorage, allowDemoStorage);
 
   return {
     orderId: draft.id,

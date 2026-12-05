@@ -466,8 +466,12 @@ describe('Saved draft details', () => {
           storageEndDate: '2026-12-13',
         },
       });
-      await expect(read()).rejects.toMatchObject({
-        code: 'MANUAL_PRICE_REQUIRED',
+      await expect(read()).resolves.toMatchObject({
+        storage: {
+          storageStartDate: '2026-12-12',
+          storageEndDate: '2026-12-13',
+          storageDays: 1,
+        },
       });
     },
   );
@@ -1326,6 +1330,29 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
     return { ...ctx, reader };
   }
 
+  it.each([false, true])(
+    'requires the storage configuration for the customer quote only when enabled (%s)',
+    async (enabled) => {
+      const ctx = readerFixture(enabled);
+      const storage = {
+        storageStartDate: '2026-12-10',
+        storageEndDate: '2026-12-12',
+      };
+      Object.assign(ctx.order.requestConfig, {
+        schema_version: 2,
+        temporaryStorage: { requested: true, ...storage },
+      });
+      if (enabled)
+        await expect(ctx.reader.readIssuable(command)).resolves.toMatchObject({
+          storage: { ...storage, storageDays: 2 },
+        });
+      else
+        await expect(ctx.reader.readIssuable(command)).rejects.toMatchObject({
+          code: 'MANUAL_PRICE_REQUIRED',
+        });
+    },
+  );
+
   const assessmentRequestId = '00000000-0000-4000-8000-000000000099';
   function inspectionFixture(enabled = true) {
     const ctx = readerFixture(enabled);
@@ -1350,107 +1377,121 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
     return ctx;
   }
 
-  it('persists one inspection request, prices the trusted result and reuses it for acceptance without exposing the marker', async () => {
-    const ctx = inspectionFixture();
-    const manager = ctx.manager as unknown as EntityManager;
-    await expect(ctx.reader.readIssuable(command)).rejects.toMatchObject({
-      code: 'ASSESSMENT_REQUIRED',
-    });
-    const request = () =>
-      ctx.service.requestFurnitureAssessment(
-        identity,
-        ORDER,
-        5,
-        delivery,
-        assessmentRequestId,
+  it.each([false, true])(
+    'persists one inspection request (storage=%s), prices the trusted result and reuses it for acceptance without exposing the marker',
+    async (withStorage) => {
+      const ctx = inspectionFixture();
+      const storage = {
+        storageStartDate: '2026-12-10',
+        storageEndDate: '2026-12-12',
+      };
+      if (withStorage)
+        Object.assign(ctx.order.requestConfig, {
+          schema_version: 2,
+          temporaryStorage: { requested: true, ...storage },
+        });
+      const manager = ctx.manager as unknown as EntityManager;
+      await expect(ctx.reader.readIssuable(command)).rejects.toMatchObject({
+        code: 'ASSESSMENT_REQUIRED',
+      });
+      const request = () =>
+        ctx.service.requestFurnitureAssessment(
+          identity,
+          ORDER,
+          5,
+          delivery,
+          assessmentRequestId,
+        );
+      const pending = await request();
+      expect(pending).toMatchObject({
+        status: OrderStatus.AWAITING_INSPECTION,
+        version: 6,
+        requestDetails: { tripCount: null, inspectionRequested: true },
+      });
+      expect(JSON.stringify(pending)).not.toContain('DEVELOPMENT_SIMULATED');
+      expect(await request()).toEqual(pending);
+      expect(ctx.history.insert).toHaveBeenCalledTimes(1);
+      expect(ctx.audit.appendDraftAudit).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'ORDER_ASSESSMENT_REQUESTED' }),
+        manager,
       );
-    const pending = await request();
-    expect(pending).toMatchObject({
-      status: OrderStatus.AWAITING_INSPECTION,
-      version: 6,
-      requestDetails: { tripCount: null, inspectionRequested: true },
-    });
-    expect(JSON.stringify(pending)).not.toContain('DEVELOPMENT_SIMULATED');
-    expect(await request()).toEqual(pending);
-    expect(ctx.history.insert).toHaveBeenCalledTimes(1);
-    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'ORDER_ASSESSMENT_REQUESTED' }),
-      manager,
-    );
 
-    const pendingCommand = { ...command, expectedVersion: 6 };
-    const job = { orderId: ORDER, customerId: CUSTOMER, expectedVersion: 6 };
-    await expect(ctx.reader.readIssuable(pendingCommand)).rejects.toMatchObject(
-      { code: 'ASSESSMENT_REQUIRED' },
-    );
-    await expect(
-      ctx.service.markFurnitureQuoteIssued(
-        identity,
-        ORDER,
-        6,
-        assessmentRequestId,
-        manager,
-      ),
-    ).rejects.toMatchObject({ code: 'ASSESSMENT_REQUIRED' });
-    expect(ctx.transport.update).not.toHaveBeenCalled();
-    ctx.order.updatedAt = new Date(Date.now() - 11_000);
-    const projected = await ctx.reader.readDemoAssessment(job);
-    expect(projected).toMatchObject({
-      status: OrderStatus.AWAITING_INSPECTION,
-      tripFlow: 'CONSULTATION',
-      approvedTripCount: 2,
-      assessmentRequestVersion: 6,
-    });
-    expect(ctx.transport.update).not.toHaveBeenCalled();
-    await expect(
-      ctx.reader.markDemoAssessmentIssued(job, assessmentRequestId, manager),
-    ).resolves.toBe(7);
-    await expect(
-      ctx.reader.markDemoAssessmentIssued(job, assessmentRequestId, manager),
-    ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
-    expect(ctx.history.insert).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        actorType: 'SYSTEM',
-        changedBy: null,
-        actionCode: 'ASSESSMENT_RESULT_QUOTE_ISSUED',
-      }),
-    );
-    expect(ctx.transport.update).toHaveBeenCalledWith(
-      expect.objectContaining({ orderId: ORDER }),
-      { tripCount: 2 },
-    );
-    const after = await ctx.service.getOrderDetails(identity, ORDER);
-    expect(after).toMatchObject({
-      status: OrderStatus.AWAITING_APPROVAL,
-      version: 7,
-      requestDetails: { tripCount: 2 },
-    });
-    expect(JSON.stringify(after)).not.toContain('DEVELOPMENT_SIMULATED');
-    expect(
-      await ctx.service.getFurnitureMovingQuoteOrderFacts(
-        identity,
-        ORDER,
-        7,
-        manager,
-        'quotes.accept',
-      ),
-    ).toMatchObject({
-      status: OrderStatus.AWAITING_APPROVAL,
-      tripFlow: 'CONSULTATION',
-      approvedTripCount: 2,
-      assessmentRequestVersion: 6,
-    });
-    expect(ctx.audit.appendDraftAudit).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        action: 'ORDER_ASSESSMENT_QUOTE_ISSUED',
-        after: expect.objectContaining({
-          approvedTripCount: 2,
-          assessmentSource: 'DEVELOPMENT_SIMULATED',
+      const pendingCommand = { ...command, expectedVersion: 6 };
+      const job = { orderId: ORDER, customerId: CUSTOMER, expectedVersion: 6 };
+      await expect(
+        ctx.reader.readIssuable(pendingCommand),
+      ).rejects.toMatchObject({ code: 'ASSESSMENT_REQUIRED' });
+      await expect(
+        ctx.service.markFurnitureQuoteIssued(
+          identity,
+          ORDER,
+          6,
+          assessmentRequestId,
+          manager,
+        ),
+      ).rejects.toMatchObject({ code: 'ASSESSMENT_REQUIRED' });
+      expect(ctx.transport.update).not.toHaveBeenCalled();
+      ctx.order.updatedAt = new Date(Date.now() - 11_000);
+      const projected = await ctx.reader.readDemoAssessment(job);
+      expect(projected).toMatchObject({
+        status: OrderStatus.AWAITING_INSPECTION,
+        tripFlow: 'CONSULTATION',
+        approvedTripCount: 2,
+        assessmentRequestVersion: 6,
+        ...(withStorage ? { storage: { ...storage, storageDays: 2 } } : {}),
+      });
+      expect(ctx.transport.update).not.toHaveBeenCalled();
+      await expect(
+        ctx.reader.markDemoAssessmentIssued(job, assessmentRequestId, manager),
+      ).resolves.toBe(7);
+      await expect(
+        ctx.reader.markDemoAssessmentIssued(job, assessmentRequestId, manager),
+      ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
+      expect(ctx.history.insert).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          actorType: 'SYSTEM',
+          changedBy: null,
+          actionCode: 'ASSESSMENT_RESULT_QUOTE_ISSUED',
         }),
-      }),
-      manager,
-    );
-  });
+      );
+      expect(ctx.transport.update).toHaveBeenCalledWith(
+        expect.objectContaining({ orderId: ORDER }),
+        { tripCount: 2 },
+      );
+      const after = await ctx.service.getOrderDetails(identity, ORDER);
+      expect(after).toMatchObject({
+        status: OrderStatus.AWAITING_APPROVAL,
+        version: 7,
+        requestDetails: { tripCount: 2 },
+      });
+      expect(JSON.stringify(after)).not.toContain('DEVELOPMENT_SIMULATED');
+      expect(
+        await ctx.service.getFurnitureMovingQuoteOrderFacts(
+          identity,
+          ORDER,
+          7,
+          manager,
+          'quotes.accept',
+        ),
+      ).toMatchObject({
+        status: OrderStatus.AWAITING_APPROVAL,
+        tripFlow: 'CONSULTATION',
+        approvedTripCount: 2,
+        assessmentRequestVersion: 6,
+        ...(withStorage ? { storage: { ...storage, storageDays: 2 } } : {}),
+      });
+      expect(ctx.audit.appendDraftAudit).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          action: 'ORDER_ASSESSMENT_QUOTE_ISSUED',
+          after: expect.objectContaining({
+            approvedTripCount: 2,
+            assessmentSource: 'DEVELOPMENT_SIMULATED',
+          }),
+        }),
+        manager,
+      );
+    },
+  );
 
   it('queues only persisted pending inspection references and refuses early/background mismatches', async () => {
     const ctx = inspectionFixture();

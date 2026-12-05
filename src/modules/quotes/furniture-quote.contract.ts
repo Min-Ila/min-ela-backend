@@ -2,6 +2,7 @@ import type { EntityManager } from 'typeorm';
 import type {
   BoxQuoteOrderFacts,
   DemoAssessmentJob,
+  QuoteStorageSelection,
 } from '../../orders/services/order-quote-reader.types.js';
 
 import type { OrderStatus } from '../../orders/enums/order-status.enum.js';
@@ -49,6 +50,7 @@ export interface QuoteOrderFacts extends QuoteOrderReference {
   readonly approvedTripCount?: number;
   readonly assessmentRequestVersion?: number;
   readonly hasAdditionalServices: boolean;
+  readonly storage?: QuoteStorageSelection;
   readonly origin: QuoteStop;
   readonly destination: QuoteStop;
   readonly movingWindow: { readonly startAt: string; readonly endAt: string };
