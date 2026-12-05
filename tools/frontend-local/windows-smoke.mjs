@@ -4,12 +4,14 @@ import { readFile } from 'node:fs/promises';
 import { request } from 'node:https';
 
 const ca = new X509Certificate(await readFile(process.argv[2])).toString();
+const port = process.argv[3] ?? '3443';
+const portalPort = process.argv[4] ?? port;
 
 function get(path) {
   return new Promise((resolve, reject) => {
     const req = request(
-      `https://127.0.0.1:3443${path}`,
-      { ca, timeout: 5000 },
+      `https://127.0.0.1:${port}${path}`,
+      { ca, timeout: 5000, headers: { Host: `127.0.0.1:${portalPort}` } },
       (res) => {
         res.resume();
         res.on('end', () => resolve(res));

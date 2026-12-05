@@ -50,6 +50,35 @@ $profile = Join-Path $env:LOCALAPPDATA 'MinIla-FrontendLocal-R0'
 node tools/frontend-local/staff-smoke.mjs (Join-Path $profile 'loopback.cer') (Join-Path $profile 'staff')
 ```
 
+## Start over after an expired bootstrap flow
+
+Keep the old database and fixture directory together. Use a separate browser profile and a new local stack on HTTPS port 3445, PostgreSQL port 15433, and Redis port 16380. The bootstrap service already gives a new reservation 24 hours. The fixture's five-minute deadline applies to the approval used to create that reservation. The browser flow still expires after 15 minutes. Open the first Staff context only when you're ready to finish password setup, OIDC, both contact proofs, TOTP, and activation in one sitting. Obtain proof codes from the new profile's private state directory.
+
+On Windows native, from the repository root with the installed Node on PATH:
+
+```powershell
+npm run build
+.\tools\frontend-local\windows.ps1 -Action Setup -FreshProfile
+.\tools\frontend-local\windows.ps1 -Action Trust -FreshProfile
+.\tools\frontend-local\windows.ps1 -Action Start -FreshProfile -Bootstrap
+```
+
+`-FreshProfile` sets the Staff portal origin to `https://127.0.0.1:3444`. Serve the frontend there and proxy `/v1` and `/__local/identity` to `https://127.0.0.1:3445`. Preserve the portal Host and Origin and verify upstream TLS using `%LOCALAPPDATA%\MinIla-FrontendLocal-Fresh\loopback.cer`. The local identity password forms use `Referrer-Policy: strict-origin` so form submissions retain the portal Origin without sending the referring URL path or query.
+
+In another terminal, run `.\tools\frontend-local\windows.ps1 -Action Smoke -FreshProfile` for direct HTTPS checks against the backend using the portal Host. Open `https://127.0.0.1:3444` in the browser and follow the interactive onboarding steps above using `%LOCALAPPDATA%\MinIla-FrontendLocal-Fresh\staff`. Omit `-Bootstrap` after activation. To stop the new stack, press Ctrl+C in its terminal, then run `.\tools\frontend-local\windows.ps1 -Action Stop -FreshProfile`.
+
+For Docker, use the commands in the next section in a fresh PowerShell terminal with these exact substitutions. Use only one stack on these alternate ports at a time.
+
+| Replace everywhere | With |
+| --- | --- |
+| `min-ila-frontend-pg` | `min-ila-frontend-fresh-pg` |
+| `min-ila-frontend-redis` | `min-ila-frontend-fresh-redis` |
+| `15432` | `15433` |
+| `16379` | `16380` |
+| `3443` | `3445` |
+
+Before `npm run start:frontend-local`, also set `$env:LOCAL_FRONTEND_DB_PORT = '15433'`, `$env:LOCAL_FRONTEND_REDIS_PORT = '16380'`, `$env:LOCAL_FRONTEND_PORT = '3445'`, and `$env:LOCAL_FRONTEND_PORTAL_PORT = '3444'`. Use the same frontend proxy configuration with the Docker setup's public certificate as the upstream trust anchor. For direct backend curl checks, add `-H 'Host: 127.0.0.1:3444'`. Keep the newly generated `$tls\staff` directory and the fresh PostgreSQL container together. To keep the fresh database across container stops, remove `--rm` from its `docker run` command and use `docker start min-ila-frontend-fresh-pg` when restarting. Use `LOCAL_FRONTEND_BOOTSTRAP=0` after activation.
+
 ## Docker alternative
 
 Use Node 24, Docker with PostgreSQL 18 and Redis 7.4, and OpenSSL. Run from the repository root in a fresh PowerShell session. These commands create disposable databases and a one-day local certificate. Keep the TLS private key outside the repository. Use new container names and ports if the examples are already in use.

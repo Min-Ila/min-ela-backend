@@ -245,7 +245,9 @@ export async function createStaffFixture(directory, origin, repository) {
   });
   const form = (res, title, action, field, entry) => {
     const token = put(forms, { action, ...entry });
+    // Keep the browser's POST Origin without forwarding the ticket URL.
     res
+      .set('Referrer-Policy', 'strict-origin')
       .type('html')
       .send(
         `<!doctype html><meta charset="utf-8"><title>${title}</title><h1>${title}</h1><form action="${route}/${action}" method="post"><input type="hidden" name="form" value="${token}"><label>${field} <input type="password" name="password" required minlength="12" maxlength="128"></label><button>Continue</button></form>`,

@@ -3,21 +3,24 @@ param(
   [Parameter(Mandatory)]
   [ValidateSet('Setup', 'Start', 'Stop', 'Trust', 'Smoke')]
   [string] $Action,
-  [switch] $Bootstrap
+  [switch] $Bootstrap,
+  [switch] $FreshProfile
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$profileRoot = Join-Path $env:LOCALAPPDATA 'MinIla-FrontendLocal-R0'
+$profileName = if ($FreshProfile) { 'MinIla-FrontendLocal-Fresh' } else { 'MinIla-FrontendLocal-R0' }
+$profileRoot = Join-Path $env:LOCALAPPDATA $profileName
 $pgData = Join-Path $profileRoot 'postgres'
 $redisData = Join-Path $profileRoot 'memurai'
 $redisState = Join-Path $redisData 'process.json'
 $certificate = Join-Path $profileRoot 'loopback.cer'
 $pfx = Join-Path $profileRoot 'loopback.pfx'
 $database = 'min_ela_frontend_local'
-$pgPort = 15432
-$redisPort = 16379
-$httpsPort = 3443
+$pgPort = if ($FreshProfile) { 15433 } else { 15432 }
+$redisPort = if ($FreshProfile) { 16380 } else { 16379 }
+$httpsPort = if ($FreshProfile) { 3445 } else { 3443 }
+$portalPort = if ($FreshProfile) { 3444 } else { $env:LOCAL_FRONTEND_PORTAL_PORT }
 $pgCtl = (Get-Command pg_ctl.exe).Source
 $pgBin = Split-Path $pgCtl
 $memurai = Join-Path $env:ProgramFiles 'Memurai\memurai.exe'
@@ -221,14 +224,15 @@ if ($Action -eq 'Trust') {
 }
 
 if ($Action -eq 'Smoke') {
-  & node (Join-Path $PSScriptRoot 'windows-smoke.mjs') $certificate
+  $smokeHostPort = if ($portalPort) { $portalPort } else { $httpsPort }
+  & node (Join-Path $PSScriptRoot 'windows-smoke.mjs') $certificate $httpsPort $smokeHostPort
   if ($LASTEXITCODE) { throw 'Native HTTPS smoke test failed.' }
   return
 }
 
 $names = @('NODE_ENV', 'DB_HOST', 'DB_PORT', 'DB_USERNAME', 'DB_PASSWORD', 'DB_DATABASE', 'PGPASSWORD',
   'LOCAL_FRONTEND_DB_PASSWORD', 'LOCAL_FRONTEND_DB_PORT', 'LOCAL_FRONTEND_REDIS_PORT', 'LOCAL_FRONTEND_PORT',
-  'LOCAL_FRONTEND_TLS_CERT', 'LOCAL_FRONTEND_TLS_PFX', 'LOCAL_FRONTEND_TLS_PFX_PASSWORD',
+  'LOCAL_FRONTEND_PORTAL_PORT', 'LOCAL_FRONTEND_TLS_CERT', 'LOCAL_FRONTEND_TLS_PFX', 'LOCAL_FRONTEND_TLS_PFX_PASSWORD',
   'LOCAL_FRONTEND_STAFF_STATE', 'LOCAL_FRONTEND_BOOTSTRAP')
 $saved = @{}
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
@@ -256,6 +260,7 @@ try {
     $env:LOCAL_FRONTEND_DB_PORT = "$pgPort"
     $env:LOCAL_FRONTEND_REDIS_PORT = "$redisPort"
     $env:LOCAL_FRONTEND_PORT = "$httpsPort"
+    if ($FreshProfile) { $env:LOCAL_FRONTEND_PORTAL_PORT = "$portalPort" }
     $env:LOCAL_FRONTEND_TLS_CERT = $certificate
     $env:LOCAL_FRONTEND_TLS_PFX = $pfx
     $env:LOCAL_FRONTEND_TLS_PFX_PASSWORD = [Net.NetworkCredential]::new('', (Get-Secret 'tls')).Password
