@@ -10,8 +10,8 @@ import { Service } from '../../modules/catalog/entities/service.entity.js';
 const packages = [
   {
     code: 'HOME_SMALL',
-    nameAr: 'الباقة الصغيرة',
-    nameEn: 'Small',
+    nameAr: 'من إلى 30',
+    nameEn: 'Min Ila 30',
     description:
       'باقة نقل منزلي تشمل 30 صندوقًا لمدة 7 أيام ورحلة واحدة، مع التغليف والفك والتركيب والترتيب.',
     propertyCategory: PackagePropertyCategory.HOME,
@@ -26,8 +26,8 @@ const packages = [
   },
   {
     code: 'HOME_MEDIUM',
-    nameAr: 'الباقة المتوسطة',
-    nameEn: 'Medium',
+    nameAr: 'من إلى 50',
+    nameEn: 'Min Ila 50',
     description:
       'باقة نقل منزلي تشمل 50 صندوقًا لمدة 7 أيام ورحلتين، مع التغليف والفك والتركيب والترتيب.',
     propertyCategory: PackagePropertyCategory.HOME,
@@ -42,8 +42,8 @@ const packages = [
   },
   {
     code: 'HOME_LARGE',
-    nameAr: 'الباقة الكبيرة',
-    nameEn: 'Large',
+    nameAr: 'من إلى 80',
+    nameEn: 'Min Ila 80',
     description:
       'باقة نقل منزلي تشمل 80 صندوقًا لمدة 7 أيام وثلاث رحلات، مع التغليف والفك والتركيب والترتيب.',
     propertyCategory: PackagePropertyCategory.HOME,
@@ -58,8 +58,8 @@ const packages = [
   },
   {
     code: 'OFFICE',
-    nameAr: 'باقة المكاتب',
-    nameEn: 'Office',
+    nameAr: 'من إلى Business',
+    nameEn: 'Min Ila Business',
     description:
       'باقة نقل مكاتب تشمل 50 صندوقًا لمدة 7 أيام ورحلتين، مع التغليف والفك والتركيب والترتيب.',
     propertyCategory: PackagePropertyCategory.OFFICE,

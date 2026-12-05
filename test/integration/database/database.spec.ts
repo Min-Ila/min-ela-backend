@@ -458,7 +458,8 @@ describe.skipIf(testPort === undefined)(
            AND relkind = 'r' AND relname NOT IN ('price_rates','tax_rates','quotes','quote_lines') ORDER BY relname`,
           );
         const before = await unrelated();
-        // Quotes depends on Pricing, and the Orders permission migration follows Pricing.
+        // The package rename follows Quotes, which depends on Pricing.
+        await db.undoLastMigration();
         await db.undoLastMigration();
         await db.undoLastMigration();
         await db.undoLastMigration();
@@ -474,6 +475,7 @@ describe.skipIf(testPort === undefined)(
           'CreatePricingTables1796256000001',
           'GrantOrderDraftDelete1796342400000',
           'CreateQuotes1796342400001',
+          'RenameDefaultPackageDisplayNames1796342400002',
         ]);
         expect(await unrelated()).toEqual(before);
         expect(await db.getRepository(PriceRate).count()).toBe(0);
@@ -553,7 +555,7 @@ describe.skipIf(testPort === undefined)(
           })
           .sort(),
       );
-      expect(migrations).toHaveLength(35);
+      expect(migrations).toHaveLength(36);
       expect(migrated).toEqual(migrations.map((migration) => migration.name));
       const entityFiles: string[] = [];
       for await (const file of glob('**/*.entity.ts', {
