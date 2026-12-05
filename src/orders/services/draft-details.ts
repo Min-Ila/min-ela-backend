@@ -218,6 +218,7 @@ export async function readDraftDetails(
     windows: state.windows,
     contacts,
     boxQuantity: box?.quantity ?? null,
+    ...(config.boxCalculator ? { boxCalculator: config.boxCalculator } : {}),
     propertyDetails,
     tripCount: draftTripCount,
     inspectionRequested: config.inspectionRequested ?? null,

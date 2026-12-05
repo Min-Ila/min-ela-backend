@@ -477,6 +477,26 @@ export class OrdersService {
       PermissionRegistry.ORDERS_UPDATE.code,
     );
     this.assertMutationInput(orderId, patch.expectedVersion);
+    if (patch.boxCalculator != null) {
+      if (!this.demo?.isEnabled()) {
+        throw new BusinessException(
+          'BOX_CALCULATOR_UNAVAILABLE',
+          'The box calculator is unavailable.',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+      const scope = await this.rolesService.getPermissionScope(
+        customer.roleId,
+        PermissionRegistry.CALCULATOR_ESTIMATE.code,
+      );
+      if (scope !== PermissionScope.ALL) {
+        throw new BusinessException(
+          'ORDER_ACCESS_DENIED',
+          'Calculator permission is required.',
+          HttpStatus.FORBIDDEN,
+        );
+      }
+    }
     return runDraftCommand(
       this.dataSource,
       this.idempotency,
@@ -513,6 +533,7 @@ export class OrdersService {
           this.catalog,
           this.geography,
           new Date(),
+          this.demo?.isEnabled() === true,
         );
         if (result.changed) {
           await this.audit.appendDraftAudit(

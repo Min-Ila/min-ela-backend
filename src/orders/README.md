@@ -146,3 +146,10 @@ The opt-in development customer flow now supports Furniture Moving inspection
 requests through the existing final quote and booking operations. See
 [assessment request](../modules/assessments/README.md) for the transition,
 frontend instructions and safety boundaries.
+
+## Optional box count calculator (CUS-022)
+
+The development customer flow exposes an authenticated, read-only box-count
+estimate for Box Rental and Box Rental + Moving. The existing draft PATCH
+can retain a typed calculator snapshot without changing the chosen box
+quantity automatically. See [calculator contract](box-calculator/README.md).

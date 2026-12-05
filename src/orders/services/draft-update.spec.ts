@@ -1,4 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
 import type { DataSource } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -55,7 +57,10 @@ const moving = {
 };
 const snapshot = { schema_version: 1, testAddress: 'server-owned snapshot' };
 
-function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
+function setup(
+  kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL',
+  demoEnabled = false,
+) {
   const order = {
     id: ORDER,
     orderNumber: 'ORD-000007',
@@ -147,6 +152,9 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     { assertNoProtectedReferences: vi.fn() },
     audit,
     idempotency,
+    new DemoCustomerFlowPolicy(
+      new ConfigService({ NODE_ENV: 'test', DEMO_CUSTOMER_FLOW: demoEnabled }),
+    ),
   );
   return {
     order,
@@ -227,6 +235,167 @@ describe('Draft aggregate update', () => {
     );
     expect(ctx.catalog.resolveDraftPolicy).not.toHaveBeenCalled();
     expect(ctx.query.execute).not.toHaveBeenCalled();
+  });
+
+  it.each(['BOX_RENTAL', 'BOX_RENTAL_MOVING'] as const)(
+    'stores verified calculator inputs but preserves the explicitly chosen count for %s',
+    async (kind) => {
+      const ctx = setup(kind, true);
+      ctx.roles.getPermissionScope
+        .mockResolvedValueOnce(PermissionScope.OWN)
+        .mockResolvedValueOnce(PermissionScope.ALL);
+      const result = await ctx.service.updateDraft(
+        identity,
+        ORDER,
+        {
+          expectedVersion: 1,
+          boxQuantity: 20,
+          boxCalculator: {
+            propertyType: 'HOME',
+            roomsCount: 3,
+            density: 'medium',
+          },
+        },
+        REQUEST_ID,
+        'calculator-test-key',
+      );
+      expect(result).toMatchObject({ changed: true, order: { version: 2 } });
+      expect(ctx.boxes.save).toHaveBeenCalledWith({
+        orderId: ORDER,
+        quantity: 20,
+      });
+      const [, stored] = ctx.query.setParameter.mock.calls.find(
+        ([key]) => key === 'draftConfig',
+      )!;
+      expect(JSON.parse(stored)).toEqual({
+        schema_version: 1,
+        boxCalculator: {
+          propertyType: 'HOME',
+          roomsCount: 3,
+          density: 'medium',
+          formulaVersion: 'box-count-v2',
+          estimatedQuantity: 14,
+          selectedQuantity: 20,
+        },
+      });
+      expect(ctx.audit.appendDraftAudit).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    {
+      areaM2: 100,
+      density: 'medium',
+      formulaVersion: 'box-count-v1',
+      estimatedQuantity: 16,
+      selectedQuantity: 20,
+    },
+    {
+      propertyType: 'HOME',
+      roomsCount: 3,
+      density: 'medium',
+      formulaVersion: 'box-count-v2',
+      estimatedQuantity: 14,
+      selectedQuantity: 20,
+    },
+  ])(
+    'retains the historical estimate when the customer manually changes the selected quantity and allows clearing the calculator (%o)',
+    async (saved) => {
+      const ctx = setup();
+      Object.assign(ctx.order.requestConfig, { boxCalculator: saved });
+      ctx.boxes.findOneBy.mockResolvedValue({ quantity: 20 });
+      await ctx.service.updateDraft(
+        identity,
+        ORDER,
+        { expectedVersion: 1, boxQuantity: 8 },
+        REQUEST_ID,
+        'calculator-test-key',
+      );
+      expect(
+        JSON.parse(
+          ctx.query.setParameter.mock.calls.find(
+            ([key]) => key === 'draftConfig',
+          )![1],
+        ),
+      ).toEqual({
+        schema_version: 1,
+        boxCalculator: { ...saved, selectedQuantity: 8 },
+      });
+      await ctx.service.updateDraft(
+        identity,
+        ORDER,
+        { expectedVersion: 1, boxCalculator: null },
+        REQUEST_ID,
+        'calculator-test-clear-key',
+      );
+      expect(ctx.query.setParameter).toHaveBeenLastCalledWith(
+        'draftConfig',
+        JSON.stringify({ schema_version: 1 }),
+      );
+      expect(ctx.boxes.save).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('requires authorization, explicit selection and an eligible service; no writes on rejection', async () => {
+    const patch = {
+      expectedVersion: 1,
+      boxQuantity: 20,
+      boxCalculator: {
+        propertyType: 'HOME' as const,
+        roomsCount: 3,
+        density: 'medium' as const,
+      },
+    };
+    const disabled = setup();
+    await expect(
+      disabled.service.updateDraft(
+        identity,
+        ORDER,
+        patch,
+        REQUEST_ID,
+        'calculator-test-key',
+      ),
+    ).rejects.toMatchObject({ code: 'BOX_CALCULATOR_UNAVAILABLE' });
+    const denied = setup('BOX_RENTAL', true);
+    await expect(
+      denied.service.updateDraft(
+        identity,
+        ORDER,
+        patch,
+        REQUEST_ID,
+        'calculator-test-key',
+      ),
+    ).rejects.toMatchObject({ code: 'ORDER_ACCESS_DENIED' });
+    const missing = setup('BOX_RENTAL', true);
+    missing.roles.getPermissionScope
+      .mockResolvedValueOnce(PermissionScope.OWN)
+      .mockResolvedValueOnce(PermissionScope.ALL);
+    await expect(
+      missing.service.updateDraft(
+        identity,
+        ORDER,
+        { expectedVersion: 1, boxCalculator: patch.boxCalculator },
+        REQUEST_ID,
+        'calculator-test-key',
+      ),
+    ).rejects.toMatchObject({ code: 'BOX_CALCULATOR_SELECTION_REQUIRED' });
+    const unsupported = setup('FURNITURE_MOVING', true);
+    unsupported.roles.getPermissionScope
+      .mockResolvedValueOnce(PermissionScope.OWN)
+      .mockResolvedValueOnce(PermissionScope.ALL);
+    await expect(
+      unsupported.service.updateDraft(
+        identity,
+        ORDER,
+        patch,
+        REQUEST_ID,
+        'calculator-test-key',
+      ),
+    ).rejects.toMatchObject({ code: 'DRAFT_VALIDATION_FAILED' });
+    for (const ctx of [disabled, denied, missing, unsupported]) {
+      expect(ctx.query.execute).not.toHaveBeenCalled();
+      expect(ctx.boxes.save).not.toHaveBeenCalled();
+    }
   });
 
   it('writes a valid incomplete step using CAS and stores a pending phase only until there is an address', async () => {

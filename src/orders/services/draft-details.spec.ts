@@ -1069,6 +1069,43 @@ describe('Furniture Moving routing and pricing contract', () => {
 });
 
 describe('Customer order detail after DRAFT (CUS-015)', () => {
+  it.each([
+    {
+      areaM2: 100,
+      density: 'medium',
+      estimatedQuantity: 16,
+      selectedQuantity: 20,
+      formulaVersion: 'box-count-v1',
+    },
+    {
+      propertyType: 'OFFICE',
+      roomsCount: 3,
+      density: 'medium',
+      estimatedQuantity: 10,
+      selectedQuantity: 20,
+      formulaVersion: 'box-count-v2',
+    },
+  ])(
+    'restores a historical calculator snapshot without recalculating in draft and confirmed views (%o)',
+    async (boxCalculator) => {
+      const ctx = setup('BOX_RENTAL', true);
+      const requestConfig = { schema_version: 1, boxCalculator };
+      ctx.orders.findOne.mockResolvedValue({ ...ctx.order, requestConfig });
+      ctx.boxes.findOneBy.mockResolvedValue({ quantity: 20 });
+      expect(await ctx.service.getOrderDetails(identity, ORDER)).toMatchObject({
+        boxCalculator,
+      });
+      ctx.orders.findOne.mockResolvedValue({
+        ...ctx.order,
+        requestConfig,
+        status: OrderStatus.CONFIRMED,
+      });
+      expect(await ctx.service.getOrderDetails(identity, ORDER)).toMatchObject({
+        requestDetails: { boxCalculator },
+      });
+    },
+  );
+
   it('keeps the existing draft response unchanged on the public read path', async () => {
     const ctx = setupFurnitureQuote();
     expect(await ctx.service.getOrderDetails(identity, ORDER)).toEqual(

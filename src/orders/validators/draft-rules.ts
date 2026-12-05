@@ -220,6 +220,7 @@ export function validateDraftPatch(
     ['packageId', rules.package],
     ['propertyDetails', rules.property],
     ['boxQuantity', rules.boxQuantity],
+    ['boxCalculator', kind === 'BOX_RENTAL' || kind === 'BOX_RENTAL_MOVING'],
     ['inspectionRequested', rules.inspection],
   ] as const;
   for (const [field, allowed] of scalars) {

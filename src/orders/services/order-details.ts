@@ -65,6 +65,7 @@ export async function readProgressedOrderDetails(
     requestDetails: {
       customerNotes: order.customerNotes,
       boxQuantity: box?.quantity ?? null,
+      ...(config.boxCalculator ? { boxCalculator: config.boxCalculator } : {}),
       propertyDetails: property
         ? {
             areaM2: property.areaM2 === null ? null : Number(property.areaM2),

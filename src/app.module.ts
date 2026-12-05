@@ -15,6 +15,7 @@ import { FilesModule } from './modules/files/files.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { StaffOnboardingModule } from './staff-onboarding/bootstrap.service.js';
 import { PricingModule } from './modules/pricing/pricing.module.js';
+import { BoxCalculatorModule } from './orders/box-calculator/box-calculator.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { QuotesModule } from './modules/quotes/quotes.module.js';
 import { isDemoCustomerFlowEnabled } from './demo/demo-customer-flow.policy.js';
@@ -57,6 +58,9 @@ const rootConfig = ConfigModule.forRoot({
     ),
     rootConfig.then(() =>
       AssessmentsModule.forDemo(isDemoCustomerFlowEnabled(process.env)),
+    ),
+    rootConfig.then(() =>
+      BoxCalculatorModule.forDemo(isDemoCustomerFlowEnabled(process.env)),
     ),
   ],
   controllers: [AppController],

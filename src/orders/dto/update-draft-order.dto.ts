@@ -17,6 +17,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { BoxCalculatorDraftInputDto } from '../box-calculator/box-calculator.dto.js';
 import { DraftAddressesDto } from './draft-addresses.dto.js';
 import { DraftContactsDto } from './draft-contacts.dto.js';
 import { DraftPropertyDetailsDto } from './draft-property-details.dto.js';
@@ -30,8 +31,12 @@ import { DraftWindowsDto } from './draft-windows.dto.js';
  */
 export class UpdateDraftOrderDto extends DraftVersionDto {
   @ApiPropertyOptional({
-    type: Number, nullable: true, minimum: 1, maximum: 2147483647,
-    description: 'First package selection only. Once selected, changing or clearing it requires restarting the draft.',
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: 2147483647,
+    description:
+      'First package selection only. Once selected, changing or clearing it requires restarting the draft.',
   })
   @IsOptional()
   @IsInt()
@@ -72,7 +77,24 @@ export class UpdateDraftOrderDto extends DraftVersionDto {
   @Type(() => DraftPropertyDetailsDto)
   propertyDetails?: DraftPropertyDetailsDto;
 
-  @ApiPropertyOptional({ type: Number, example: 20, minimum: 1, maximum: 2147483647 })
+  @ApiPropertyOptional({
+    type: BoxCalculatorDraftInputDto,
+    nullable: true,
+    description:
+      'Optional calculator inputs for box rental services. Send with boxQuantity; null discards the calculator history without changing quantity.',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => BoxCalculatorDraftInputDto)
+  boxCalculator?: BoxCalculatorDraftInputDto | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    example: 20,
+    minimum: 1,
+    maximum: 2147483647,
+  })
   @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(1)
@@ -93,7 +115,8 @@ export class UpdateDraftOrderDto extends DraftVersionDto {
   @ApiPropertyOptional({
     type: [String],
     example: ['PACKING'],
-    description: 'Complete replacement of selected optional component codes, excluding temporary storage',
+    description:
+      'Complete replacement of selected optional component codes, excluding temporary storage',
   })
   @ValidateIf((_object, value) => value !== undefined)
   @IsArray()

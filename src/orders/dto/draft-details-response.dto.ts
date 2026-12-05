@@ -1,5 +1,14 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiExtraModels,
+  ApiProperty,
+  ApiPropertyOptional,
+  getSchemaPath,
+} from '@nestjs/swagger';
 
+import {
+  BoxCalculatorSnapshotDto,
+  LegacyBoxCalculatorSnapshotDto,
+} from '../box-calculator/box-calculator.dto.js';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import { DraftContactsDto } from './draft-contacts.dto.js';
 import { DraftPropertyDetailsDto } from './draft-property-details.dto.js';
@@ -121,6 +130,7 @@ export class DraftLocalRequirementsResponseDto {
 }
 
 /** Saved editable selection, not a quotation, reservation or final order. */
+@ApiExtraModels(BoxCalculatorSnapshotDto, LegacyBoxCalculatorSnapshotDto)
 export class DraftDetailsResponseDto extends OrderSummaryResponseDto {
   @ApiProperty({ type: String, nullable: true })
   customerNotes!: string | null;
@@ -139,6 +149,16 @@ export class DraftDetailsResponseDto extends OrderSummaryResponseDto {
 
   @ApiProperty({ type: Number, nullable: true })
   boxQuantity!: number | null;
+
+  @ApiPropertyOptional({
+    oneOf: [
+      { $ref: getSchemaPath(BoxCalculatorSnapshotDto) },
+      { $ref: getSchemaPath(LegacyBoxCalculatorSnapshotDto) },
+    ],
+    description:
+      'Current v2 calculator snapshot or previously saved v1 snapshot (read only).',
+  })
+  boxCalculator?: BoxCalculatorSnapshotDto | LegacyBoxCalculatorSnapshotDto;
 
   @ApiProperty({ type: DraftPropertyDetailsDto, nullable: true })
   propertyDetails!: DraftPropertyDetailsDto | null;

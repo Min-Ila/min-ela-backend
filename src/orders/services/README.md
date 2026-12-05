@@ -133,11 +133,11 @@ It is an internal operation, NOT an exposed HTTP endpoint.
 
 - New drafts write request_config.schema_version=1. The original empty {}
   remains readable. Zod validates the versioned persisted config, including
-  only extraComponentCodes, inspectionRequested, temporaryStorage and
-  draft-only pendingWindows/pendingContacts. Unsupported versions/keys fail
-  closed rather than overwriting unknown data. Calculator input schema is
-  intentionally not introduced yet. Future owners must extend/version this
-  schema deliberately. No raw client JSON is persisted.
+  extraComponentCodes, inspectionRequested, temporaryStorage,
+  draft-only pendingWindows/pendingContacts and the optional typed boxCalculator
+  snapshot. Unsupported versions/keys fail closed rather than overwriting
+  unknown data. See ../box-calculator/README.md for the opt-in estimator.
+  No raw client JSON is persisted.
 - Order_stop requires a real server snapshot. If a valid phase window or
   contact arrives before the corresponding address, temporarily keep it in
   the typed request_config. Once a real stop is created, move contact and

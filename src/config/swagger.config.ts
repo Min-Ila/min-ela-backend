@@ -230,6 +230,31 @@ export function createApiDocument(app: INestApplication) {
       actions.enum = actions.enum?.filter((value) => value !== 'ACCEPT');
     }
   }
+  if (!document.paths['/v1/box-calculator/estimate']) {
+    const schemas = document.components?.schemas;
+    if (schemas) {
+      for (const name of [
+        'UpdateDraftOrderDto',
+        'DraftDetailsResponseDto',
+        'OrderRequestDetailsResponseDto',
+      ]) {
+        const schema = schemas[name];
+        if (schema && !('$ref' in schema) && schema.properties)
+          delete schema.properties.boxCalculator;
+      }
+      for (const name of [
+        'BoxCalculatorDraftInputDto',
+        'BoxCalculatorSnapshotDto',
+        'LegacyBoxCalculatorSnapshotDto',
+        'BoxCalculatorPropertyType',
+        'BoxCalculatorDensity',
+        'BoxCalculatorInputDto',
+        'BoxCalculatorEstimateDto',
+      ]) {
+        delete schemas[name];
+      }
+    }
+  }
   return document;
 }
 

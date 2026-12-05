@@ -208,3 +208,23 @@ or tokens. Handoff is complete only after this runtime check and team branch
 integration. Production quote issuance requires Finance-approved policy. A
 ready local Single Trip draft still needs a successful quote request; the
 inspection path advances through the server-owned assessment workflow.
+
+## Optional box count calculator (CUS-022)
+
+For Box Rental and Box Rental + Moving, call
+`POST /v1/box-calculator/estimate` with the selected active service ID,
+`propertyType: "HOME" | "OFFICE"`, `roomsCount` (integer 1–200), and
+`density: "low" | "medium" | "high"`. All three are required; do not send
+areaM2. Example: HOME, 3 rooms, medium density returns
+`{"estimatedQuantity":14,"formulaVersion":"box-count-v2"}`.
+Show the recommended count as an editable suggestion, not a price.
+Customers can skip it. To save, send the ordinary PATCH order command with
+`expectedVersion`, the chosen `boxQuantity`, and optional `boxCalculator`
+containing only propertyType, roomsCount and density. The backend computes
+and retains the snapshot; GET order details includes it when saved
+(`boxCalculator` for drafts, `requestDetails.boxCalculator` afterwards).
+Historical v1 snapshots remain readable but are not accepted as new inputs.
+A quantity-only PATCH retains the estimate; `boxCalculator: null` clears
+the estimate. Existing manual quantity requests remain compatible.
+The estimator requires the opt-in non-production customer flow and does not
+check or reserve stock or calculate prices. See src/orders/box-calculator/README.md.
