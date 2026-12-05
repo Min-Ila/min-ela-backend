@@ -1,3 +1,4 @@
+import { DemoCustomerFlowModule } from '../demo/demo-customer-flow.module.js';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -31,6 +32,7 @@ import { OrderStatusHistoryEntity } from './entities/order-status-history.entity
 
 @Module({
   imports: [
+    DemoCustomerFlowModule,
     GeographyModule,
     CatalogModule,
     AuditModule,

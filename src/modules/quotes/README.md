@@ -18,6 +18,10 @@ Customers can request, list, read or reject their own quotes. The [Orders handof
   order transition, status history, typed Audit and the issuance receipt commit
   together.
 
+The opt-in customer inspection flow runs a server-side worker that issues the
+final quote after a simulated assessment using the existing consultation Pricing
+branch. The customer reads and accepts the resulting quote via the same contracts. See [CUS-024](../assessments/README.md).
+
 ## Temporary development policy
 
 `DevelopmentQuoteIssuancePolicy` is a deliberately temporary, non-production
@@ -53,5 +57,5 @@ npm run build
 ```
 
 The automated issuance tests use explicit mock policies to verify the
-transactional quote path. The real development policy intentionally blocks
-issuance until Finance policy is supplied.
+transactional quote path. The development policy permits issuance for local testing; production issuance
+remains blocked until Finance policy is supplied.

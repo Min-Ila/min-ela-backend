@@ -54,6 +54,28 @@ export const orderQuoteIssuedAudit = z.strictObject({
     status: z.literal(OrderStatus.AWAITING_APPROVAL),
   }),
 });
+export const orderAssessmentRequestedAudit = z.strictObject({
+  action: z.literal('ORDER_ASSESSMENT_REQUESTED'),
+  entityType: z.literal('order'),
+  entityId: uuid,
+  beforeValue: draft.extend({ status: z.literal(OrderStatus.DRAFT) }),
+  afterValue: draft.extend({
+    status: z.literal(OrderStatus.AWAITING_INSPECTION),
+  }),
+});
+export const orderAssessmentQuoteIssuedAudit = z.strictObject({
+  action: z.literal('ORDER_ASSESSMENT_QUOTE_ISSUED'),
+  entityType: z.literal('order'),
+  entityId: uuid,
+  beforeValue: draft.extend({
+    status: z.literal(OrderStatus.AWAITING_INSPECTION),
+  }),
+  afterValue: draft.extend({
+    status: z.literal(OrderStatus.AWAITING_APPROVAL),
+    approvedTripCount: intId,
+    assessmentSource: z.literal('DEVELOPMENT_SIMULATED'),
+  }),
+});
 export const priceRateCreatedAudit = z.strictObject({
   action: z.literal('PRICE_RATE_CREATED'),
   entityType: z.literal('price_rate'),
@@ -90,6 +112,9 @@ export const quoteIssuedAudit = z.strictObject({
       .enum([QuoteStatus.EXPIRED, QuoteStatus.SUPERSEDED])
       .nullable(),
   }),
+});
+export const assessmentQuoteIssuedAudit = quoteIssuedAudit.extend({
+  action: z.literal('QUOTE_ISSUED_FROM_ASSESSMENT'),
 });
 export const quoteRejectedAudit = z.strictObject({
   action: z.literal('QUOTE_REJECTED'),

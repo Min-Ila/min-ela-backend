@@ -60,9 +60,9 @@ function toLocationFacts(
 /** Call only with the authoritative result of Orders' quote preparation.
  * This is not an HTTP DTO and must never be constructed from client data.
  */
-export function toFurnitureMovingSingleTripFacts(
+export function assertFurnitureMovingQuoteReadiness(
   draft: DraftDetailsResponseDto,
-): FurnitureMovingSingleTripFacts {
+): void {
   const report = draft.requirements.validation;
   if (!report.localChecksPassed) {
     throw new BusinessException(
@@ -81,7 +81,12 @@ export function toFurnitureMovingSingleTripFacts(
   ) {
     throw new Error('Catalog and Geography must be revalidated before pricing');
   }
+}
 
+export function toFurnitureMovingSingleTripFacts(
+  draft: DraftDetailsResponseDto,
+): FurnitureMovingSingleTripFacts {
+  assertFurnitureMovingQuoteReadiness(draft);
   if (draft.inspectionRequested === true) {
     throw new BusinessException(
       'ASSESSMENT_REQUIRED',
@@ -93,6 +98,13 @@ export function toFurnitureMovingSingleTripFacts(
     throw new Error('Expected an explicit Single Trip with one persisted trip');
   }
 
+  return toFurnitureMovingBaseFacts(draft, { flow: 'SINGLE_TRIP', count: 1 });
+}
+
+export function toFurnitureMovingBaseFacts<T>(
+  draft: DraftDetailsResponseDto,
+  trips: T,
+) {
   // Storage is manually priced under the current MVP policy. Never present
   // a movement-only calculation as the full price of a storage order.
   if (draft.temporaryStorage.requested) {
@@ -107,8 +119,9 @@ export function toFurnitureMovingSingleTripFacts(
     orderId: draft.id,
     orderVersion: draft.version,
     serviceId: draft.serviceId,
-    serviceSlug: ServiceSlug.FURNITURE_MOVING,
-    trips: { flow: 'SINGLE_TRIP', count: 1 },
+    serviceSlug:
+      ServiceSlug.FURNITURE_MOVING as typeof ServiceSlug.FURNITURE_MOVING,
+    trips,
     origin: toLocationFacts(draft.addresses.origin),
     destination: toLocationFacts(draft.addresses.destination),
   };

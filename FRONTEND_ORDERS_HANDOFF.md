@@ -56,9 +56,10 @@ listing can filter any known status. Maximum limit is 100.
    GET details when the UI needs the complete persisted state.
 5. GET or PATCH returns local readiness, not a submission or booking guarantee.
    For the currently supported Furniture Moving Single Trip flow, CUS-016
-   requests a quote using the latest `expectedVersion`. Other service flows,
-   Full Moving packages, Consultation/Inspection and add-ons are not supported
-   by automatic quote issuance yet.
+   requests a quote using the latest `expectedVersion`. With the development
+   customer flow enabled, Furniture Moving Consultation/Inspection follows the
+   separate CUS-024 path below. Other service flows and add-ons are not
+   supported by automatic quote issuance yet.
 
 
 ## Customer Quotes (CUS-016/017/018/020)
@@ -67,9 +68,10 @@ listing can filter any known status. Maximum limit is 100.
   Send a new `Idempotency-Key` for a new quote request and reuse it only for the
   same retry. An authorized replay returns the original quote ID with its
   current status. The server calculates the amount. Send only the order version.
-- Current automatic issuance is limited to Furniture Moving, Single Trip,
-  without add-ons. The other three services and Consultation/Inspection need
-  their own completed Orders facts adapters and quote calculations.
+- Automatic issuance is currently limited to Furniture Moving without add-ons.
+  Single Trip uses CUS-016; the opt-in development inspection path first submits
+  CUS-024 and waits for the server to issue the final quote. CUS-016 cannot
+  complete a pending assessment. Other three services remain separate work.
 - The development fixture applies `NON_TAXABLE`, half-up rounding and a
   365-day expiry. Use the tax total and expiry from the response. Production
   issuance returns `503 QUOTE_POLICY_NOT_CONFIGURED` when the calculation
@@ -86,12 +88,33 @@ listing can filter any known status. Maximum limit is 100.
   The expected version must match both the current order and the quote's
   `baseOrderVersion`. Rejection changes quote status and writes audit history;
   it does not cancel the order or change the order version.
-- CUS-019 quote acceptance is not implemented in this stage. The API does not
-  advertise `ACCEPT` in `allowedActions`; do not implement an accept action
-  against a guessed endpoint.
-- `agreementSummary` is currently `null` until the acceptance flow defines a
-  safe public projection. Expired ACTIVE quotes are returned as `EXPIRED` on
-  reads; the read itself does not mutate the database status.
+- With `DEMO_CUSTOMER_FLOW=true` in development/test, CUS-019 is enabled:
+  `POST /v1/orders/:orderId/quotes/:quoteId/accept`. Send
+  `{"expectedVersion": <current version>, "requestHash": "<quote requestHash>", "consent": true}`
+  and a unique Idempotency-Key, reusing it for retry only.
+  Use ACCEPT only when present in allowedActions. The customer must explicitly
+  consent. On success, the returned order is CONFIRMED.
+- Accepted quotes expose agreementSummary; otherwise it is null. Expired ACTIVE
+  quotes are returned as EXPIRED on reads; the read does not mutate DB status.
+
+## Customer inspection (CUS-024, Furniture Moving)
+
+- Save the draft with `inspectionRequested: true`, both addresses, the moving
+  window and other required draft details. Leave the trip count to the backend.
+- `POST /v1/orders/:orderId/assessment-request` with `{"expectedVersion": 5}`
+  (use actual version, optionally include preferredWindow with startAt and endAt).
+  HTTP 200 returns the same order in AWAITING_INSPECTION.
+- Show the submitted request; the customer can leave and return via My Orders.
+  Refresh GET order details every 3–5 seconds while viewing a pending order.
+  The development server processes the request asynchronously (minimum delay
+  ten seconds plus routing/pricing, and retries temporary dependency failures).
+  Do not POST a quote request or approve the assessment from the client.
+- When GET order details returns AWAITING_APPROVAL, call GET quote history and
+  show the active FINAL quote. Use `requestDetails.tripCount` from the server.
+  The customer decides whether to accept via CUS-019 or reject; no new draft.
+- For technical setup use the normal development flag and functioning OSRM/
+  pricing fixtures. No actual staff approval, field visit, notification delivery
+  or reservations are claimed by this development workflow.
 
 ## PATCH fields (only applicable fields for the selected service)
 
@@ -183,4 +206,5 @@ with an actual active CUSTOMER, active Catalog service and owned covered
 addresses. Confirm the frontend CORS origin is allowed. Do not share .env
 or tokens. Handoff is complete only after this runtime check and team branch
 integration. Production quote issuance requires Finance-approved policy. A
-ready local draft still needs a successful quote request to advance.
+ready local Single Trip draft still needs a successful quote request; the
+inspection path advances through the server-owned assessment workflow.

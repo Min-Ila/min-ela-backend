@@ -16,10 +16,13 @@ import { WorkflowActorType, type AuditLogEntity } from './audit-log.entity.js';
 import {
   draftAudit,
   orderQuoteIssuedAudit,
+  orderAssessmentRequestedAudit,
+  orderAssessmentQuoteIssuedAudit,
   orderConfirmedAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
+  assessmentQuoteIssuedAudit,
   quoteRejectedAudit,
   quoteAcceptedAudit,
 } from './commerce-audit.js';
@@ -700,10 +703,13 @@ const legacyCatalogChange = z.discriminatedUnion('action', [
 const commerceAudit = z.discriminatedUnion('action', [
   draftAudit,
   orderQuoteIssuedAudit,
+  orderAssessmentRequestedAudit,
+  orderAssessmentQuoteIssuedAudit,
   orderConfirmedAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
+  assessmentQuoteIssuedAudit,
   quoteRejectedAudit,
   quoteAcceptedAudit,
 ]);
@@ -729,7 +735,10 @@ function commerceChanges(row: DetailRow): AuditChange[] | undefined {
     ];
   if (data.action === 'QUOTE_REJECTED' || data.action === 'QUOTE_ACCEPTED')
     return [change('status', 'ACTIVE', data.afterValue.status)];
-  if (data.action === 'QUOTE_ISSUED')
+  if (
+    data.action === 'QUOTE_ISSUED' ||
+    data.action === 'QUOTE_ISSUED_FROM_ASSESSMENT'
+  )
     return [change('status', data.beforeValue?.status ?? null, 'ACTIVE')];
   if (data.action === 'PRICE_RATE_REPLACED')
     return [after('changedFields', 'effectiveFrom,effectiveTo')];

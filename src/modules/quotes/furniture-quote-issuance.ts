@@ -5,7 +5,11 @@ import { isUUID } from 'class-validator';
 import { DataSource, QueryFailedError } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 
-import { AuditCorrelation, userAuditContext } from '../../audit/audit-event.js';
+import {
+  AuditCorrelation,
+  userAuditContext,
+  assessmentSystemAuditContext,
+} from '../../audit/audit-event.js';
 import { AuditService } from '../../audit/audit.service.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import type { RouteResult } from '../../geography/services/routing.service.js';
@@ -14,6 +18,9 @@ import {
   FURNITURE_QUOTE_ISSUE_SCOPE,
   IdempotencyService,
 } from '../../idempotency/idempotency.service.js';
+import type { DemoAssessmentJob } from '../../orders/services/order-quote-reader.types.js';
+import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
+import { Optional } from '@nestjs/common';
 import { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import { PricingService } from '../pricing/pricing.service.js';
@@ -26,6 +33,7 @@ import {
 } from './furniture-quote.contract.js';
 import type {
   IssueFurnitureQuote,
+  AssessmentQuoteOrderSource,
   QuoteIssuancePolicy,
   QuoteOrderFacts,
   QuoteOrderSource,
@@ -34,6 +42,16 @@ import { buildFurnitureQuoteLines } from './furniture-quote-lines.js';
 import { QuoteStatus, QuoteType } from './quote.enums.js';
 
 export const FURNITURE_QUOTE_ENGINE_VERSION = 'furniture-single-trip-v1';
+export const FURNITURE_CONSULTATION_ENGINE_VERSION =
+  'furniture-consultation-v1';
+
+export function furnitureQuoteEngineVersion(
+  tripFlow: QuoteOrderFacts['tripFlow'],
+) {
+  return tripFlow === 'CONSULTATION'
+    ? FURNITURE_CONSULTATION_ENGINE_VERSION
+    : FURNITURE_QUOTE_ENGINE_VERSION;
+}
 const maxInt = 2_147_483_647;
 const noReplay = Symbol('rollback unused idempotency reservation');
 
@@ -78,7 +96,7 @@ function canonicalJson(value: Json): string {
 
 export function projectFurnitureQuoteOrder(
   order: QuoteOrderFacts,
-  command: IssueFurnitureQuote,
+  command: Pick<IssueFurnitureQuote, 'orderId' | 'expectedVersion'>,
 ) {
   if (
     order.orderId !== command.orderId ||
@@ -100,6 +118,7 @@ export function projectFurnitureQuoteOrder(
   }
   if (
     order.status !== OrderStatus.DRAFT &&
+    order.status !== OrderStatus.AWAITING_INSPECTION &&
     order.status !== OrderStatus.AWAITING_APPROVAL
   ) {
     throw new BusinessException(
@@ -115,14 +134,35 @@ export function projectFurnitureQuoteOrder(
       HttpStatus.UNPROCESSABLE_ENTITY,
     );
   }
+  const consultation = order.tripFlow === 'CONSULTATION';
+  const count = order.approvedTripCount;
+  const assessmentVersion = order.assessmentRequestVersion;
+  const validConsultation =
+    consultation &&
+    count !== undefined &&
+    Number.isSafeInteger(count) &&
+    count > 0 &&
+    count <= maxInt &&
+    assessmentVersion !== undefined &&
+    Number.isInteger(assessmentVersion) &&
+    assessmentVersion > 0 &&
+    ((order.status === OrderStatus.AWAITING_INSPECTION &&
+      assessmentVersion === order.version) ||
+      (order.status === OrderStatus.AWAITING_APPROVAL &&
+        assessmentVersion < order.version));
+  const validSingle =
+    order.tripFlow === 'SINGLE_TRIP' &&
+    order.status !== OrderStatus.AWAITING_INSPECTION &&
+    count === undefined &&
+    assessmentVersion === undefined;
   if (
     order.serviceSlug !== ServiceSlug.FURNITURE_MOVING ||
-    order.tripFlow !== 'SINGLE_TRIP' ||
+    !(validSingle || validConsultation) ||
     order.hasAdditionalServices
   ) {
     throw new BusinessException(
       'QUOTE_FLOW_UNSUPPORTED',
-      'Only Furniture Moving Single Trip without add-ons is supported',
+      'Only Furniture Moving with a valid trip plan and without add-ons is supported',
       HttpStatus.UNPROCESSABLE_ENTITY,
     );
   }
@@ -146,7 +186,13 @@ export function projectFurnitureQuoteOrder(
     base_order_version: order.version,
     service_id: order.serviceId,
     service_slug: ServiceSlug.FURNITURE_MOVING,
-    trip_flow: order.tripFlow,
+    ...(validConsultation
+      ? {
+          trip_flow: 'CONSULTATION' as const,
+          approved_trip_count: count!,
+          assessment_request_version: assessmentVersion!,
+        }
+      : { trip_flow: 'SINGLE_TRIP' as const }),
     origin: stop(order.origin),
     destination: stop(order.destination),
     moving_window: {
@@ -174,6 +220,7 @@ export class FurnitureQuoteIssuance {
     @Inject(QUOTE_ISSUANCE_POLICY) private readonly policy: QuoteIssuancePolicy,
     private readonly audit: AuditService,
     private readonly idempotency: IdempotencyService,
+    @Optional() private readonly demo?: DemoCustomerFlowPolicy,
   ) {}
 
   async issue(command: IssueFurnitureQuote): Promise<IssuedFurnitureQuote> {
@@ -225,6 +272,13 @@ export class FurnitureQuoteIssuance {
         HttpStatus.FORBIDDEN,
       );
     }
+    if (ready.status === OrderStatus.AWAITING_INSPECTION) {
+      throw new BusinessException(
+        'ASSESSMENT_REQUIRED',
+        'An approved inspection report is required before final pricing.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
     const orderSnapshot = projectFurnitureQuoteOrder(ready, normalized);
     const hash = furnitureRequestHash(orderSnapshot);
     const route = await this.routing.getRoute(
@@ -258,58 +312,14 @@ export class FurnitureQuoteIssuance {
             );
           }
 
-          const [{ asOf }]: { asOf: Date }[] = await manager.query(
-            'SELECT clock_timestamp() AS "asOf"',
-          );
-          const { priced, targets, tax, expiresAt } = await this.calculateOffer(
+          const result = await this.persistPricedOffer(
+            manager,
+            locked,
             snapshot,
             route,
-            asOf,
-            manager,
+            { requestId: normalized.requestId },
+            () => this.orders.markIssued(normalized, manager),
           );
-
-          // The status transition increments the order version but does not
-          // change the verified request. Bind the offer to the version the
-          // customer will actually see after this transaction commits.
-          const issuedVersion =
-            locked.status === OrderStatus.DRAFT
-              ? locked.version + 1
-              : locked.version;
-          if (issuedVersion > maxInt) {
-            throw new BusinessException(
-              'ORDER_VERSION_EXHAUSTED',
-              'Order version is exhausted',
-              HttpStatus.CONFLICT,
-            );
-          }
-          const issuedSnapshot = {
-            ...snapshot,
-            base_order_version: issuedVersion,
-          };
-          const issuedHash = furnitureRequestHash(issuedSnapshot);
-          const result = await this.persist(
-            manager,
-            { ...locked, version: issuedVersion },
-            issuedSnapshot,
-            issuedHash,
-            asOf,
-            expiresAt,
-            priced,
-            targets,
-            tax,
-            normalized.requestId,
-          );
-          const actualVersion = await this.orders.markIssued(
-            normalized,
-            manager,
-          );
-          if (actualVersion !== issuedVersion) {
-            throw new BusinessException(
-              'ORDER_VERSION_CONFLICT',
-              'Issued quote and order version differ',
-              HttpStatus.CONFLICT,
-            );
-          }
           await this.idempotency.complete(
             manager,
             record.id,
@@ -344,6 +354,113 @@ export class FurnitureQuoteIssuance {
     }
   }
 
+  /** Called only by the internal development worker, never by a customer HTTP command. */
+  async issueAssessmentQuote(
+    job: DemoAssessmentJob,
+    orders: AssessmentQuoteOrderSource,
+  ): Promise<IssuedFurnitureQuote> {
+    if (!this.demo?.isEnabled()) {
+      throw new BusinessException(
+        'ASSESSMENT_UNAVAILABLE',
+        'Inspection requests are unavailable.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    const ready = await orders.readDemoAssessment(job);
+    if (
+      ready.status !== OrderStatus.AWAITING_INSPECTION ||
+      ready.tripFlow !== 'CONSULTATION' ||
+      ready.customerId !== job.customerId
+    ) {
+      throw new BusinessException(
+        'ASSESSMENT_NOT_PENDING',
+        'No pending inspection is ready.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const first = projectFurnitureQuoteOrder(ready, job);
+    const hash = furnitureRequestHash(first);
+    const route = await this.routing.getRoute(first.origin, first.destination);
+    const operationId = randomUUID();
+    // An order lock and the version-bound REQUESTED marker are the durable
+    // deduplication boundary. No fake customer identity or idempotency key.
+    return this.source.transaction('REPEATABLE READ', async (manager) => {
+      const locked = await orders.lockDemoAssessment(job, manager);
+      const snapshot = projectFurnitureQuoteOrder(locked, job);
+      if (
+        locked.customerId !== job.customerId ||
+        locked.status !== OrderStatus.AWAITING_INSPECTION ||
+        locked.tripFlow !== 'CONSULTATION' ||
+        furnitureRequestHash(snapshot) !== hash
+      ) {
+        throw new BusinessException(
+          'ORDER_VERSION_CONFLICT',
+          'Order facts changed while routing',
+          HttpStatus.CONFLICT,
+        );
+      }
+      return this.persistPricedOffer(
+        manager,
+        locked,
+        snapshot,
+        route,
+        { operationId },
+        () => orders.markDemoAssessmentIssued(job, operationId, manager),
+      );
+    });
+  }
+
+  private async persistPricedOffer(
+    manager: EntityManager,
+    locked: QuoteOrderFacts,
+    snapshot: ReturnType<typeof projectFurnitureQuoteOrder>,
+    route: RouteResult,
+    attribution: { requestId: string } | { operationId: string },
+    markIssued: () => Promise<number>,
+  ): Promise<IssuedFurnitureQuote> {
+    const [{ asOf }]: { asOf: Date }[] = await manager.query(
+      'SELECT clock_timestamp() AS "asOf"',
+    );
+    const { priced, targets, tax, expiresAt } = await this.calculateOffer(
+      snapshot,
+      route,
+      asOf,
+      manager,
+    );
+    const issuedVersion =
+      locked.status === OrderStatus.AWAITING_APPROVAL
+        ? locked.version
+        : locked.version + 1;
+    if (issuedVersion > maxInt) {
+      throw new BusinessException(
+        'ORDER_VERSION_EXHAUSTED',
+        'Order version is exhausted',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const issuedSnapshot = { ...snapshot, base_order_version: issuedVersion };
+    const result = await this.persist(
+      manager,
+      { ...locked, version: issuedVersion },
+      issuedSnapshot,
+      furnitureRequestHash(issuedSnapshot),
+      asOf,
+      expiresAt,
+      priced,
+      targets,
+      tax,
+      attribution,
+    );
+    if ((await markIssued()) !== issuedVersion) {
+      throw new BusinessException(
+        'ORDER_VERSION_CONFLICT',
+        'Issued quote and order version differ',
+        HttpStatus.CONFLICT,
+      );
+    }
+    return result;
+  }
+
   /** Shared authoritative calculation for issuance and acceptance; no network I/O. */
   async calculateOffer(
     snapshot: ReturnType<typeof projectFurnitureQuoteOrder>,
@@ -362,7 +479,13 @@ export class FurnitureQuoteIssuance {
         serviceSlug: ServiceSlug.FURNITURE_MOVING,
         serviceId: snapshot.service_id,
         facts: {
-          trips: { flow: 'SINGLE_TRIP', count: 1 },
+          trips:
+            snapshot.trip_flow === 'CONSULTATION'
+              ? {
+                  flow: 'CONSULTATION',
+                  approvedCount: snapshot.approved_trip_count,
+                }
+              : { flow: 'SINGLE_TRIP', count: 1 },
           route,
           origin: snapshot.origin,
           destination: snapshot.destination,
@@ -506,7 +629,7 @@ export class FurnitureQuoteIssuance {
     priced: Parameters<typeof buildFurnitureQuoteLines>[1],
     targets: Parameters<typeof buildFurnitureQuoteLines>[2],
     tax: Parameters<typeof buildFurnitureQuoteLines>[3],
-    requestId: string,
+    attribution: { requestId: string } | { operationId: string },
   ): Promise<IssuedFurnitureQuote> {
     const quoteId = randomUUID();
     const { lines, subtotal, taxTotal, serviceTotal } =
@@ -560,7 +683,7 @@ export class FurnitureQuoteIssuance {
       requestHash: hash,
       packageSnapshot: null,
       componentsSnapshot: { schema_version: 1, selections: [] },
-      pricingEngineVersion: FURNITURE_QUOTE_ENGINE_VERSION,
+      pricingEngineVersion: furnitureQuoteEngineVersion(order.tripFlow),
       currencyCode: 'SYP',
       subtotal,
       surchargeTotal: '0.0000',
@@ -587,20 +710,31 @@ export class FurnitureQuoteIssuance {
       grandTotal: serviceTotal,
       expiresAt: expiresAt.toISOString(),
     } as const;
-    await this.audit.append(manager, {
-      ...userAuditContext(
-        order.customerId,
-        AuditCorrelation.fromTrustedRequestId(requestId),
-      ),
+    const payload = {
       eventCategory: 'BUSINESS',
-      action: 'QUOTE_ISSUED',
       entityType: 'quote',
       entityId: quoteId,
       ...(active && {
         beforeValue: { quoteId: active.id, status: active.status },
       }),
       afterValue: { ...result, previousQuoteStatus: previousStatus },
-    });
+    } as const;
+    if ('operationId' in attribution) {
+      await this.audit.append(manager, {
+        ...payload,
+        ...assessmentSystemAuditContext(attribution.operationId),
+        action: 'QUOTE_ISSUED_FROM_ASSESSMENT',
+      });
+    } else {
+      await this.audit.append(manager, {
+        ...payload,
+        ...userAuditContext(
+          order.customerId,
+          AuditCorrelation.fromTrustedRequestId(attribution.requestId),
+        ),
+        action: 'QUOTE_ISSUED',
+      });
+    }
     return result;
   }
 }

@@ -30,6 +30,7 @@ import { OrderTransportDetailsEntity } from '../entities/order-transport-details
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import type { OrderDraftPolicy } from './order-catalog.port.js';
+import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
 import { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import { OrdersService } from './orders.service.js';
 import { OrderQuoteReader } from './order-quote-reader.js';
@@ -102,7 +103,10 @@ function stop(
   };
 }
 
-function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
+function setup(
+  kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL',
+  demoEnabled = false,
+) {
   const order = {
     id: ORDER,
     orderNumber: 'ORD-000007',
@@ -119,6 +123,8 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   };
   const orders = {
     findOne: vi.fn().mockResolvedValue(order),
+    findOneByOrFail: vi.fn().mockResolvedValue(order),
+    find: vi.fn().mockResolvedValue([order]),
     update: vi.fn().mockResolvedValue({ affected: 1 }),
   };
   const history = { insert: vi.fn().mockResolvedValue({}) };
@@ -126,7 +132,10 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   const details = () => ({ findOneBy: vi.fn().mockResolvedValue(null) });
   const boxes = details();
   const property = details();
-  const transport = details();
+  const transport = {
+    ...details(),
+    update: vi.fn().mockResolvedValue({ affected: 1 }),
+  };
   const repositories = new Map<unknown, unknown>([
     [OrderEntity, orders],
     [OrderStatusHistoryEntity, history],
@@ -137,6 +146,12 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   ]);
   const manager = {
     queryRunner: { isTransactionActive: true },
+    createQueryBuilder: vi.fn(() => ({
+      innerJoinAndSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      setLock: vi.fn().mockReturnThis(),
+      getOne: vi.fn().mockResolvedValue(customer),
+    })),
     getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
   };
   const dataSource = {
@@ -176,6 +191,9 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     { assertNoProtectedReferences: vi.fn() },
     audit,
     new IdempotencyService(),
+    new DemoCustomerFlowPolicy(
+      new ConfigService({ NODE_ENV: 'test', DEMO_CUSTOMER_FLOW: demoEnabled }),
+    ),
   );
   return {
     order,
@@ -196,8 +214,8 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   };
 }
 
-function setupFurnitureQuote() {
-  const ctx = setup('FURNITURE_MOVING');
+function setupFurnitureQuote(demoEnabled = false) {
+  const ctx = setup('FURNITURE_MOVING', demoEnabled);
   Object.assign(ctx.order.requestConfig, { inspectionRequested: false });
   const originSnapshot = {
     ...addressView,
@@ -1181,8 +1199,8 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
   const destinationStopId = '00000000-0000-4000-8000-000000000011';
   const command = { identity, orderId: ORDER, expectedVersion: 5 };
 
-  function readerFixture() {
-    const ctx = setupFurnitureQuote();
+  function readerFixture(demoEnabled = false) {
+    const ctx = setupFurnitureQuote(demoEnabled);
     ctx.stops.find.mockResolvedValue([
       { ...ctx.pickup, id: originStopId },
       { ...ctx.dropoff, id: destinationStopId },
@@ -1193,6 +1211,232 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
     );
     return { ...ctx, reader };
   }
+
+  const assessmentRequestId = '00000000-0000-4000-8000-000000000099';
+  function inspectionFixture(enabled = true) {
+    const ctx = readerFixture(enabled);
+    Object.assign(ctx.order.requestConfig, { inspectionRequested: true });
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: null,
+    });
+    // In-memory repository emulates successful compare-and-set writes, so
+    // the same Orders reader can validate the persisted result on acceptance.
+    ctx.orders.update.mockImplementation(async (_criteria, patch) => {
+      Object.assign(ctx.order, patch);
+      return { affected: 1 };
+    });
+    ctx.transport.update.mockImplementation(async (_criteria, patch) => {
+      ctx.transport.findOneBy.mockResolvedValue({
+        transportMode: 'TRIP_BASED',
+        ...patch,
+      });
+      return { affected: 1 };
+    });
+    return ctx;
+  }
+
+  it('persists one inspection request, prices the trusted result and reuses it for acceptance without exposing the marker', async () => {
+    const ctx = inspectionFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    await expect(ctx.reader.readIssuable(command)).rejects.toMatchObject({
+      code: 'ASSESSMENT_REQUIRED',
+    });
+    const request = () =>
+      ctx.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        5,
+        delivery,
+        assessmentRequestId,
+      );
+    const pending = await request();
+    expect(pending).toMatchObject({
+      status: OrderStatus.AWAITING_INSPECTION,
+      version: 6,
+      requestDetails: { tripCount: null, inspectionRequested: true },
+    });
+    expect(JSON.stringify(pending)).not.toContain('DEVELOPMENT_SIMULATED');
+    expect(await request()).toEqual(pending);
+    expect(ctx.history.insert).toHaveBeenCalledTimes(1);
+    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'ORDER_ASSESSMENT_REQUESTED' }),
+      manager,
+    );
+
+    const pendingCommand = { ...command, expectedVersion: 6 };
+    const job = { orderId: ORDER, customerId: CUSTOMER, expectedVersion: 6 };
+    await expect(ctx.reader.readIssuable(pendingCommand)).rejects.toMatchObject(
+      { code: 'ASSESSMENT_REQUIRED' },
+    );
+    await expect(
+      ctx.service.markFurnitureQuoteIssued(
+        identity,
+        ORDER,
+        6,
+        assessmentRequestId,
+        manager,
+      ),
+    ).rejects.toMatchObject({ code: 'ASSESSMENT_REQUIRED' });
+    expect(ctx.transport.update).not.toHaveBeenCalled();
+    ctx.order.updatedAt = new Date(Date.now() - 11_000);
+    const projected = await ctx.reader.readDemoAssessment(job);
+    expect(projected).toMatchObject({
+      status: OrderStatus.AWAITING_INSPECTION,
+      tripFlow: 'CONSULTATION',
+      approvedTripCount: 2,
+      assessmentRequestVersion: 6,
+    });
+    expect(ctx.transport.update).not.toHaveBeenCalled();
+    await expect(
+      ctx.reader.markDemoAssessmentIssued(job, assessmentRequestId, manager),
+    ).resolves.toBe(7);
+    await expect(
+      ctx.reader.markDemoAssessmentIssued(job, assessmentRequestId, manager),
+    ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
+    expect(ctx.history.insert).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        actorType: 'SYSTEM',
+        changedBy: null,
+        actionCode: 'ASSESSMENT_RESULT_QUOTE_ISSUED',
+      }),
+    );
+    expect(ctx.transport.update).toHaveBeenCalledWith(
+      expect.objectContaining({ orderId: ORDER }),
+      { tripCount: 2 },
+    );
+    const after = await ctx.service.getOrderDetails(identity, ORDER);
+    expect(after).toMatchObject({
+      status: OrderStatus.AWAITING_APPROVAL,
+      version: 7,
+      requestDetails: { tripCount: 2 },
+    });
+    expect(JSON.stringify(after)).not.toContain('DEVELOPMENT_SIMULATED');
+    expect(
+      await ctx.service.getFurnitureMovingQuoteOrderFacts(
+        identity,
+        ORDER,
+        7,
+        manager,
+        'quotes.accept',
+      ),
+    ).toMatchObject({
+      status: OrderStatus.AWAITING_APPROVAL,
+      tripFlow: 'CONSULTATION',
+      approvedTripCount: 2,
+      assessmentRequestVersion: 6,
+    });
+    expect(ctx.audit.appendDraftAudit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: 'ORDER_ASSESSMENT_QUOTE_ISSUED',
+        after: expect.objectContaining({
+          approvedTripCount: 2,
+          assessmentSource: 'DEVELOPMENT_SIMULATED',
+        }),
+      }),
+      manager,
+    );
+  });
+
+  it('queues only persisted pending inspection references and refuses early/background mismatches', async () => {
+    const ctx = inspectionFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    await ctx.service.requestFurnitureAssessment(
+      identity,
+      ORDER,
+      5,
+      undefined,
+      assessmentRequestId,
+    );
+    const job = { orderId: ORDER, customerId: CUSTOMER, expectedVersion: 6 };
+    ctx.order.updatedAt = new Date();
+    await expect(ctx.reader.readDemoAssessment(job)).rejects.toMatchObject({
+      code: 'ASSESSMENT_NOT_PENDING',
+    });
+    expect(ctx.transport.update).not.toHaveBeenCalled();
+    expect(await ctx.service.listDemoAssessmentJobs()).toEqual([job]);
+    expect(ctx.orders.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: OrderStatus.AWAITING_INSPECTION,
+          requestConfig: expect.anything(),
+          updatedAt: expect.anything(),
+        }),
+        select: { id: true, customerId: true, version: true },
+        take: 20,
+      }),
+    );
+    const disabled = inspectionFixture(false);
+    expect(await disabled.service.listDemoAssessmentJobs()).toEqual([]);
+    expect(disabled.orders.find).not.toHaveBeenCalled();
+    await expect(
+      disabled.service.lockDemoAssessmentQuoteFacts(manager, job),
+    ).rejects.toMatchObject({ code: 'ASSESSMENT_UNAVAILABLE' });
+  });
+
+  it('blocks disabled, unauthorized and incomplete inspection requests', async () => {
+    const disabled = inspectionFixture(false);
+    await expect(
+      disabled.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        5,
+        undefined,
+        assessmentRequestId,
+      ),
+    ).rejects.toMatchObject({ code: 'ASSESSMENT_UNAVAILABLE' });
+    expect(disabled.orders.update).not.toHaveBeenCalled();
+    const ctx = inspectionFixture();
+    ctx.roles.lockPermissionScope.mockResolvedValueOnce(null);
+    await expect(
+      ctx.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        5,
+        undefined,
+        assessmentRequestId,
+      ),
+    ).rejects.toMatchObject({ code: 'ORDER_ACCESS_DENIED' });
+    ctx.stops.find.mockResolvedValue([]);
+    await expect(
+      ctx.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        5,
+        undefined,
+        assessmentRequestId,
+      ),
+    ).rejects.toMatchObject({ code: 'DRAFT_VALIDATION_FAILED' });
+    expect(ctx.orders.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects mismatched windows, stale versions and an untrusted pending inspection', async () => {
+    const ctx = inspectionFixture();
+    await expect(
+      ctx.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        4,
+        undefined,
+        assessmentRequestId,
+      ),
+    ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
+    await expect(
+      ctx.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        5,
+        returning,
+        assessmentRequestId,
+      ),
+    ).rejects.toMatchObject({ code: 'ASSESSMENT_WINDOW_INVALID' });
+    expect(ctx.orders.update).not.toHaveBeenCalled();
+    Object.assign(ctx.order, { status: OrderStatus.AWAITING_INSPECTION });
+    await expect(ctx.reader.readIssuable(command)).rejects.toMatchObject({
+      code: 'ASSESSMENT_REQUIRED',
+    });
+    expect(ctx.transport.update).not.toHaveBeenCalled();
+  });
 
   it('authorizes the owner before replay without requiring an unchanged DRAFT or ready facts', async () => {
     const ctx = readerFixture();

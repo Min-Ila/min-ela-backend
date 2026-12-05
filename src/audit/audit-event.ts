@@ -194,6 +194,18 @@ export function userAuditContext(actorId: string, request: AuditRequest) {
   };
 }
 
+/** Internal operational attribution; never built from an HTTP DTO. */
+export function assessmentSystemAuditContext(operationId: string) {
+  return {
+    principal: {
+      type: WorkflowActorType.SYSTEM,
+      actorRef: 'development-assessment',
+    } as const,
+    operation: AuditCorrelation.fromOperation(operationId),
+    eventVersion: 1 as const,
+  };
+}
+
 export const catalogComponentFields = [
   'nameAr',
   'nameEn',

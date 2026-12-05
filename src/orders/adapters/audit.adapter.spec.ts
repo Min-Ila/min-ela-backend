@@ -26,7 +26,10 @@ const replacement = {
   orderNumber: 'ORD-000002',
 };
 const context = { actorId, requestId };
-const events: DraftAuditEvent[] = [
+const events: Exclude<
+  DraftAuditEvent,
+  { action: 'ORDER_ASSESSMENT_QUOTE_ISSUED' }
+>[] = [
   { ...context, action: 'DRAFT_CREATED', before: null, after: before },
   { ...context, action: 'DRAFT_UPDATED', before, after: updated },
   { ...context, action: 'DRAFT_DELETED', before: updated, after: null },
@@ -85,6 +88,35 @@ describe('Orders Audit integration using the shared AuditService', () => {
       );
       expect(JSON.stringify(stored)).not.toContain('private notes');
     }
+  });
+
+  it('attributes simulated assessment completion to SYSTEM, not a customer or employee', async () => {
+    const ctx = setup();
+    await ctx.adapter.appendDraftAudit(
+      {
+        action: 'ORDER_ASSESSMENT_QUOTE_ISSUED',
+        operationId: requestId,
+        before: { ...before, status: OrderStatus.AWAITING_INSPECTION },
+        after: {
+          ...before,
+          version: 2,
+          status: OrderStatus.AWAITING_APPROVAL,
+          approvedTripCount: 2,
+          assessmentSource: 'DEVELOPMENT_SIMULATED',
+        },
+      },
+      ctx.manager as unknown as EntityManager,
+    );
+    expect(ctx.insert).toHaveBeenCalledWith(
+      AuditLogEntity,
+      expect.objectContaining({
+        actorType: WorkflowActorType.SYSTEM,
+        actorId: null,
+        actorRef: 'development-assessment',
+        operationId: requestId,
+        requestId: null,
+      }),
+    );
   });
 
   it('fails closed outside a transaction, on invalid request ID and on persistence failure', async () => {

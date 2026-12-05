@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import type { DemoAssessmentJob } from '../../orders/services/order-quote-reader.types.js';
 
 import type { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
@@ -33,12 +34,17 @@ export interface QuoteOrderReference {
 /** Orders-owned projection for new issuance. No direct Orders reads in Quotes. */
 export interface QuoteOrderFacts extends QuoteOrderReference {
   readonly version: number;
-  readonly status: OrderStatus.DRAFT | OrderStatus.AWAITING_APPROVAL;
+  readonly status:
+    | OrderStatus.DRAFT
+    | OrderStatus.AWAITING_INSPECTION
+    | OrderStatus.AWAITING_APPROVAL;
   readonly serviceId: number;
   readonly serviceSlug: string;
   /** Orders-local readiness only; not a resource or commercial-policy guarantee. */
   readonly submissionReady: boolean;
   readonly tripFlow: 'SINGLE_TRIP' | 'CONSULTATION';
+  readonly approvedTripCount?: number;
+  readonly assessmentRequestVersion?: number;
   readonly hasAdditionalServices: boolean;
   readonly origin: QuoteStop;
   readonly destination: QuoteStop;
@@ -69,6 +75,19 @@ export interface QuoteOrderSource {
   ): Promise<number>;
 }
 
+/** Separate trusted, server-only source for the assessment worker. */
+export interface AssessmentQuoteOrderSource {
+  readDemoAssessment(job: DemoAssessmentJob): Promise<QuoteOrderFacts>;
+  lockDemoAssessment(
+    job: DemoAssessmentJob,
+    manager: EntityManager,
+  ): Promise<QuoteOrderFacts>;
+  markDemoAssessmentIssued(
+    job: DemoAssessmentJob,
+    operationId: string,
+    manager: EntityManager,
+  ): Promise<number>;
+}
 export type QuoteTaxTreatment =
   | { readonly classification: 'TAXABLE'; readonly taxCode: string }
   | { readonly classification: 'NON_TAXABLE' | 'UNKNOWN' };

@@ -1,3 +1,5 @@
+import { ConfigService } from '@nestjs/config';
+import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
 import type { DataSource, EntityManager } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -147,6 +149,9 @@ function setup(replay: boolean = false) {
     policy,
     new AuditService(),
     idempotency,
+    new DemoCustomerFlowPolicy(
+      new ConfigService({ NODE_ENV: 'test', DEMO_CUSTOMER_FLOW: true }),
+    ),
   );
   return {
     service,
@@ -340,187 +345,258 @@ describe('Furniture quote issuance — Orders reader integration', () => {
     );
   });
 
-  it('revalidates the issued request and recalculates the exact saved commercial terms before accepting', async () => {
-    const ctx = setup();
-    enableSuccessfulPricing(ctx);
-    const issued = await ctx.service.issue(command);
-    const saved = ctx.quotes.insert.mock.calls[0][0] as QuoteEntity;
-    const savedQuote = {
-      ...saved,
-      status: QuoteStatus.ACTIVE,
-      quoteType: QuoteType.FINAL,
-      expiresAt: new Date(issued.expiresAt),
-    };
-    const savedLines = vi
-      .mocked(ctx.manager.insert)
-      .mock.calls.find(
-        ([entity]) => entity === QuoteLineEntity,
-      )?.[1] as QuoteLineEntity[];
-    expect(savedLines.length).toBeGreaterThan(0);
-    const quoteRepository = {
-      findOne: vi.fn().mockResolvedValue(savedQuote),
-      update: vi.fn().mockResolvedValue({ affected: 1 }),
-    };
-    const lineRepository = { find: vi.fn().mockResolvedValue(savedLines) };
-    const manager = {
-      ...ctx.manager,
-      getRepository: (entity: unknown) =>
-        entity === QuoteEntity ? quoteRepository : lineRepository,
-    } as unknown as EntityManager;
-    const quotes = new QuotesService(
-      ctx.dataSource as unknown as DataSource,
-      ctx.service,
-      {} as OrderQuoteReader,
-      new AuditService(),
-    );
-    const acceptCommand = { ...command, expectedVersion: 6 };
-    const locked = {
-      ...facts,
-      version: 6,
-      status: OrderStatus.AWAITING_APPROVAL as const,
-    };
-    const route = { distanceMeters: 1000, durationSeconds: 100 };
-    const quote = await quotes.lockFinalForAcceptance(
-      manager,
-      acceptCommand,
-      locked,
-      issued.quoteId,
-      issued.requestHash,
-    );
-    await expect(
-      quotes.verifyAcceptancePrice(
-        manager,
-        acceptCommand,
-        locked,
-        quote,
-        route,
-      ),
-    ).resolves.toBeUndefined();
-
-    // New line UUIDs are ignored; changed saved amounts or tariff provenance are not.
-    lineRepository.find.mockResolvedValueOnce([
-      { ...savedLines[0], unitPrice: '999.0000' },
-    ]);
-    await expect(
-      quotes.verifyAcceptancePrice(
-        manager,
-        acceptCommand,
-        locked,
-        quote,
-        route,
-      ),
-    ).rejects.toMatchObject({ code: 'QUOTE_PRICE_CHANGED' });
-    lineRepository.find.mockResolvedValueOnce([
-      { ...savedLines[0], priceRateId: 'changed-rate' },
-    ]);
-    await expect(
-      quotes.verifyAcceptancePrice(
-        manager,
-        acceptCommand,
-        locked,
-        quote,
-        route,
-      ),
-    ).rejects.toMatchObject({ code: 'QUOTE_PRICE_CHANGED' });
-    await expect(
-      quotes.lockFinalForAcceptance(
-        manager,
-        acceptCommand,
-        locked,
-        issued.quoteId,
-        'b'.repeat(64),
-      ),
-    ).rejects.toMatchObject({ code: 'QUOTE_REQUEST_CHANGED' });
-    await expect(
-      quotes.lockFinalForAcceptance(
-        manager,
-        acceptCommand,
-        { ...locked, origin: { ...locked.origin, floorNo: 10 } },
-        issued.quoteId,
-        issued.requestHash,
-      ),
-    ).rejects.toMatchObject({ code: 'QUOTE_REQUEST_CHANGED' });
-    quoteRepository.findOne.mockResolvedValueOnce({
-      ...savedQuote,
-      status: QuoteStatus.REJECTED,
-    });
-    await expect(
-      quotes.lockFinalForAcceptance(
-        manager,
-        acceptCommand,
-        locked,
-        issued.quoteId,
-        issued.requestHash,
-      ),
-    ).rejects.toMatchObject({ code: 'QUOTE_NOT_ACCEPTABLE' });
-    quoteRepository.findOne.mockResolvedValueOnce({
-      ...savedQuote,
-      quoteType: QuoteType.ESTIMATE,
-    });
-    await expect(
-      quotes.lockFinalForAcceptance(
-        manager,
-        acceptCommand,
-        locked,
-        issued.quoteId,
-        issued.requestHash,
-      ),
-    ).rejects.toMatchObject({ code: 'QUOTE_NOT_ACCEPTABLE' });
-    quoteRepository.findOne.mockResolvedValueOnce({
-      ...savedQuote,
-      expiresAt: ctx.asOf,
-    });
-    await expect(
-      quotes.lockFinalForAcceptance(
-        manager,
-        acceptCommand,
-        locked,
-        issued.quoteId,
-        issued.requestHash,
-      ),
-    ).rejects.toMatchObject({ code: 'QUOTE_EXPIRED' });
-    quoteRepository.findOne.mockResolvedValueOnce(null);
-    await expect(
-      quotes.lockFinalForAcceptance(
-        manager,
-        acceptCommand,
-        locked,
-        issued.quoteId,
-        issued.requestHash,
-      ),
-    ).rejects.toMatchObject({ code: 'QUOTE_NOT_FOUND' });
-
-    const accepted = await quotes.markAccepted(
-      manager,
-      quote,
-      customerId,
-      requestId,
-      'DEVELOPMENT_SIMULATED',
-    );
-    expect(quoteRepository.update).toHaveBeenCalledWith(
-      {
-        id: issued.quoteId,
-        orderId,
+  it.each(['SINGLE_TRIP', 'CONSULTATION'] as const)(
+    'revalidates the %s issued request and recalculates exact saved terms before accepting',
+    async (tripFlow) => {
+      const ctx = setup();
+      const issuingFacts: FurnitureQuoteOrderFacts =
+        tripFlow === 'CONSULTATION'
+          ? {
+              ...facts,
+              status: OrderStatus.AWAITING_INSPECTION,
+              tripFlow,
+              approvedTripCount: 2,
+              assessmentRequestVersion: 5,
+            }
+          : facts;
+      ctx.orders.getFurnitureMovingQuoteOrderFacts.mockResolvedValue(
+        issuingFacts,
+      );
+      enableSuccessfulPricing(ctx);
+      const job = { orderId, customerId, expectedVersion: 5 };
+      const systemSource = {
+        readDemoAssessment: vi.fn().mockResolvedValue(issuingFacts),
+        lockDemoAssessment: vi.fn().mockResolvedValue(issuingFacts),
+        markDemoAssessmentIssued: vi.fn().mockResolvedValue(6),
+      };
+      if (tripFlow === 'CONSULTATION') {
+        await expect(ctx.service.issue(command)).rejects.toMatchObject({
+          code: 'ASSESSMENT_REQUIRED',
+        });
+        expect(ctx.routing.getRoute).not.toHaveBeenCalled();
+        // Route failure cannot commit the planned assessment or quote.
+        ctx.routing.getRoute.mockRejectedValueOnce(
+          new Error('route unavailable'),
+        );
+        await expect(
+          ctx.service.issueAssessmentQuote(job, systemSource),
+        ).rejects.toThrow('route unavailable');
+        expect(systemSource.markDemoAssessmentIssued).not.toHaveBeenCalled();
+        expect(ctx.quotes.insert).not.toHaveBeenCalled();
+      }
+      const issued =
+        tripFlow === 'CONSULTATION'
+          ? await ctx.service.issueAssessmentQuote(job, systemSource)
+          : await ctx.service.issue(command);
+      const saved = ctx.quotes.insert.mock.calls[0][0] as QuoteEntity;
+      if (tripFlow === 'CONSULTATION') {
+        expect(saved.pricingEngineVersion).toBe('furniture-consultation-v1');
+        expect(systemSource.markDemoAssessmentIssued).toHaveBeenCalledWith(
+          job,
+          expect.any(String),
+          ctx.manager,
+        );
+        expect(ctx.orders.markFurnitureQuoteIssued).not.toHaveBeenCalled();
+        expect(ctx.complete).not.toHaveBeenCalled();
+        expect(ctx.manager.insert).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            action: 'QUOTE_ISSUED_FROM_ASSESSMENT',
+            actorType: 'SYSTEM',
+            actorId: null,
+          }),
+        );
+        expect(saved.requestSnapshot).toMatchObject({
+          trip_flow: 'CONSULTATION',
+          approved_trip_count: 2,
+          assessment_request_version: 5,
+        });
+        expect(ctx.pricing.calculate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            facts: expect.objectContaining({
+              trips: { flow: 'CONSULTATION', approvedCount: 2 },
+            }),
+          }),
+          ctx.manager,
+        );
+      }
+      const savedQuote = {
+        ...saved,
         status: QuoteStatus.ACTIVE,
         quoteType: QuoteType.FINAL,
-      },
-      expect.objectContaining({
-        status: QuoteStatus.ACCEPTED,
-        acceptedBy: customerId,
-        acceptanceSnapshot: expect.objectContaining({
-          consent: true,
-          resource_confirmation: 'DEVELOPMENT_SIMULATED',
+        expiresAt: new Date(issued.expiresAt),
+      };
+      const savedLines = vi
+        .mocked(ctx.manager.insert)
+        .mock.calls.find(
+          ([entity]) => entity === QuoteLineEntity,
+        )?.[1] as QuoteLineEntity[];
+      expect(savedLines.length).toBeGreaterThan(0);
+      const quoteRepository = {
+        findOne: vi.fn().mockResolvedValue(savedQuote),
+        update: vi.fn().mockResolvedValue({ affected: 1 }),
+      };
+      const lineRepository = { find: vi.fn().mockResolvedValue(savedLines) };
+      const manager = {
+        ...ctx.manager,
+        getRepository: (entity: unknown) =>
+          entity === QuoteEntity ? quoteRepository : lineRepository,
+      } as unknown as EntityManager;
+      const quotes = new QuotesService(
+        ctx.dataSource as unknown as DataSource,
+        ctx.service,
+        {} as OrderQuoteReader,
+        new AuditService(),
+      );
+      const acceptCommand = { ...command, expectedVersion: 6 };
+      const locked = {
+        ...issuingFacts,
+        version: 6,
+        status: OrderStatus.AWAITING_APPROVAL as const,
+      };
+      const route = { distanceMeters: 1000, durationSeconds: 100 };
+      const quote = await quotes.lockFinalForAcceptance(
+        manager,
+        acceptCommand,
+        locked,
+        issued.quoteId,
+        issued.requestHash,
+      );
+      await expect(
+        quotes.verifyAcceptancePrice(
+          manager,
+          acceptCommand,
+          locked,
+          quote,
+          route,
+        ),
+      ).resolves.toBeUndefined();
+
+      // New line UUIDs are ignored; changed saved amounts or tariff provenance are not.
+      lineRepository.find.mockResolvedValueOnce([
+        { ...savedLines[0], unitPrice: '999.0000' },
+      ]);
+      await expect(
+        quotes.verifyAcceptancePrice(
+          manager,
+          acceptCommand,
+          locked,
+          quote,
+          route,
+        ),
+      ).rejects.toMatchObject({ code: 'QUOTE_PRICE_CHANGED' });
+      lineRepository.find.mockResolvedValueOnce([
+        { ...savedLines[0], priceRateId: 'changed-rate' },
+      ]);
+      await expect(
+        quotes.verifyAcceptancePrice(
+          manager,
+          acceptCommand,
+          locked,
+          quote,
+          route,
+        ),
+      ).rejects.toMatchObject({ code: 'QUOTE_PRICE_CHANGED' });
+      await expect(
+        quotes.lockFinalForAcceptance(
+          manager,
+          acceptCommand,
+          locked,
+          issued.quoteId,
+          'b'.repeat(64),
+        ),
+      ).rejects.toMatchObject({ code: 'QUOTE_REQUEST_CHANGED' });
+      await expect(
+        quotes.lockFinalForAcceptance(
+          manager,
+          acceptCommand,
+          { ...locked, origin: { ...locked.origin, floorNo: 10 } },
+          issued.quoteId,
+          issued.requestHash,
+        ),
+      ).rejects.toMatchObject({ code: 'QUOTE_REQUEST_CHANGED' });
+      quoteRepository.findOne.mockResolvedValueOnce({
+        ...savedQuote,
+        status: QuoteStatus.REJECTED,
+      });
+      await expect(
+        quotes.lockFinalForAcceptance(
+          manager,
+          acceptCommand,
+          locked,
+          issued.quoteId,
+          issued.requestHash,
+        ),
+      ).rejects.toMatchObject({ code: 'QUOTE_NOT_ACCEPTABLE' });
+      quoteRepository.findOne.mockResolvedValueOnce({
+        ...savedQuote,
+        quoteType: QuoteType.ESTIMATE,
+      });
+      await expect(
+        quotes.lockFinalForAcceptance(
+          manager,
+          acceptCommand,
+          locked,
+          issued.quoteId,
+          issued.requestHash,
+        ),
+      ).rejects.toMatchObject({ code: 'QUOTE_NOT_ACCEPTABLE' });
+      quoteRepository.findOne.mockResolvedValueOnce({
+        ...savedQuote,
+        expiresAt: ctx.asOf,
+      });
+      await expect(
+        quotes.lockFinalForAcceptance(
+          manager,
+          acceptCommand,
+          locked,
+          issued.quoteId,
+          issued.requestHash,
+        ),
+      ).rejects.toMatchObject({ code: 'QUOTE_EXPIRED' });
+      quoteRepository.findOne.mockResolvedValueOnce(null);
+      await expect(
+        quotes.lockFinalForAcceptance(
+          manager,
+          acceptCommand,
+          locked,
+          issued.quoteId,
+          issued.requestHash,
+        ),
+      ).rejects.toMatchObject({ code: 'QUOTE_NOT_FOUND' });
+
+      const accepted = await quotes.markAccepted(
+        manager,
+        quote,
+        customerId,
+        requestId,
+        'DEVELOPMENT_SIMULATED',
+      );
+      expect(quoteRepository.update).toHaveBeenCalledWith(
+        {
+          id: issued.quoteId,
+          orderId,
+          status: QuoteStatus.ACTIVE,
+          quoteType: QuoteType.FINAL,
+        },
+        expect.objectContaining({
+          status: QuoteStatus.ACCEPTED,
+          acceptedBy: customerId,
+          acceptanceSnapshot: expect.objectContaining({
+            consent: true,
+            resource_confirmation: 'DEVELOPMENT_SIMULATED',
+          }),
         }),
-      }),
-    );
-    expect(accepted.agreementSummary).toMatchObject({
-      grandTotal: '1000.0000',
-      currencyCode: 'SYP',
-    });
-    expect(accepted.agreementSummary).not.toHaveProperty(
-      'resource_confirmation',
-    );
-  });
+      );
+      expect(accepted.agreementSummary).toMatchObject({
+        grandTotal: '1000.0000',
+        currencyCode: 'SYP',
+      });
+      expect(accepted.agreementSummary).not.toHaveProperty(
+        'resource_confirmation',
+      );
+    },
+  );
 
   it('fails closed when the tax policy has not classified a priced charge', async () => {
     const ctx = setup();

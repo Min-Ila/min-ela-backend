@@ -139,3 +139,10 @@ issuance and `quotes.read` for customer quote history/detail. Quote rejection
 uses `lockForReject`, which delegates to Orders to lock the owned order and
 validate the current version/status before Quotes updates its own quote row.
 Quotes never reads or writes Orders entities directly.
+
+## Customer inspection path (CUS-024)
+
+The opt-in development customer flow now supports Furniture Moving inspection
+requests through the existing final quote and booking operations. See
+[assessment request](../modules/assessments/README.md) for the transition,
+frontend instructions and safety boundaries.

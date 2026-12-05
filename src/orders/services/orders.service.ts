@@ -1,5 +1,12 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { DataSource, QueryFailedError } from 'typeorm';
+import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  DataSource,
+  IsNull,
+  LessThanOrEqual,
+  MoreThan,
+  QueryFailedError,
+  Raw,
+} from 'typeorm';
 import type { EntityManager, FindOptionsWhere, Repository } from 'typeorm';
 
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
@@ -10,7 +17,7 @@ import { RoleCode } from '../../roles/role-code.enum.js';
 import { RolesService } from '../../roles/roles.service.js';
 import { UserStatus } from '../../users/user-status.enum.js';
 import { UsersService } from '../../users/users.service.js';
-import type { UserEntity } from '../../users/user.entity.js';
+import { UserEntity } from '../../users/user.entity.js';
 import type { UpdateDraftOrderDto } from '../dto/update-draft-order.dto.js';
 import type { DeleteDraftOrderQueryDto } from '../dto/delete-draft-order-query.dto.js';
 import type { DraftVersionDto } from '../dto/draft-version.dto.js';
@@ -36,7 +43,20 @@ import { readProgressedOrderDetails } from './order-details.js';
 import { readCustomerTimeline } from './order-timeline.js';
 import type { CustomerTimelineEventDto } from '../dto/customer-timeline-response.dto.js';
 import type { OrderDetailsResponseDto } from '../dto/order-details-response.dto.js';
-import { toFurnitureMovingSingleTripFacts } from './furniture-moving-quote-facts.js';
+import {
+  assertFurnitureMovingQuoteReadiness,
+  toFurnitureMovingBaseFacts,
+  toFurnitureMovingSingleTripFacts,
+} from './furniture-moving-quote-facts.js';
+import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
+import { readDraftConfig } from './draft-request-config.js';
+import {
+  assessmentWindow,
+  DEMO_ASSESSMENT_TRIP_COUNT,
+  requireDemoAssessment,
+} from './demo-assessment.js';
+import { OrderTransportDetailsEntity } from '../entities/order-transport-details.entity.js';
+import { TransportMode } from '../enums/transport-mode.enum.js';
 import type { FurnitureMovingSingleTripFacts } from './furniture-moving-quote-facts.js';
 import type { CreateDraftOrderDto } from '../dto/create-draft-order.dto.js';
 import type { OrderQueryDto } from '../dto/order-query.dto.js';
@@ -49,6 +69,7 @@ import { WorkflowActorType } from '../../audit/audit-log.entity.js';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import type {
   FurnitureQuoteOrderFacts,
+  DemoAssessmentJob,
   OwnedQuoteOrderReference,
   QuoteDecisionOrderReference,
 } from './order-quote-reader.types.js';
@@ -91,6 +112,7 @@ type CustomerOrderPermission =
   | typeof PermissionRegistry.QUOTES_REQUEST.code
   | typeof PermissionRegistry.QUOTES_READ.code
   | typeof PermissionRegistry.QUOTES_REJECT.code
+  | typeof PermissionRegistry.ASSESSMENTS_REQUEST.code
   | typeof PermissionRegistry.QUOTES_ACCEPT.code
   | typeof ORDER_DRAFT_DELETE_PERMISSION;
 
@@ -109,6 +131,7 @@ export class OrdersService {
     @Inject(ORDER_AUDIT_PORT)
     private readonly audit: OrderAuditPort,
     private readonly idempotency: IdempotencyService,
+    @Optional() private readonly demo?: DemoCustomerFlowPolicy,
   ) {}
 
   /**
@@ -736,6 +759,181 @@ export class OrdersService {
     return details;
   }
 
+  /**
+   * CUS-024: customer requests an inspection. This development implementation
+   * records intent but never creates a staff assignment or claims a real report.
+   */
+  async requestFurnitureAssessment(
+    identity: JwtIdentity,
+    orderId: string,
+    expectedVersion: number,
+    preferredWindow: { startAt: string; endAt: string } | undefined,
+    requestId: string,
+  ): Promise<OrderDetailsResponseDto> {
+    if (!this.demo?.isEnabled()) {
+      throw new BusinessException(
+        'ASSESSMENT_UNAVAILABLE',
+        'Inspection requests are unavailable.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    this.assertMutationInput(orderId, expectedVersion);
+    return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
+      const customer = await this.requireCustomer(
+        identity,
+        PermissionRegistry.ASSESSMENTS_REQUEST.code,
+        manager,
+      );
+      const orders = manager.getRepository(OrderEntity);
+      const order = await orders.findOne({
+        where: { id: orderId, customerId: customer.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!order)
+        throw new BusinessException(
+          'ORDER_NOT_FOUND',
+          'Order was not found',
+          HttpStatus.NOT_FOUND,
+        );
+      const config = readDraftConfig(order.requestConfig);
+      if (order.status === OrderStatus.AWAITING_INSPECTION) {
+        const assessment = requireDemoAssessment(order, true);
+        const normalized = preferredWindow
+          ? {
+              startAt: new Date(preferredWindow.startAt).toISOString(),
+              endAt: new Date(preferredWindow.endAt).toISOString(),
+            }
+          : undefined;
+        if (
+          (expectedVersion !== order.version &&
+            expectedVersion !== order.version - 1) ||
+          normalized?.startAt !== assessment.preferredWindow?.startAt ||
+          normalized?.endAt !== assessment.preferredWindow?.endAt
+        )
+          throw versionConflict();
+        return Object.assign(
+          {},
+          this.toSummary(order),
+          await readProgressedOrderDetails(manager, order, this.geography),
+        );
+      }
+      if (order.status !== OrderStatus.DRAFT) {
+        throw new BusinessException(
+          'ORDER_NOT_DRAFT',
+          'Only a draft may request an inspection.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      if (order.version !== expectedVersion) throw versionConflict();
+      if (order.version >= MAX_INT)
+        throw new BusinessException(
+          'ORDER_VERSION_EXHAUSTED',
+          'Order version is exhausted',
+          HttpStatus.CONFLICT,
+        );
+      const policy = await this.catalog.resolveDraftPolicy(
+        order.serviceId,
+        order.packageId,
+        manager,
+        'write',
+      );
+      if (
+        policy.kind !== 'FURNITURE_MOVING' ||
+        config.inspectionRequested !== true ||
+        config.demoAssessment
+      ) {
+        throw new BusinessException(
+          'ASSESSMENT_NOT_APPLICABLE',
+          'Select the inspection option for Furniture Moving first.',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+      const now = new Date();
+      const details = Object.assign(
+        {},
+        this.toSummary(order),
+        await readDraftDetails(
+          manager,
+          order,
+          this.catalog,
+          this.geography,
+          now,
+          policy,
+          customer.id,
+        ),
+      );
+      assertFurnitureMovingQuoteReadiness(details);
+      toFurnitureMovingBaseFacts(details, null);
+      if (details.extraComponentCodes.length || order.packageId !== null) {
+        throw new BusinessException(
+          'QUOTE_FLOW_UNSUPPORTED',
+          'Only Furniture Moving without add-ons is supported.',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+      const window = assessmentWindow(
+        preferredWindow,
+        details.windows.moving,
+        now,
+      );
+      const nextVersion = order.version + 1;
+      const updated = await orders.update(
+        {
+          id: order.id,
+          customerId: customer.id,
+          status: OrderStatus.DRAFT,
+          version: order.version,
+        },
+        {
+          status: OrderStatus.AWAITING_INSPECTION,
+          version: nextVersion,
+          requestConfig: {
+            ...config,
+            demoAssessment: {
+              status: 'REQUESTED',
+              source: 'DEVELOPMENT_SIMULATED',
+              requestVersion: nextVersion,
+              ...(window ? { preferredWindow: window } : {}),
+            },
+          },
+        },
+      );
+      if (updated.affected !== 1) throw versionConflict();
+      await manager.getRepository(OrderStatusHistoryEntity).insert({
+        orderId: order.id,
+        fromStatus: OrderStatus.DRAFT,
+        toStatus: OrderStatus.AWAITING_INSPECTION,
+        orderVersion: nextVersion,
+        actorType: WorkflowActorType.USER,
+        changedBy: customer.id,
+        actionCode: 'ASSESSMENT_REQUESTED',
+        reason: null,
+      });
+      const next = await orders.findOneByOrFail({
+        id: order.id,
+        customerId: customer.id,
+      });
+      await this.audit.appendDraftAudit(
+        {
+          action: 'ORDER_ASSESSMENT_REQUESTED',
+          actorId: customer.id,
+          requestId,
+          before: { ...draftAuditReference(order), status: OrderStatus.DRAFT },
+          after: {
+            ...draftAuditReference(next),
+            status: OrderStatus.AWAITING_INSPECTION,
+          },
+        },
+        manager,
+      );
+      return Object.assign(
+        {},
+        this.toSummary(next),
+        await readProgressedOrderDetails(manager, next, this.geography),
+      );
+    });
+  }
+
   private async prepareFurnitureMovingDraftForQuote(
     identity: JwtIdentity,
     orderId: string,
@@ -769,6 +967,13 @@ export class OrdersService {
           expectedVersion,
         );
 
+    return this.prepareLockedFurnitureOrder(manager, order);
+  }
+
+  private async prepareLockedFurnitureOrder(
+    manager: EntityManager,
+    order: OrderEntity,
+  ) {
     const policy = await this.catalog.resolveDraftPolicy(
       order.serviceId,
       order.packageId,
@@ -784,6 +989,11 @@ export class OrdersService {
       );
     }
 
+    const config = readDraftConfig(order.requestConfig);
+    const assessment =
+      config.inspectionRequested === true && order.status !== OrderStatus.DRAFT
+        ? requireDemoAssessment(order, this.demo?.isEnabled() === true)
+        : undefined;
     const details = await readDraftDetails(
       manager,
       order,
@@ -791,7 +1001,10 @@ export class OrdersService {
       this.geography,
       new Date(),
       policy,
-      customer.id,
+      order.customerId,
+      assessment?.status === 'APPROVED'
+        ? assessment.approvedTripCount
+        : undefined,
     );
 
     return {
@@ -840,11 +1053,33 @@ export class OrdersService {
       true,
       permission,
     );
-    const facts = toFurnitureMovingSingleTripFacts(details);
+    return this.projectFurnitureQuoteFacts(manager, order, details);
+  }
+
+  private async projectFurnitureQuoteFacts(
+    manager: EntityManager,
+    order: OrderEntity,
+    details: DraftDetailsResponseDto,
+  ): Promise<FurnitureQuoteOrderFacts> {
+    const assessment =
+      details.inspectionRequested === true && order.status !== OrderStatus.DRAFT
+        ? requireDemoAssessment(order, this.demo?.isEnabled() === true)
+        : undefined;
+    const approvedTripCount =
+      assessment?.status === 'APPROVED'
+        ? assessment.approvedTripCount
+        : DEMO_ASSESSMENT_TRIP_COUNT;
+    if (assessment) assertFurnitureMovingQuoteReadiness(details);
+    const facts = assessment
+      ? toFurnitureMovingBaseFacts(details, {
+          flow: 'CONSULTATION' as const,
+          approvedCount: approvedTripCount,
+        })
+      : toFurnitureMovingSingleTripFacts(details);
     if (details.extraComponentCodes.length !== 0 || order.packageId !== null) {
       throw new BusinessException(
         'QUOTE_FLOW_UNSUPPORTED',
-        'Only Furniture Moving Single Trip without add-ons is supported.',
+        'Only Furniture Moving without add-ons is supported.',
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
@@ -879,11 +1114,19 @@ export class OrdersService {
       status:
         order.status === OrderStatus.DRAFT
           ? OrderStatus.DRAFT
-          : OrderStatus.AWAITING_APPROVAL,
+          : order.status === OrderStatus.AWAITING_INSPECTION
+            ? OrderStatus.AWAITING_INSPECTION
+            : OrderStatus.AWAITING_APPROVAL,
       serviceId: facts.serviceId,
       serviceSlug: facts.serviceSlug,
       submissionReady: true,
-      tripFlow: 'SINGLE_TRIP',
+      tripFlow: assessment ? 'CONSULTATION' : 'SINGLE_TRIP',
+      ...(assessment
+        ? {
+            approvedTripCount,
+            assessmentRequestVersion: assessment.requestVersion,
+          }
+        : {}),
       hasAdditionalServices: false,
       origin: { ...facts.origin, stopId: pickup.id },
       destination: { ...facts.destination, stopId: dropoff.id },
@@ -961,6 +1204,183 @@ export class OrdersService {
         after: {
           ...draftAuditReference(next),
           status: OrderStatus.AWAITING_APPROVAL,
+        },
+      },
+      manager,
+    );
+    return next.version;
+  }
+
+  /**
+   * Persistent, versioned queue of already requested inspections. Only the
+   * development worker may consume it; no customer action completes a report.
+   * The keyset cursor prevents a failed job from starving the remaining orders.
+   */
+  async listDemoAssessmentJobs(
+    afterOrderId?: string,
+  ): Promise<DemoAssessmentJob[]> {
+    if (!this.demo?.isEnabled()) return [];
+    const rows = await this.dataSource.getRepository(OrderEntity).find({
+      where: {
+        status: OrderStatus.AWAITING_INSPECTION,
+        acceptedQuoteId: IsNull(),
+        updatedAt: LessThanOrEqual(new Date(Date.now() - 10_000)),
+        requestConfig: Raw(
+          (alias) =>
+            `${alias}->'demoAssessment'->>'status' = 'REQUESTED' AND ${alias}->'demoAssessment'->>'source' = 'DEVELOPMENT_SIMULATED'`,
+        ),
+        ...(afterOrderId ? { id: MoreThan(afterOrderId) } : {}),
+      },
+      select: { id: true, customerId: true, version: true },
+      order: { id: 'ASC' },
+      take: 20,
+    });
+    return rows.map(({ id, customerId, version }) => ({
+      orderId: id,
+      customerId,
+      expectedVersion: version,
+    }));
+  }
+
+  private async lockDemoAssessmentJob(
+    manager: EntityManager,
+    job: DemoAssessmentJob,
+  ): Promise<OrderEntity> {
+    if (!manager.queryRunner?.isTransactionActive)
+      throw new Error('An active transaction is required');
+    if (!this.demo?.isEnabled())
+      throw new BusinessException(
+        'ASSESSMENT_UNAVAILABLE',
+        'Inspection requests are unavailable.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    this.assertMutationInput(job.orderId, job.expectedVersion);
+    // Lock account before order (same locking order as customer commands).
+    const account = await manager
+      .createQueryBuilder(UserEntity, 'account')
+      .innerJoinAndSelect('account.role', 'role')
+      .where({ id: job.customerId })
+      .setLock('pessimistic_read', undefined, ['account'])
+      .getOne();
+    if (
+      !account ||
+      account.status !== UserStatus.ACTIVE ||
+      account.role?.code !== RoleCode.CUSTOMER
+    ) {
+      throw new BusinessException(
+        'ORDER_ACCESS_DENIED',
+        'An active customer account is required',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    await this.assertCustomerPermission(
+      account.roleId,
+      PermissionRegistry.ASSESSMENTS_REQUEST.code,
+      manager,
+    );
+    const order = await this.lockOwnedQuoteCandidate(
+      manager,
+      account.id,
+      job.orderId,
+      job.expectedVersion,
+      true,
+    );
+    if (
+      order.status !== OrderStatus.AWAITING_INSPECTION ||
+      order.updatedAt.getTime() > Date.now() - 10_000
+    ) {
+      throw new BusinessException(
+        'ASSESSMENT_NOT_PENDING',
+        'No pending inspection is ready.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    requireDemoAssessment(order, true);
+    return order;
+  }
+
+  async lockDemoAssessmentQuoteFacts(
+    manager: EntityManager,
+    job: DemoAssessmentJob,
+  ): Promise<FurnitureQuoteOrderFacts> {
+    const order = await this.lockDemoAssessmentJob(manager, job);
+    const prepared = await this.prepareLockedFurnitureOrder(manager, order);
+    return this.projectFurnitureQuoteFacts(manager, order, prepared.details);
+  }
+
+  /** Atomically persist the simulated result only after successful final pricing. */
+  async markDemoAssessmentQuoteIssued(
+    manager: EntityManager,
+    job: DemoAssessmentJob,
+    operationId: string,
+  ): Promise<number> {
+    const order = await this.lockDemoAssessmentJob(manager, job);
+    const assessment = requireDemoAssessment(order, true);
+    if (order.version >= MAX_INT)
+      throw new BusinessException(
+        'ORDER_VERSION_EXHAUSTED',
+        'Order version is exhausted',
+        HttpStatus.CONFLICT,
+      );
+    const next = {
+      ...draftAuditReference(order),
+      status: OrderStatus.AWAITING_APPROVAL as const,
+      version: order.version + 1,
+    };
+    const transport = await manager
+      .getRepository(OrderTransportDetailsEntity)
+      .update(
+        {
+          orderId: order.id,
+          transportMode: TransportMode.TRIP_BASED,
+          tripCount: IsNull(),
+        },
+        { tripCount: DEMO_ASSESSMENT_TRIP_COUNT },
+      );
+    if (transport.affected !== 1) throw versionConflict();
+    const updated = await manager.getRepository(OrderEntity).update(
+      {
+        id: order.id,
+        customerId: order.customerId,
+        status: OrderStatus.AWAITING_INSPECTION,
+        version: order.version,
+      },
+      {
+        status: next.status,
+        version: next.version,
+        requestConfig: {
+          ...readDraftConfig(order.requestConfig),
+          demoAssessment: {
+            ...assessment,
+            status: 'APPROVED',
+            approvedTripCount: DEMO_ASSESSMENT_TRIP_COUNT,
+          },
+        },
+      },
+    );
+    if (updated.affected !== 1) throw versionConflict();
+    await manager.getRepository(OrderStatusHistoryEntity).insert({
+      orderId: order.id,
+      fromStatus: OrderStatus.AWAITING_INSPECTION,
+      toStatus: next.status,
+      orderVersion: next.version,
+      actorType: WorkflowActorType.SYSTEM,
+      changedBy: null,
+      actionCode: 'ASSESSMENT_RESULT_QUOTE_ISSUED',
+      reason: null,
+    });
+    await this.audit.appendDraftAudit(
+      {
+        action: 'ORDER_ASSESSMENT_QUOTE_ISSUED',
+        operationId,
+        before: {
+          ...draftAuditReference(order),
+          status: OrderStatus.AWAITING_INSPECTION,
+        },
+        after: {
+          ...next,
+          approvedTripCount: DEMO_ASSESSMENT_TRIP_COUNT,
+          assessmentSource: 'DEVELOPMENT_SIMULATED',
         },
       },
       manager,
@@ -1062,6 +1482,7 @@ export class OrdersService {
     customerId: string,
     orderId: string,
     version: number,
+    allowInspection = false,
   ): Promise<OrderEntity> {
     const order = await manager.getRepository(OrderEntity).findOne({
       where: { id: orderId, customerId },
@@ -1074,9 +1495,19 @@ export class OrdersService {
         HttpStatus.NOT_FOUND,
       );
     }
+    if (order.status === OrderStatus.AWAITING_INSPECTION && !allowInspection) {
+      throw new BusinessException(
+        'ASSESSMENT_REQUIRED',
+        'An approved inspection report is required before final pricing.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
     if (
       (order.status !== OrderStatus.DRAFT &&
-        order.status !== OrderStatus.AWAITING_APPROVAL) ||
+        order.status !== OrderStatus.AWAITING_APPROVAL &&
+        !(
+          allowInspection && order.status === OrderStatus.AWAITING_INSPECTION
+        )) ||
       order.acceptedQuoteId != null
     ) {
       throw new BusinessException(

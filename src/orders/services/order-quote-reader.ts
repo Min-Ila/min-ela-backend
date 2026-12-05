@@ -5,6 +5,7 @@ import type { EntityManager } from 'typeorm';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type {
   FurnitureQuoteOrderFacts,
+  DemoAssessmentJob,
   OwnedQuoteOrderReference,
   QuoteDecisionOrderReference,
   QuoteOwnerPermission,
@@ -94,5 +95,28 @@ export class OrderQuoteReader {
       command.requestId,
       manager,
     );
+  }
+
+  readDemoAssessment(
+    job: DemoAssessmentJob,
+  ): Promise<FurnitureQuoteOrderFacts> {
+    return this.dataSource.transaction('REPEATABLE READ', (manager) =>
+      this.lockDemoAssessment(job, manager),
+    );
+  }
+
+  lockDemoAssessment(
+    job: DemoAssessmentJob,
+    manager: EntityManager,
+  ): Promise<FurnitureQuoteOrderFacts> {
+    return this.orders.lockDemoAssessmentQuoteFacts(manager, job);
+  }
+
+  markDemoAssessmentIssued(
+    job: DemoAssessmentJob,
+    operationId: string,
+    manager: EntityManager,
+  ): Promise<number> {
+    return this.orders.markDemoAssessmentQuoteIssued(manager, job, operationId);
   }
 }

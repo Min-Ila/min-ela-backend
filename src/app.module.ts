@@ -18,6 +18,7 @@ import { PricingModule } from './modules/pricing/pricing.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { QuotesModule } from './modules/quotes/quotes.module.js';
 import { isDemoCustomerFlowEnabled } from './demo/demo-customer-flow.policy.js';
+import { AssessmentsModule } from './modules/assessments/assessments.module.js';
 import { BookingModule } from './modules/booking/booking.module.js';
 import { SchedulingModule } from './modules/scheduling/scheduling.module.js';
 
@@ -53,6 +54,9 @@ const rootConfig = ConfigModule.forRoot({
     ),
     rootConfig.then(() =>
       BookingModule.forDemo(isDemoCustomerFlowEnabled(process.env)),
+    ),
+    rootConfig.then(() =>
+      AssessmentsModule.forDemo(isDemoCustomerFlowEnabled(process.env)),
     ),
   ],
   controllers: [AppController],

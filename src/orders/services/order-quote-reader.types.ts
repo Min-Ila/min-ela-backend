@@ -18,12 +18,17 @@ export interface ReadFurnitureQuoteCommand {
 /** Orders-owned facts; additional issuance policies must be checked by their owners. */
 export interface FurnitureQuoteOrderFacts extends OwnedQuoteOrderReference {
   readonly version: number;
-  readonly status: OrderStatus.DRAFT | OrderStatus.AWAITING_APPROVAL;
+  readonly status:
+    | OrderStatus.DRAFT
+    | OrderStatus.AWAITING_INSPECTION
+    | OrderStatus.AWAITING_APPROVAL;
   readonly serviceId: number;
   readonly serviceSlug: 'furniture-moving';
   /** Orders-local readiness only; not an availability or booking guarantee. */
   readonly submissionReady: true;
-  readonly tripFlow: 'SINGLE_TRIP';
+  readonly tripFlow: 'SINGLE_TRIP' | 'CONSULTATION';
+  readonly approvedTripCount?: number;
+  readonly assessmentRequestVersion?: number;
   readonly hasAdditionalServices: false;
   readonly origin: FurnitureMovingLocationFacts & { readonly stopId: string };
   readonly destination: FurnitureMovingLocationFacts & {
@@ -40,4 +45,11 @@ export type QuoteOwnerPermission =
 export interface QuoteDecisionOrderReference extends OwnedQuoteOrderReference {
   readonly version: number;
   readonly status: OrderStatus.AWAITING_APPROVAL;
+}
+
+/** Internal persisted request reference; never an HTTP DTO or a customer command. */
+export interface DemoAssessmentJob {
+  readonly orderId: string;
+  readonly customerId: string;
+  readonly expectedVersion: number;
 }

@@ -60,6 +60,7 @@ export async function readDraftDetails(
   now: Date,
   resolvedPolicy?: OrderDraftPolicy,
   quoteCustomerId?: string,
+  approvedInspectionTripCount?: number,
 ): Promise<Omit<DraftDetailsResponseDto, keyof OrderSummaryResponseDto>> {
   const policy =
     resolvedPolicy ??
@@ -105,7 +106,7 @@ export async function readDraftDetails(
     policy.kind === 'FURNITURE_MOVING'
       ? config.inspectionRequested === false
         ? 1
-        : null
+        : (approvedInspectionTripCount ?? null)
       : (transport?.tripCount ?? null);
   const state = inspectDraftStops(policy, stops, config);
   const plan = getStopPlan(policy);
@@ -163,6 +164,7 @@ export async function readDraftDetails(
     propertyDetails: propertyDetails ?? undefined,
     boxQuantity: box?.quantity,
     tripCount: transport?.tripCount,
+    approvedInspectionTripCount,
     windows: state.windows,
     inspectionRequested: config.inspectionRequested,
     extraComponentCodes: config.extraComponentCodes,

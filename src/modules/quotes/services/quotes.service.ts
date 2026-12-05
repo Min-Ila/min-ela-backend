@@ -18,6 +18,8 @@ import { QuoteEntity } from '../entities/quote.entity.js';
 import {
   FurnitureQuoteIssuance,
   FURNITURE_QUOTE_ENGINE_VERSION,
+  FURNITURE_CONSULTATION_ENGINE_VERSION,
+  furnitureQuoteEngineVersion,
   furnitureRequestHash,
   projectFurnitureQuoteOrder,
 } from '../furniture-quote-issuance.js';
@@ -316,7 +318,8 @@ export class QuotesService {
       order: { lineNo: 'ASC' },
     });
     if (
-      quote.pricingEngineVersion !== FURNITURE_QUOTE_ENGINE_VERSION ||
+      quote.pricingEngineVersion !==
+        furnitureQuoteEngineVersion(order.tripFlow) ||
       quote.currencyCode.trim() !== 'SYP' ||
       quote.subtotal !== current.subtotal ||
       quote.taxTotal !== current.taxTotal ||
@@ -516,7 +519,10 @@ export class QuotesService {
           ? []
           : [
               ...(quote.quoteType === QuoteType.FINAL &&
-              quote.pricingEngineVersion === FURNITURE_QUOTE_ENGINE_VERSION &&
+              [
+                FURNITURE_QUOTE_ENGINE_VERSION,
+                FURNITURE_CONSULTATION_ENGINE_VERSION,
+              ].includes(quote.pricingEngineVersion) &&
               this.demo?.isEnabled() === true
                 ? [QuoteAllowedAction.ACCEPT]
                 : []),
