@@ -9,6 +9,7 @@ import type {
   PricingCalculationResult,
   TaxCalculationResult,
 } from '../pricing/pricing.service.js';
+import type { RateType, PricingUnit } from '../pricing/rate-registry.js';
 import type { QuoteLineEntity } from './entities/quote-line.entity.js';
 import { QuoteLineSource, QuoteLineType } from './quote.enums.js';
 
@@ -18,6 +19,19 @@ type FurnitureResult = Extract<
 >;
 
 type Charge = FurnitureResult['breakdown']['charges'][number];
+export interface QuoteCharge {
+  readonly kind: string;
+  readonly rateType: RateType;
+  readonly rateId: string;
+  readonly pricingUnit: PricingUnit;
+  readonly quantity: string;
+  readonly appliedRate: string;
+  readonly exactAmount: string;
+  readonly context?: Record<string, string | number | boolean | null>;
+}
+type PricedService = Pick<PricingCalculationResult, 'asOf' | 'rateSources'> & {
+  breakdown: { exactSubtotal: string; subtotal: string };
+};
 
 function decimal(value: string) {
   if (!/^\d+(?:\.\d+)?$/.test(value)) {
@@ -36,7 +50,7 @@ function decimal(value: string) {
   };
 }
 
-function quoteMoney(digits: bigint): string {
+export function quoteMoney(digits: bigint): string {
   if (digits < 0n || digits >= 10n ** 19n) {
     throw new BusinessException(
       'QUOTE_AMOUNT_OVERFLOW',
@@ -50,7 +64,7 @@ function quoteMoney(digits: bigint): string {
   return amount.slice(0, -4) + '.' + amount.slice(-4);
 }
 
-function asFourDecimals(value: string): bigint | null {
+export function asFourDecimals(value: string): bigint | null {
   const { digits, scale } = decimal(value);
 
   if (scale <= 4) {
@@ -74,11 +88,7 @@ function formatSignedDecimal(digits: bigint, scale: number): string {
   const whole = padded.slice(0, -scale);
   const fraction = padded.slice(-scale).replace(/0+$/, '');
 
-  return (
-    (negative ? '-' : '') +
-    whole +
-    (fraction ? '.' + fraction : '')
-  );
+  return (negative ? '-' : '') + whole + (fraction ? '.' + fraction : '');
 }
 
 function pricingMismatch(message: string): never {
@@ -89,9 +99,9 @@ function pricingMismatch(message: string): never {
   );
 }
 
-interface LineTarget {
+export interface LineTarget {
   readonly id: string;
-  readonly charge: Charge;
+  readonly charge: QuoteCharge;
 }
 
 interface ServiceAllocation {
@@ -108,45 +118,31 @@ interface ServiceAllocation {
  * - Original exact amounts remain available for auditing.
  */
 function allocateServiceAmounts(
-  pricing: FurnitureResult,
+  pricing: PricedService,
   targets: readonly LineTarget[],
   targetSubtotal: bigint,
 ): ServiceAllocation[] {
   if (targets.length === 0) {
-    pricingMismatch('Pricing returned no furniture charges');
+    pricingMismatch('Pricing returned no service charges');
   }
 
-  const values = targets.map(({ charge }) =>
-    decimal(charge.exactAmount),
-  );
+  const values = targets.map(({ charge }) => decimal(charge.exactAmount));
 
-  const exactScale = Math.max(
-    ...values.map(({ scale }) => scale),
-  );
+  const exactScale = Math.max(...values.map(({ scale }) => scale));
 
   const exactDigits = values.map(
-    ({ digits, scale }) =>
-      digits * 10n ** BigInt(exactScale - scale),
+    ({ digits, scale }) => digits * 10n ** BigInt(exactScale - scale),
   );
 
-  const exactTotal = exactDigits.reduce(
-    (total, amount) => total + amount,
-    0n,
-  );
+  const exactTotal = exactDigits.reduce((total, amount) => total + amount, 0n);
 
   // Verify that the individual exact charges match Pricing's exact subtotal.
-  const declaredExactSubtotal = decimal(
-    pricing.breakdown.exactSubtotal,
-  );
+  const declaredExactSubtotal = decimal(pricing.breakdown.exactSubtotal);
 
-  const comparisonScale = Math.max(
-    exactScale,
-    declaredExactSubtotal.scale,
-  );
+  const comparisonScale = Math.max(exactScale, declaredExactSubtotal.scale);
 
   const calculatedExactTotal =
-    exactTotal *
-    10n ** BigInt(comparisonScale - exactScale);
+    exactTotal * 10n ** BigInt(comparisonScale - exactScale);
 
   const declaredExactTotal =
     declaredExactSubtotal.digits *
@@ -154,7 +150,7 @@ function allocateServiceAmounts(
 
   if (calculatedExactTotal !== declaredExactTotal) {
     pricingMismatch(
-      'Exact furniture charges do not match Pricing exact subtotal',
+      'Exact service charges do not match Pricing exact subtotal',
     );
   }
 
@@ -190,13 +186,8 @@ function allocateServiceAmounts(
   const remaining = targetSubtotal - allocatedTotal;
 
   // Largest-remainder allocation can leave at most one unit per line.
-  if (
-    remaining < 0n ||
-    remaining > BigInt(allocations.length)
-  ) {
-    pricingMismatch(
-      'Unable to reconcile rounded service amounts',
-    );
+  if (remaining < 0n || remaining > BigInt(allocations.length)) {
+    pricingMismatch('Unable to reconcile rounded service amounts');
   }
 
   const remainderOrder = [...allocations].sort((left, right) => {
@@ -216,12 +207,10 @@ function allocateServiceAmounts(
   const adjustmentScale = Math.max(exactScale, 4);
 
   return allocations.map(({ index, amount }) => {
-    const allocatedAtScale =
-      amount * 10n ** BigInt(adjustmentScale - 4);
+    const allocatedAtScale = amount * 10n ** BigInt(adjustmentScale - 4);
 
     const originalAtScale =
-      exactDigits[index] *
-      10n ** BigInt(adjustmentScale - exactScale);
+      exactDigits[index] * 10n ** BigInt(adjustmentScale - exactScale);
 
     return {
       amount,
@@ -233,18 +222,38 @@ function allocateServiceAmounts(
   });
 }
 
-const descriptions: Record<Charge['kind'], string> = {
+const descriptions: Record<string, string> = {
   TRIP_BASE: 'Furniture Moving trip base',
   DISTANCE: 'Road distance',
   ORIGIN_FLOORS: 'Pickup floor charge',
   DESTINATION_FLOORS: 'Drop-off floor charge',
+  BOX_RENTAL: 'Box rental',
+  BOX_DELIVERY: 'Box delivery transportation',
+  BOX_MOVING: 'Box moving transportation',
+  BOX_RETURN: 'Box return transportation',
+  BOX_PACKING: 'Company packing',
 };
 
 export function buildFurnitureQuoteLines(
   quoteId: string,
   pricing: FurnitureResult,
+  targets: readonly { readonly id: string; readonly charge: Charge }[],
+  tax: TaxCalculationResult,
+) {
+  return buildRateQuoteLines(quoteId, pricing, targets, tax, {
+    distance: pricing.breakdown.distance,
+    trip_count: pricing.breakdown.tripCount,
+    origin: pricing.breakdown.origin,
+    destination: pricing.breakdown.destination,
+  });
+}
+
+export function buildRateQuoteLines(
+  quoteId: string,
+  pricing: PricedService,
   targets: readonly LineTarget[],
   tax: TaxCalculationResult,
+  details: Record<string, unknown>,
 ): {
   lines: QueryDeepPartialEntity<QuoteLineEntity>[];
   subtotal: string;
@@ -252,22 +261,14 @@ export function buildFurnitureQuoteLines(
   serviceTotal: string;
 } {
   const sources = new Map(
-    pricing.rateSources.map((source) => [
-      source.rate.id,
-      source,
-    ]),
+    pricing.rateSources.map((source) => [source.rate.id, source]),
   );
 
   const taxByTarget = new Map(
-    tax.lines.map((result) => [
-      result.targetLineId,
-      result,
-    ]),
+    tax.lines.map((result) => [result.targetLineId, result]),
   );
 
-  const targetSubtotal = asFourDecimals(
-    pricing.breakdown.subtotal,
-  );
+  const targetSubtotal = asFourDecimals(pricing.breakdown.subtotal);
 
   if (targetSubtotal === null) {
     pricingMismatch(
@@ -275,11 +276,7 @@ export function buildFurnitureQuoteLines(
     );
   }
 
-  const allocations = allocateServiceAmounts(
-    pricing,
-    targets,
-    targetSubtotal,
-  );
+  const allocations = allocateServiceAmounts(pricing, targets, targetSubtotal);
 
   let subtotal = 0n;
 
@@ -322,7 +319,8 @@ export function buildFurnitureQuoteLines(
         priceRateId: charge.rateId,
         taxRateId: null,
         targetLineId: null,
-        descriptionSnapshot: descriptions[charge.kind],
+        descriptionSnapshot:
+          descriptions[charge.kind] ?? pricingMismatch('Unknown charge kind'),
         pricingUnit: charge.pricingUnit,
 
         quantity:
@@ -354,24 +352,19 @@ export function buildFurnitureQuoteLines(
             scope: source.scope,
             priority: source.priority,
             effective_from: source.rate.effectiveFrom.toISOString(),
-            effective_to:
-              source.rate.effectiveTo?.toISOString() ?? null,
+            effective_to: source.rate.effectiveTo?.toISOString() ?? null,
             effective_micros: source.rate.effectiveMicros ?? null,
           },
 
-          distance: pricing.breakdown.distance,
-          trip_count: pricing.breakdown.tripCount,
-          origin: pricing.breakdown.origin,
-          destination: pricing.breakdown.destination,
+          ...details,
+          ...charge.context,
         },
       };
     },
   );
 
   if (subtotal !== targetSubtotal) {
-    pricingMismatch(
-      'Allocated service lines do not match Pricing subtotal',
-    );
+    pricingMismatch('Allocated service lines do not match Pricing subtotal');
   }
 
   // Pricing rounds each tax line independently.

@@ -170,9 +170,6 @@ export async function readDraftDetails(
     extraComponentCodes: config.extraComponentCodes,
     temporaryStorage: config.temporaryStorage,
   };
-  if (quoteCustomerId !== undefined && policy.kind !== 'FURNITURE_MOVING') {
-    throw new Error('Quote address review requires Furniture Moving');
-  }
   const addressIssues =
     quoteCustomerId === undefined
       ? []
@@ -181,6 +178,7 @@ export async function readDraftDetails(
           quoteCustomerId,
           stops,
           geography,
+          plan,
         );
 
   const requirements = await reviewDraftRequirements(
@@ -196,8 +194,7 @@ export async function readDraftDetails(
   if (quoteCustomerId !== undefined) {
     const coveragePassed =
       addressIssues.length === 0 &&
-      state.addressFields.includes('originAddressId') &&
-      state.addressFields.includes('destinationAddressId');
+      plan.every(({ address }) => state.addressFields.includes(address));
 
     // A successful current check is no longer pending on this internal path.
     // Availability and later workflow prerequisites still remain unresolved.

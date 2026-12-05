@@ -5,6 +5,7 @@ import type { EntityManager } from 'typeorm';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type {
   FurnitureQuoteOrderFacts,
+  CustomerQuoteOrderFacts,
   DemoAssessmentJob,
   OwnedQuoteOrderReference,
   QuoteDecisionOrderReference,
@@ -66,7 +67,7 @@ export class OrderQuoteReader {
 
   readIssuable(
     command: ReadFurnitureQuoteCommand,
-  ): Promise<FurnitureQuoteOrderFacts> {
+  ): Promise<CustomerQuoteOrderFacts> {
     return this.dataSource.transaction('REPEATABLE READ', (manager) =>
       this.lockIssuable(command, manager),
     );
@@ -75,8 +76,8 @@ export class OrderQuoteReader {
   lockIssuable(
     command: ReadFurnitureQuoteCommand,
     manager: EntityManager,
-  ): Promise<FurnitureQuoteOrderFacts> {
-    return this.orders.getFurnitureMovingQuoteOrderFacts(
+  ): Promise<CustomerQuoteOrderFacts> {
+    return this.orders.getCustomerQuoteOrderFacts(
       command.identity,
       command.orderId,
       command.expectedVersion,

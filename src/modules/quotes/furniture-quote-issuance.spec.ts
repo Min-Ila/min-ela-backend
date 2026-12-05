@@ -15,7 +15,10 @@ import {
 import { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import { OrderQuoteReader } from '../../orders/services/order-quote-reader.js';
-import type { FurnitureQuoteOrderFacts } from '../../orders/services/order-quote-reader.types.js';
+import type {
+  BoxQuoteOrderFacts,
+  FurnitureQuoteOrderFacts,
+} from '../../orders/services/order-quote-reader.types.js';
 import type { OrdersService } from '../../orders/services/orders.service.js';
 import type {
   PricingCalculationResult,
@@ -27,6 +30,12 @@ import type {
 } from './furniture-quote.contract.js';
 import { QuoteEntity } from './entities/quote.entity.js';
 import { QuoteLineEntity } from './entities/quote-line.entity.js';
+import { calculateBoxRental } from '../pricing/box-rental-calculator.js';
+import { calculateBoxRentalMoving } from '../pricing/box-rental-moving-calculator.js';
+import { RATE_REGISTRY, type RateType } from '../pricing/rate-registry.js';
+import type { ResolvedRate } from '../pricing/rate-resolver.js';
+import type { PricingCalculationInput } from '../pricing/pricing.service.js';
+import { collectCustomerQuoteRoutes } from './box-quote-facts.js';
 import { FurnitureQuoteIssuance } from './furniture-quote-issuance.js';
 import { QuotesService } from './services/quotes.service.js';
 import { QuoteStatus, QuoteType } from './quote.enums.js';
@@ -85,6 +94,7 @@ function setup(replay: boolean = false) {
     findOneBy: vi.fn().mockResolvedValue(null),
     insert: vi.fn(),
   };
+  const insertLines = vi.fn();
   const manager = {
     queryRunner: { isTransactionActive: true },
     query: vi.fn().mockResolvedValue([{ asOf }]),
@@ -92,7 +102,7 @@ function setup(replay: boolean = false) {
       if (entity !== QuoteEntity) throw new Error('Unexpected repository');
       return quotes;
     }),
-    insert: vi.fn(),
+    insert: insertLines,
   } as unknown as EntityManager;
   const dataSource = {
     transaction: vi.fn(
@@ -110,7 +120,7 @@ function setup(replay: boolean = false) {
     getOwnedQuoteOrderReference: vi
       .fn()
       .mockResolvedValue({ orderId, customerId }),
-    getFurnitureMovingQuoteOrderFacts: vi.fn().mockResolvedValue(facts),
+    getCustomerQuoteOrderFacts: vi.fn().mockResolvedValue(facts),
     markFurnitureQuoteIssued: vi.fn().mockResolvedValue(6),
   };
   // Compile-time compatibility and runtime use of the actual Orders provider.
@@ -155,6 +165,7 @@ function setup(replay: boolean = false) {
   );
   return {
     service,
+    insertLines,
     orders,
     begin,
     routing,
@@ -240,10 +251,224 @@ function enableSuccessfulPricing(ctx: ReturnType<typeof setup>) {
   }));
 }
 
+describe('Box services: real Pricing calculators through quote issuance and consent', () => {
+  const rentalWindow = {
+    startAt: '2098-12-01T10:00:00.000Z',
+    endAt: '2098-12-01T12:00:00.000Z',
+  };
+  const returnWindow = {
+    startAt: '2098-12-06T08:00:00.000Z',
+    endAt: '2098-12-06T10:00:00.000Z',
+  };
+  const base = {
+    orderId,
+    customerId,
+    version: 5,
+    status: OrderStatus.DRAFT as const,
+    serviceId: 3,
+    submissionReady: true as const,
+    boxQuantity: 20,
+    calculator: {
+      propertyType: 'HOME' as const,
+      roomsCount: 3,
+      density: 'medium' as const,
+      formulaVersion: 'box-count-v2' as const,
+      estimatedQuantity: 14,
+      selectedQuantity: 20,
+    },
+    delivery: facts.origin,
+    collection: facts.destination,
+    deliveryWindow: rentalWindow,
+    returnWindow,
+  };
+  function rate(type: RateType, amount: string, service = false): ResolvedRate {
+    return {
+      scope: service ? 'SERVICE' : 'GENERAL',
+      priority: service ? 4 : 6,
+      rate: {
+        id: type + '-id',
+        rateType: type,
+        pricingUnit: RATE_REGISTRY[type].units[0],
+        currencyCode: 'SYP',
+        serviceId: service ? 3 : null,
+        packageId: null,
+        componentId: null,
+        deliveryZoneId: null,
+        amount,
+        effectiveFrom: new Date(0),
+        effectiveTo: null,
+      },
+    };
+  }
+  it.each(['box-rental', 'box-rental-moving'] as const)(
+    'issues and reprices %s with refundable deposit excluded from service/tax',
+    async (slug) => {
+      const ctx = setup();
+      const box: BoxQuoteOrderFacts =
+        slug === 'box-rental'
+          ? { ...base, serviceSlug: slug, packingByCompany: false }
+          : {
+              ...base,
+              serviceSlug: slug,
+              packingByCompany: true,
+              origin: facts.origin,
+              destination: facts.destination,
+              movingWindow: {
+                startAt: '2098-12-02T10:00:00.000Z',
+                endAt: '2098-12-02T12:00:00.000Z',
+              },
+            };
+      ctx.orders.getCustomerQuoteOrderFacts.mockResolvedValue(box);
+      ctx.routing.getRoute.mockResolvedValue({
+        distanceMeters: 1000,
+        durationSeconds: 100,
+      });
+      const rates = {
+        BOX_RENTAL_DAILY: rate('BOX_RENTAL_DAILY', '20.0000'),
+        TRANSPORT_DISTANCE: rate('TRANSPORT_DISTANCE', '50.0000'),
+        TRANSPORT_MINIMUM: rate('TRANSPORT_MINIMUM', '500.0000'),
+        BOX_DEPOSIT: rate('BOX_DEPOSIT', '1500.0000'),
+        BOX_DAMAGE: rate('BOX_DAMAGE', '1000.0000'),
+        BOX_LOSS: rate('BOX_LOSS', '1500.0000'),
+        COMPANY_PACKING_PER_BOX: rate(
+          'COMPANY_PACKING_PER_BOX',
+          '100.0000',
+          true,
+        ),
+      };
+      ctx.pricing.calculate.mockImplementation(
+        async (input: PricingCalculationInput) => {
+          if (input.serviceSlug === 'box-rental')
+            return {
+              serviceSlug: input.serviceSlug,
+              asOf: input.asOf.toISOString(),
+              breakdown: calculateBoxRental({
+                ...input.facts,
+                service: { id: input.serviceId, slug: input.serviceSlug },
+                rates,
+              }),
+              rateSources: Object.values(rates),
+            };
+          if (input.serviceSlug === 'box-rental-moving')
+            return {
+              serviceSlug: input.serviceSlug,
+              asOf: input.asOf.toISOString(),
+              breakdown: calculateBoxRentalMoving({
+                ...input.facts,
+                service: { id: input.serviceId, slug: input.serviceSlug },
+                rates,
+              }),
+              rateSources: Object.values(rates),
+            };
+          throw new Error('Unexpected calculator');
+        },
+      );
+      ctx.policy.resolve.mockImplementation(
+        async ({ chargeKinds }: { chargeKinds: string[] }) => ({
+          rounding: 'DEVELOPMENT_HALF_UP',
+          expiresAt: new Date(ctx.asOf.getTime() + 300000),
+          taxByChargeKind: Object.fromEntries(
+            chargeKinds.map((kind) => [
+              kind,
+              { classification: 'NON_TAXABLE' },
+            ]),
+          ),
+        }),
+      );
+      ctx.pricing.calculateTax.mockImplementation(({ lines }) => ({
+        currencyCode: 'SYP',
+        asOf: ctx.asOf.toISOString(),
+        lines,
+      }));
+      const issued = await ctx.service.issue(command);
+      expect(ctx.routing.getRoute).toHaveBeenCalledTimes(
+        slug === 'box-rental' ? 2 : 3,
+      );
+      const saved = ctx.quotes.insert.mock.calls[0][0];
+      const savedLines = ctx.insertLines.mock.calls.find(
+        ([entity]) => entity === QuoteLineEntity,
+      )?.[1] as QuoteLineEntity[];
+      const serviceTotal = slug === 'box-rental' ? '3000.0000' : '5500.0000';
+      expect(saved).toMatchObject({
+        subtotal: serviceTotal,
+        taxTotal: '0.0000',
+        serviceTotal,
+        depositTotal: '30000.0000',
+        grandTotal: slug === 'box-rental' ? '33000.0000' : '35500.0000',
+        requestSnapshot: {
+          box_quantity: 20,
+          calculator: { estimatedQuantity: 14, selectedQuantity: 20 },
+          base_order_version: 6,
+        },
+      });
+      expect(savedLines.filter((line) => line.lineType === 'DEPOSIT')).toEqual([
+        expect.objectContaining({
+          lineTotal: '30000.0000',
+          calculationSnapshot: expect.objectContaining({
+            settlement_tariffs: expect.any(Object),
+          }),
+        }),
+      ]);
+      expect(ctx.policy.resolve.mock.calls[0][0].chargeKinds).not.toContain(
+        'BOX_DEPOSIT',
+      );
+      expect(ctx.pricing.calculateTax.mock.calls[0][0].lines).toHaveLength(
+        slug === 'box-rental' ? 3 : 5,
+      );
+      const savedQuote = { ...saved, expiresAt: new Date(issued.expiresAt) };
+      const quoteRepo = { findOne: vi.fn().mockResolvedValue(savedQuote) };
+      const lineRepo = { find: vi.fn().mockResolvedValue(savedLines) };
+      const manager = Object.assign({}, ctx.manager, {
+        getRepository: (entity: unknown) =>
+          entity === QuoteEntity ? quoteRepo : lineRepo,
+      }) as unknown as EntityManager;
+      const service = new QuotesService(
+        ctx.dataSource as unknown as DataSource,
+        ctx.service,
+        {} as OrderQuoteReader,
+        new AuditService(),
+      );
+      const locked = {
+        ...box,
+        status: OrderStatus.AWAITING_APPROVAL as const,
+        version: 6,
+      };
+      const consent = { ...command, expectedVersion: 6 };
+      const quote = await service.lockFinalForAcceptance(
+        manager,
+        consent,
+        locked,
+        issued.quoteId,
+        issued.requestHash,
+      );
+      const routes = await collectCustomerQuoteRoutes(
+        locked,
+        ctx.routing as unknown as RoutingService,
+      );
+      await expect(
+        service.verifyAcceptancePrice(manager, consent, locked, quote, routes),
+      ).resolves.toBeUndefined();
+      rates.BOX_DAMAGE = rate('BOX_DAMAGE', '1200.0000');
+      await expect(
+        service.verifyAcceptancePrice(manager, consent, locked, quote, routes),
+      ).rejects.toMatchObject({ code: 'QUOTE_PRICE_CHANGED' });
+      await expect(
+        service.lockFinalForAcceptance(
+          manager,
+          consent,
+          { ...locked, boxQuantity: 21 },
+          issued.quoteId,
+          issued.requestHash,
+        ),
+      ).rejects.toMatchObject({ code: 'QUOTE_REQUEST_CHANGED' });
+    },
+  );
+});
+
 describe('Furniture quote issuance — Orders reader integration', () => {
   it('replays an authorized result without requiring an issuable draft or routing', async () => {
     const ctx = setup(true);
-    ctx.orders.getFurnitureMovingQuoteOrderFacts.mockRejectedValue(
+    ctx.orders.getCustomerQuoteOrderFacts.mockRejectedValue(
       new Error('order already progressed'),
     );
     expect(await ctx.service.issue(command)).toEqual(ctx.responseBody);
@@ -254,7 +479,7 @@ describe('Furniture quote issuance — Orders reader integration', () => {
       ctx.manager,
     );
     expect(ctx.begin).toHaveBeenCalledTimes(1);
-    expect(ctx.orders.getFurnitureMovingQuoteOrderFacts).not.toHaveBeenCalled();
+    expect(ctx.orders.getCustomerQuoteOrderFacts).not.toHaveBeenCalled();
     expect(ctx.routing.getRoute).not.toHaveBeenCalled();
     expect(ctx.orders.markFurnitureQuoteIssued).not.toHaveBeenCalled();
   });
@@ -264,7 +489,7 @@ describe('Furniture quote issuance — Orders reader integration', () => {
     await expect(ctx.service.issue(command)).rejects.toThrow(
       'route unavailable',
     );
-    expect(ctx.orders.getFurnitureMovingQuoteOrderFacts).toHaveBeenCalledWith(
+    expect(ctx.orders.getCustomerQuoteOrderFacts).toHaveBeenCalledWith(
       identity,
       orderId,
       command.expectedVersion,
@@ -279,7 +504,7 @@ describe('Furniture quote issuance — Orders reader integration', () => {
 
   it('blocks stale order facts before routing', async () => {
     const ctx = setup();
-    ctx.orders.getFurnitureMovingQuoteOrderFacts.mockResolvedValue({
+    ctx.orders.getCustomerQuoteOrderFacts.mockResolvedValue({
       ...facts,
       version: 6,
     });
@@ -291,7 +516,7 @@ describe('Furniture quote issuance — Orders reader integration', () => {
 
   it('blocks changed ownership between authorization and the initial facts read', async () => {
     const ctx = setup();
-    ctx.orders.getFurnitureMovingQuoteOrderFacts.mockResolvedValue({
+    ctx.orders.getCustomerQuoteOrderFacts.mockResolvedValue({
       ...facts,
       customerId: requestId,
     });
@@ -359,9 +584,7 @@ describe('Furniture quote issuance — Orders reader integration', () => {
               assessmentRequestVersion: 5,
             }
           : facts;
-      ctx.orders.getFurnitureMovingQuoteOrderFacts.mockResolvedValue(
-        issuingFacts,
-      );
+      ctx.orders.getCustomerQuoteOrderFacts.mockResolvedValue(issuingFacts);
       enableSuccessfulPricing(ctx);
       const job = { orderId, customerId, expectedVersion: 5 };
       const systemSource = {

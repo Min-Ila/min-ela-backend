@@ -59,3 +59,18 @@ npm run build
 The automated issuance tests use explicit mock policies to verify the
 transactional quote path. The development policy permits issuance for local testing; production issuance
 remains blocked until Finance policy is supplied.
+
+## Box rental customer flows (T06a)
+
+With the non-production customer-flow flag, the same issuance transaction
+accepts Box Rental and Box Rental + Moving. Orders validates the saved
+request and owns the state transition. Quotes routes before locking for
+persistence, invokes the existing PricingService with selected quantity,
+planned rental timestamps and each route, and converts the resulting
+charges into rate-backed quote lines. Refundable deposit is a separate
+DEPOSIT line; damage/loss tariff terms are frozen on that line. The request
+snapshot includes the optional calculator history and the packing choice.
+Acceptance repeats calculation, compares the request hash, line terms and
+settlement tariffs, and rejects changed terms. No new pricing formula or
+migration. See the frontend handoff for exact contracts. Storage remains
+manual-price-required until its distinct workflow is provided.

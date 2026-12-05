@@ -153,3 +153,12 @@ The development customer flow exposes an authenticated, read-only box-count
 estimate for Box Rental and Box Rental + Moving. The existing draft PATCH
 can retain a typed calculator snapshot without changing the chosen box
 quantity automatically. See [calculator contract](box-calculator/README.md).
+
+## Customer box quote facts (T06a)
+
+The opt-in development path rechecks each planned box stop, the Catalog and
+local draft requirements before issuing or accepting the quote. It exposes
+selected quantity, optional calculator history, packing and the saved phase
+windows via OrderQuoteReader only. Existing quote endpoints and atomic
+Orders history/confirmation transitions are reused. Storage requests remain
+manual-price-required; neither Orders nor the calculator invents a price.

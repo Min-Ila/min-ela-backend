@@ -9,7 +9,11 @@ import {
 import { AuditService } from '../../../audit/audit.service.js';
 import type { JwtIdentity } from '../../../auth/jwt-identity.interface.js';
 import { DemoCustomerFlowPolicy } from '../../../demo/demo-customer-flow.policy.js';
-import type { RouteResult } from '../../../geography/services/routing.service.js';
+import {
+  BOX_RENTAL_QUOTE_ENGINE_VERSION,
+  BOX_MOVING_QUOTE_ENGINE_VERSION,
+  type CustomerQuoteRoutes,
+} from '../box-quote-facts.js';
 import { BusinessException } from '../../../common/exceptions/business.exception.js';
 import { PermissionRegistry as P } from '../../../permissions/permission-registry.js';
 import { OrderQuoteReader } from '../../../orders/services/order-quote-reader.js';
@@ -19,13 +23,13 @@ import {
   FurnitureQuoteIssuance,
   FURNITURE_QUOTE_ENGINE_VERSION,
   FURNITURE_CONSULTATION_ENGINE_VERSION,
-  furnitureQuoteEngineVersion,
+  customerQuoteEngineVersion,
   furnitureRequestHash,
-  projectFurnitureQuoteOrder,
+  projectCustomerQuoteOrder,
 } from '../furniture-quote-issuance.js';
 import type {
   IssueFurnitureQuote,
-  QuoteOrderFacts,
+  CustomerQuoteFacts,
 } from '../furniture-quote.contract.js';
 import { QuoteStatus, QuoteType } from '../quote.enums.js';
 import type { QuoteHistoryQueryDto } from '../dto/quote-history-query.dto.js';
@@ -33,7 +37,7 @@ import type { QuoteRejectDto } from '../dto/quote-reject.dto.js';
 import { QuoteAllowedAction, QuoteViewDto } from '../dto/quote-view.dto.js';
 import type { QuoteLineViewDto } from '../dto/quote-line-view.dto.js';
 
-import { buildFurnitureQuoteLines } from '../furniture-quote-lines.js';
+import { buildCustomerQuoteLines } from '../customer-quote-lines.js';
 import { sameFurnitureQuoteLines } from '../furniture-quote-comparison.js';
 
 const quoteViewSelect = {
@@ -240,7 +244,7 @@ export class QuotesService {
   async lockFinalForAcceptance(
     manager: EntityManager,
     command: IssueFurnitureQuote,
-    order: QuoteOrderFacts,
+    order: CustomerQuoteFacts,
     quoteId: string,
     hash: string,
   ): Promise<QuoteEntity> {
@@ -285,7 +289,7 @@ export class QuotesService {
       );
     }
     const currentHash = furnitureRequestHash(
-      projectFurnitureQuoteOrder(order, command),
+      projectCustomerQuoteOrder(order, command),
     );
     if (quote.requestHash.trim() !== hash || currentHash !== hash) {
       throw new BusinessException(
@@ -301,33 +305,32 @@ export class QuotesService {
   async verifyAcceptancePrice(
     manager: EntityManager,
     command: IssueFurnitureQuote,
-    order: QuoteOrderFacts,
+    order: CustomerQuoteFacts,
     quote: QuoteEntity,
-    route: RouteResult,
+    route: CustomerQuoteRoutes,
   ): Promise<void> {
     const asOf = await this.databaseNow(manager);
     const { priced, targets, tax } = await this.issuance.calculateOffer(
-      projectFurnitureQuoteOrder(order, command),
+      projectCustomerQuoteOrder(order, command),
       route,
       asOf,
       manager,
     );
-    const current = buildFurnitureQuoteLines(quote.id, priced, targets, tax);
+    const current = buildCustomerQuoteLines(quote.id, priced, targets, tax);
     const saved = await manager.getRepository(QuoteLineEntity).find({
       where: { quoteId: quote.id },
       order: { lineNo: 'ASC' },
     });
     if (
-      quote.pricingEngineVersion !==
-        furnitureQuoteEngineVersion(order.tripFlow) ||
+      quote.pricingEngineVersion !== customerQuoteEngineVersion(order) ||
       quote.currencyCode.trim() !== 'SYP' ||
       quote.subtotal !== current.subtotal ||
       quote.taxTotal !== current.taxTotal ||
       quote.serviceTotal !== current.serviceTotal ||
-      quote.grandTotal !== current.serviceTotal ||
+      quote.grandTotal !== current.grandTotal ||
       quote.surchargeTotal !== '0.0000' ||
       quote.discountTotal !== '0.0000' ||
-      quote.depositTotal !== '0.0000' ||
+      quote.depositTotal !== current.depositTotal ||
       !sameFurnitureQuoteLines(saved, current.lines)
     ) {
       throw new BusinessException(
@@ -522,6 +525,8 @@ export class QuotesService {
               [
                 FURNITURE_QUOTE_ENGINE_VERSION,
                 FURNITURE_CONSULTATION_ENGINE_VERSION,
+                BOX_RENTAL_QUOTE_ENGINE_VERSION,
+                BOX_MOVING_QUOTE_ENGINE_VERSION,
               ].includes(quote.pricingEngineVersion) &&
               this.demo?.isEnabled() === true
                 ? [QuoteAllowedAction.ACCEPT]

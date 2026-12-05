@@ -53,3 +53,40 @@ export interface DemoAssessmentJob {
   readonly customerId: string;
   readonly expectedVersion: number;
 }
+
+/** Complete persisted facts for the two box services. Warehouse and vehicle
+ * availability are separate operational dependencies, not order inputs. */
+export type BoxQuoteOrderFacts = OwnedQuoteOrderReference & {
+  readonly version: number;
+  readonly status: OrderStatus.DRAFT | OrderStatus.AWAITING_APPROVAL;
+  readonly serviceId: number;
+  readonly submissionReady: true;
+  readonly boxQuantity: number;
+  readonly calculator:
+    | import('../box-calculator/box-calculator-estimator.js').BoxCalculatorSnapshot
+    | null;
+  readonly delivery: BoxQuoteStop;
+  readonly collection: BoxQuoteStop;
+  readonly deliveryWindow: QuoteWindow;
+  readonly returnWindow: QuoteWindow;
+} & (
+    | { readonly serviceSlug: 'box-rental'; readonly packingByCompany: false }
+    | {
+        readonly serviceSlug: 'box-rental-moving';
+        readonly packingByCompany: boolean;
+        readonly origin: BoxQuoteStop;
+        readonly destination: BoxQuoteStop;
+        readonly movingWindow: QuoteWindow;
+      }
+  );
+export interface BoxQuoteStop {
+  readonly stopId: string;
+  readonly latitude: number;
+  readonly longitude: number;
+}
+export interface QuoteWindow {
+  readonly startAt: string;
+  readonly endAt: string;
+}
+export type CustomerQuoteOrderFacts =
+  FurnitureQuoteOrderFacts | BoxQuoteOrderFacts;

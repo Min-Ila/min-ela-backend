@@ -230,6 +230,12 @@ export function createApiDocument(app: INestApplication) {
       actions.enum = actions.enum?.filter((value) => value !== 'ACCEPT');
     }
   }
+  if (document.paths['/v1/box-calculator/estimate']) {
+    const issue = document.paths['/v1/orders/{orderId}/quotes']?.post;
+    if (issue)
+      issue.description =
+        'CUS-016. Requires quotes.request OWN. The server calculates the current order version. Automatic issuance supports Furniture Moving (Single Trip, or approved consultation), Box Rental and Box Rental + Moving. Temporary storage still requires separate pricing. Send expectedVersion only.';
+  }
   if (!document.paths['/v1/box-calculator/estimate']) {
     const schemas = document.components?.schemas;
     if (schemas) {

@@ -395,6 +395,83 @@ describe('Saved draft details', () => {
     expect(JSON.stringify(result)).not.toContain('privateField');
   });
 
+  it.each(['BOX_RENTAL', 'BOX_RENTAL_MOVING'] as const)(
+    'rechecks all customer addresses and produces selected-quantity quote facts for %s',
+    async (kind) => {
+      const ctx = setup(kind, true);
+      const bundle = kind === 'BOX_RENTAL_MOVING';
+      const stops = [
+        stop(OrderStopType.BOX_DELIVERY, 1, delivery, ADDRESS),
+        ...(bundle
+          ? [
+              stop(OrderStopType.PICKUP, 2, moving, ADDRESS),
+              stop(OrderStopType.DROPOFF, 3, moving, DESTINATION_ADDRESS),
+            ]
+          : []),
+        stop(
+          OrderStopType.BOX_RETURN_PICKUP,
+          4,
+          returning,
+          DESTINATION_ADDRESS,
+        ),
+      ].map((value) => ({
+        ...value,
+        id: '00000000-0000-4000-8000-00000000000' + (value.sequenceNo + 5),
+      }));
+      ctx.stops.find.mockResolvedValue(stops);
+      ctx.geography.resolveOwnedCoveredAddress.mockImplementation(
+        async (addressId: string) => ({ addressId, snapshot: rawSnapshot }),
+      );
+      ctx.boxes.findOneBy.mockResolvedValue({ quantity: 20 });
+      Object.assign(ctx.order.requestConfig, {
+        boxCalculator: {
+          propertyType: 'HOME',
+          roomsCount: 3,
+          density: 'medium',
+          formulaVersion: 'box-count-v2',
+          estimatedQuantity: 14,
+          selectedQuantity: 20,
+        },
+        ...(bundle ? { extraComponentCodes: ['PACKING'] } : {}),
+      });
+      const read = () =>
+        ctx.service.getCustomerQuoteOrderFacts(
+          identity,
+          ORDER,
+          5,
+          ctx.manager as unknown as EntityManager,
+        );
+      const facts = await read();
+      expect(facts).toMatchObject({
+        serviceSlug: bundle ? 'box-rental-moving' : 'box-rental',
+        boxQuantity: 20,
+        calculator: { estimatedQuantity: 14, selectedQuantity: 20 },
+        packingByCompany: bundle,
+        deliveryWindow: delivery,
+        returnWindow: returning,
+      });
+      expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(2);
+      ctx.geography.resolveOwnedCoveredAddress.mockResolvedValueOnce({
+        addressId: ADDRESS,
+        snapshot: { ...rawSnapshot, latitude: 34 },
+      });
+      await expect(read()).rejects.toMatchObject({
+        code: 'DRAFT_VALIDATION_FAILED',
+      });
+      Object.assign(ctx.order.requestConfig, {
+        schema_version: 2,
+        temporaryStorage: {
+          requested: true,
+          storageStartDate: '2026-12-12',
+          storageEndDate: '2026-12-13',
+        },
+      });
+      await expect(read()).rejects.toMatchObject({
+        code: 'MANUAL_PRICE_REQUIRED',
+      });
+    },
+  );
+
   it('returns one moving window and two logical addresses for Box + Moving', async () => {
     const ctx = setup('BOX_RENTAL_MOVING');
     ctx.stops.find.mockResolvedValue([

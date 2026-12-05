@@ -12,7 +12,6 @@ import {
 } from '../../audit/audit-event.js';
 import { AuditService } from '../../audit/audit.service.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
-import type { RouteResult } from '../../geography/services/routing.service.js';
 import { RoutingService } from '../../geography/services/routing.service.js';
 import {
   FURNITURE_QUOTE_ISSUE_SCOPE,
@@ -24,7 +23,10 @@ import { Optional } from '@nestjs/common';
 import { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import { PricingService } from '../pricing/pricing.service.js';
-import type { TaxCalculationInput } from '../pricing/pricing.service.js';
+import type {
+  PricingCalculationInput,
+  TaxCalculationInput,
+} from '../pricing/pricing.service.js';
 import { QuoteEntity } from './entities/quote.entity.js';
 import { QuoteLineEntity } from './entities/quote-line.entity.js';
 import {
@@ -36,9 +38,21 @@ import type {
   AssessmentQuoteOrderSource,
   QuoteIssuancePolicy,
   QuoteOrderFacts,
+  CustomerQuoteFacts,
   QuoteOrderSource,
 } from './furniture-quote.contract.js';
-import { buildFurnitureQuoteLines } from './furniture-quote-lines.js';
+import {
+  buildCustomerQuoteLines,
+  customerQuoteTargets,
+  type CustomerPricingResult,
+} from './customer-quote-lines.js';
+import {
+  projectBoxQuoteOrder,
+  collectCustomerQuoteRoutes,
+  BOX_RENTAL_QUOTE_ENGINE_VERSION,
+  BOX_MOVING_QUOTE_ENGINE_VERSION,
+  type CustomerQuoteRoutes,
+} from './box-quote-facts.js';
 import { QuoteStatus, QuoteType } from './quote.enums.js';
 
 export const FURNITURE_QUOTE_ENGINE_VERSION = 'furniture-single-trip-v1';
@@ -202,9 +216,23 @@ export function projectFurnitureQuoteOrder(
   };
 }
 
-export function furnitureRequestHash(
-  snapshot: ReturnType<typeof projectFurnitureQuoteOrder>,
-): string {
+export function projectCustomerQuoteOrder(
+  order: CustomerQuoteFacts,
+  command: Pick<IssueFurnitureQuote, 'orderId' | 'expectedVersion'>,
+) {
+  return order.serviceSlug === ServiceSlug.FURNITURE_MOVING
+    ? projectFurnitureQuoteOrder(order, command)
+    : projectBoxQuoteOrder(order, command);
+}
+export function customerQuoteEngineVersion(order: CustomerQuoteFacts) {
+  if (order.serviceSlug === ServiceSlug.FURNITURE_MOVING)
+    return furnitureQuoteEngineVersion(order.tripFlow);
+  return order.serviceSlug === ServiceSlug.BOX_RENTAL
+    ? BOX_RENTAL_QUOTE_ENGINE_VERSION
+    : BOX_MOVING_QUOTE_ENGINE_VERSION;
+}
+type CustomerSnapshot = ReturnType<typeof projectCustomerQuoteOrder>;
+export function furnitureRequestHash(snapshot: CustomerSnapshot): string {
   return createHash('sha256')
     .update(canonicalJson(snapshot), 'utf8')
     .digest('hex');
@@ -279,12 +307,19 @@ export class FurnitureQuoteIssuance {
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
-    const orderSnapshot = projectFurnitureQuoteOrder(ready, normalized);
+    if (
+      ready.serviceSlug !== ServiceSlug.FURNITURE_MOVING &&
+      !this.demo?.isEnabled()
+    ) {
+      throw new BusinessException(
+        'QUOTE_FLOW_UNSUPPORTED',
+        'Automatic quote issuance is unavailable.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+    const orderSnapshot = projectCustomerQuoteOrder(ready, normalized);
     const hash = furnitureRequestHash(orderSnapshot);
-    const route = await this.routing.getRoute(
-      orderSnapshot.origin,
-      orderSnapshot.destination,
-    );
+    const route = await collectCustomerQuoteRoutes(ready, this.routing);
 
     try {
       return await this.source.transaction(
@@ -298,7 +333,7 @@ export class FurnitureQuoteIssuance {
           if (replay) return replay;
 
           const locked = await this.orders.lockIssuable(normalized, manager);
-          const snapshot = projectFurnitureQuoteOrder(locked, normalized);
+          const snapshot = projectCustomerQuoteOrder(locked, normalized);
           if (
             locked.customerId !== customerId ||
             locked.customerId !== ready.customerId ||
@@ -412,9 +447,9 @@ export class FurnitureQuoteIssuance {
 
   private async persistPricedOffer(
     manager: EntityManager,
-    locked: QuoteOrderFacts,
-    snapshot: ReturnType<typeof projectFurnitureQuoteOrder>,
-    route: RouteResult,
+    locked: CustomerQuoteFacts,
+    snapshot: CustomerSnapshot,
+    route: CustomerQuoteRoutes,
     attribution: { requestId: string } | { operationId: string },
     markIssued: () => Promise<number>,
   ): Promise<IssuedFurnitureQuote> {
@@ -463,20 +498,24 @@ export class FurnitureQuoteIssuance {
 
   /** Shared authoritative calculation for issuance and acceptance; no network I/O. */
   async calculateOffer(
-    snapshot: ReturnType<typeof projectFurnitureQuoteOrder>,
-    route: RouteResult,
+    snapshot: CustomerSnapshot,
+    route: CustomerQuoteRoutes,
     asOf: Date,
     manager: EntityManager,
   ): Promise<{
-    priced: Parameters<typeof buildFurnitureQuoteLines>[1];
-    targets: Parameters<typeof buildFurnitureQuoteLines>[2];
-    tax: Parameters<typeof buildFurnitureQuoteLines>[3];
+    priced: CustomerPricingResult;
+    targets: ReturnType<typeof customerQuoteTargets>;
+    tax: Parameters<typeof buildCustomerQuoteLines>[3];
     expiresAt: Date;
   }> {
-    const priced = await this.pricing.calculate(
-      {
+    let input: PricingCalculationInput;
+    if (
+      snapshot.service_slug === ServiceSlug.FURNITURE_MOVING &&
+      'distanceMeters' in route
+    ) {
+      input = {
         asOf,
-        serviceSlug: ServiceSlug.FURNITURE_MOVING,
+        serviceSlug: snapshot.service_slug,
         serviceId: snapshot.service_id,
         facts: {
           trips:
@@ -490,21 +529,66 @@ export class FurnitureQuoteIssuance {
           origin: snapshot.origin,
           destination: snapshot.destination,
         },
-      },
-      manager,
-    );
-    if (priced.serviceSlug !== ServiceSlug.FURNITURE_MOVING) {
+      };
+    } else if (
+      snapshot.service_slug !== ServiceSlug.FURNITURE_MOVING &&
+      'delivery' in route &&
+      this.demo?.isEnabled()
+    ) {
+      const timing = {
+        mode: 'ESTIMATE' as const,
+        plannedDeliveryStart: new Date(snapshot.delivery_window.startAt),
+        agreedReturnWindowEnd: new Date(snapshot.return_window.endAt),
+      };
+      if (snapshot.service_slug === ServiceSlug.BOX_RENTAL) {
+        input = {
+          asOf,
+          serviceSlug: snapshot.service_slug,
+          serviceId: snapshot.service_id,
+          facts: {
+            boxQuantity: snapshot.box_quantity,
+            timing,
+            routes: { delivery: route.delivery, return: route.return },
+          },
+        };
+      } else if (route.moving && 'safe_vehicle_capacity' in snapshot) {
+        input = {
+          asOf,
+          serviceSlug: snapshot.service_slug,
+          serviceId: snapshot.service_id,
+          facts: {
+            boxQuantity: snapshot.box_quantity,
+            timing,
+            safeVehicleCapacity: snapshot.safe_vehicle_capacity,
+            packingByCompany: snapshot.packing_by_company,
+            routes: {
+              delivery: route.delivery,
+              return: route.return,
+              moving: route.moving,
+            },
+          },
+        };
+      } else
+        throw new BusinessException(
+          'QUOTE_PRICING_MISMATCH',
+          'Missing rental moving route.',
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+    } else
+      throw new BusinessException(
+        'QUOTE_PRICING_MISMATCH',
+        'Missing quote route or unsupported flow.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    const priced = await this.pricing.calculate(input, manager);
+    if (priced.serviceSlug !== snapshot.service_slug) {
       throw new BusinessException(
         'QUOTE_PRICING_MISMATCH',
         'Unexpected Pricing calculation result',
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
-
-    const targets = priced.breakdown.charges.map((charge) => ({
-      id: randomUUID(),
-      charge,
-    }));
+    const targets = customerQuoteTargets(priced);
     const policy = await this.policy.resolve(
       {
         serviceId: snapshot.service_id,
@@ -621,19 +705,25 @@ export class FurnitureQuoteIssuance {
 
   private async persist(
     manager: EntityManager,
-    order: QuoteOrderFacts,
-    snapshot: ReturnType<typeof projectFurnitureQuoteOrder>,
+    order: CustomerQuoteFacts,
+    snapshot: CustomerSnapshot,
     hash: string,
     asOf: Date,
     expiresAt: Date,
-    priced: Parameters<typeof buildFurnitureQuoteLines>[1],
-    targets: Parameters<typeof buildFurnitureQuoteLines>[2],
-    tax: Parameters<typeof buildFurnitureQuoteLines>[3],
+    priced: Parameters<typeof buildCustomerQuoteLines>[1],
+    targets: Parameters<typeof buildCustomerQuoteLines>[2],
+    tax: Parameters<typeof buildCustomerQuoteLines>[3],
     attribution: { requestId: string } | { operationId: string },
   ): Promise<IssuedFurnitureQuote> {
     const quoteId = randomUUID();
-    const { lines, subtotal, taxTotal, serviceTotal } =
-      buildFurnitureQuoteLines(quoteId, priced, targets, tax);
+    const {
+      lines,
+      subtotal,
+      taxTotal,
+      serviceTotal,
+      depositTotal,
+      grandTotal,
+    } = buildCustomerQuoteLines(quoteId, priced, targets, tax);
     const quotes = manager.getRepository(QuoteEntity);
     const last = await quotes.findOne({
       where: { orderId: order.orderId },
@@ -682,16 +772,23 @@ export class FurnitureQuoteIssuance {
       requestSnapshot: snapshot,
       requestHash: hash,
       packageSnapshot: null,
-      componentsSnapshot: { schema_version: 1, selections: [] },
-      pricingEngineVersion: furnitureQuoteEngineVersion(order.tripFlow),
+      componentsSnapshot: {
+        schema_version: 1,
+        selections:
+          order.serviceSlug === ServiceSlug.BOX_RENTAL_MOVING &&
+          order.packingByCompany
+            ? ['PACKING']
+            : [],
+      },
+      pricingEngineVersion: customerQuoteEngineVersion(order),
       currencyCode: 'SYP',
       subtotal,
       surchargeTotal: '0.0000',
       discountTotal: '0.0000',
       taxTotal,
       serviceTotal,
-      depositTotal: '0.0000',
-      grandTotal: serviceTotal,
+      depositTotal,
+      grandTotal,
       expiresAt,
     });
     // Quote and all its lines must be inserted in the same transaction.
@@ -707,7 +804,7 @@ export class FurnitureQuoteIssuance {
       currencyCode: 'SYP',
       subtotal,
       taxTotal,
-      grandTotal: serviceTotal,
+      grandTotal,
       expiresAt: expiresAt.toISOString(),
     } as const;
     const payload = {

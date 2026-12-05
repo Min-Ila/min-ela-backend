@@ -58,8 +58,9 @@ listing can filter any known status. Maximum limit is 100.
    For the currently supported Furniture Moving Single Trip flow, CUS-016
    requests a quote using the latest `expectedVersion`. With the development
    customer flow enabled, Furniture Moving Consultation/Inspection follows the
-   separate CUS-024 path below. Other service flows and add-ons are not
-   supported by automatic quote issuance yet.
+   separate CUS-024 path below. Box Rental and Box Rental + Moving also
+   use CUS-016 with the opt-in customer flow. Temporary storage and Full
+   Moving remain distinct work.
 
 
 ## Customer Quotes (CUS-016/017/018/020)
@@ -68,10 +69,11 @@ listing can filter any known status. Maximum limit is 100.
   Send a new `Idempotency-Key` for a new quote request and reuse it only for the
   same retry. An authorized replay returns the original quote ID with its
   current status. The server calculates the amount. Send only the order version.
-- Automatic issuance is currently limited to Furniture Moving without add-ons.
-  Single Trip uses CUS-016; the opt-in development inspection path first submits
-  CUS-024 and waits for the server to issue the final quote. CUS-016 cannot
-  complete a pending assessment. Other three services remain separate work.
+- Furniture Moving Single Trip uses CUS-016; the opt-in development inspection
+  path first submits CUS-024 and waits for the server to issue the final quote.
+  CUS-016 cannot complete a pending assessment. Box Rental and Box Rental +
+  Moving (with optional PACKING) use CUS-016 with the opt-in customer flow.
+  Storage and Full Moving are separate work.
 - The development fixture applies `NON_TAXABLE`, half-up rounding and a
   365-day expiry. Use the tax total and expiry from the response. Production
   issuance returns `503 QUOTE_POLICY_NOT_CONFIGURED` when the calculation
@@ -228,3 +230,32 @@ A quantity-only PATCH retains the estimate; `boxCalculator: null` clears
 the estimate. Existing manual quantity requests remain compatible.
 The estimator requires the opt-in non-production customer flow and does not
 check or reserve stock or calculate prices. See src/orders/box-calculator/README.md.
+
+
+## Box services: quote and confirmation (T06a)
+
+Use the existing draft steps, then POST quotes with expectedVersion and
+Idempotency-Key. No new endpoints. The selected boxQuantity is the price
+input, not the calculator suggestion. Box Rental requires delivery and
+return addresses/windows; Box Rental + Moving uses origin/destination
+addresses and delivery, moving and return windows, with optional PACKING.
+For both services, the backend rechecks all addresses and windows, routes
+through the development depot and calculates the planned rental days.
+The stored final offer uses the planned delivery time; actual service
+execution and any reconciliation are not implemented here.
+
+The quote DTO is unchanged. Display subtotal, taxTotal, serviceTotal,
+depositTotal and grandTotal separately; deposit is refundable and outside
+service revenue. The breakdown includes a DEPOSIT line. Use the exact
+money strings returned, do not calculate from the estimator, merge the
+deposit with service fees or record it as paid. The existing CUS-019
+accept operation uses expectedVersion, requestHash and consent with a fresh
+Idempotency-Key. It revalidates all phases and the tariff terms before
+atomically recording confirmation. A request containing temporary storage
+returns MANUAL_PRICE_REQUIRED rather than an incomplete price.
+
+The demo requires DEMO_CUSTOMER_FLOW=true, valid seeded tariff data and a
+running OSRM instance. The depot coordinate and moving vehicle capacity are
+explicit non-production fixtures; no actual warehouse assignment, inventory
+reservation, deposit collection or staff action takes place. Do not use this
+profile for production operations. No migration is required.

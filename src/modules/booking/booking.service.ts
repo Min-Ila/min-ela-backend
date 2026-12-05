@@ -14,8 +14,12 @@ import { OrdersService } from '../../orders/services/orders.service.js';
 import { PermissionRegistry as P } from '../../permissions/permission-registry.js';
 import type {
   IssueFurnitureQuote,
-  QuoteOrderFacts,
+  CustomerQuoteFacts,
 } from '../quotes/furniture-quote.contract.js';
+import {
+  collectCustomerQuoteRoutes,
+  quoteWindows,
+} from '../quotes/box-quote-facts.js';
 import { QuotesService } from '../quotes/services/quotes.service.js';
 import { DemoBookingResources } from './demo-booking-resources.js';
 import type { OrderConfirmationDto } from './order-confirmation.dto.js';
@@ -76,7 +80,7 @@ export class BookingService {
         'true',
       ],
     );
-    let prepared: QuoteOrderFacts | undefined;
+    let prepared: CustomerQuoteFacts | undefined;
     // Replays must not depend on the now-confirmed order state or OSRM health.
     try {
       return await this.source.transaction(async (manager) => {
@@ -98,10 +102,7 @@ export class BookingService {
     if (!prepared) throw new Error('Missing prepared order');
 
     // No external routing call inside a database transaction.
-    const route = await this.routing.getRoute(
-      prepared.origin,
-      prepared.destination,
-    );
+    const route = await collectCustomerQuoteRoutes(prepared, this.routing);
 
     try {
       return await this.source.transaction(
@@ -126,10 +127,11 @@ export class BookingService {
             quote,
             route,
           );
-          const resourceConfirmation = this.resources.confirm(
-            order.movingWindow,
-            new Date(),
-          );
+          const [firstWindow, ...otherWindows] = quoteWindows(order);
+          const now = new Date();
+          const resourceConfirmation = this.resources.confirm(firstWindow, now);
+          for (const window of otherWindows)
+            this.resources.confirm(window, now);
           const { acceptedAt, agreementSummary } =
             await this.quotes.markAccepted(
               manager,
@@ -202,7 +204,7 @@ export class BookingService {
     return { record, replay: stored?.body };
   }
   private async lockOrder(manager: EntityManager, input: AcceptCommand) {
-    const order = await this.orders.getFurnitureMovingQuoteOrderFacts(
+    const order = await this.orders.getCustomerQuoteOrderFacts(
       input.identity,
       input.orderId,
       input.expectedVersion,

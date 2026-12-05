@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { QueryDeepPartialEntity } from 'typeorm';
 import type { QuoteLineEntity } from './entities/quote-line.entity.js';
 
@@ -17,7 +18,9 @@ type LineFields = Pick<
   | 'unitPrice'
   | 'lineTotal'
 >;
-type ComparableLine = QueryDeepPartialEntity<LineFields>;
+type ComparableLine = QueryDeepPartialEntity<LineFields> & {
+  calculationSnapshot?: unknown;
+};
 
 // PostgreSQL returns numeric(19,4) as fixed-scale strings. Compare exact
 // decimal values without converting monetary amounts to floating-point.
@@ -51,7 +54,19 @@ export function sameFurnitureQuoteLines(
   persisted: readonly QuoteLineEntity[],
   recalculated: readonly ComparableLine[],
 ): boolean {
+  const settlement = (lines: readonly ComparableLine[]) =>
+    lines
+      .filter((line) => line.lineType === 'DEPOSIT')
+      .map((line) => {
+        const snapshot = line.calculationSnapshot;
+        return snapshot &&
+          typeof snapshot === 'object' &&
+          'settlement_tariffs' in snapshot
+          ? snapshot.settlement_tariffs
+          : undefined;
+      });
   return (
-    JSON.stringify(terms(persisted)) === JSON.stringify(terms(recalculated))
+    JSON.stringify(terms(persisted)) === JSON.stringify(terms(recalculated)) &&
+    isDeepStrictEqual(settlement(persisted), settlement(recalculated))
   );
 }

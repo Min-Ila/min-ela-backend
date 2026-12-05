@@ -39,6 +39,7 @@ import type { OrderGeographyPort } from './order-geography.port.js';
 import { updateDraftAggregate, versionConflict } from './draft-update.js';
 import type { DraftDetailsResponseDto } from '../dto/draft-details-response.dto.js';
 import { readDraftDetails } from './draft-details.js';
+import { projectBoxQuoteFacts } from './box-quote-facts.js';
 import { readProgressedOrderDetails } from './order-details.js';
 import { readCustomerTimeline } from './order-timeline.js';
 import type { CustomerTimelineEventDto } from '../dto/customer-timeline-response.dto.js';
@@ -69,6 +70,7 @@ import { WorkflowActorType } from '../../audit/audit-log.entity.js';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import type {
   FurnitureQuoteOrderFacts,
+  CustomerQuoteOrderFacts,
   DemoAssessmentJob,
   OwnedQuoteOrderReference,
   QuoteDecisionOrderReference,
@@ -994,13 +996,16 @@ export class OrdersService {
   private async prepareLockedFurnitureOrder(
     manager: EntityManager,
     order: OrderEntity,
+    resolvedPolicy?: import('./order-catalog.port.js').OrderDraftPolicy,
   ) {
-    const policy = await this.catalog.resolveDraftPolicy(
-      order.serviceId,
-      order.packageId,
-      manager,
-      'write',
-    );
+    const policy =
+      resolvedPolicy ??
+      (await this.catalog.resolveDraftPolicy(
+        order.serviceId,
+        order.packageId,
+        manager,
+        'write',
+      ));
 
     if (policy.kind !== 'FURNITURE_MOVING') {
       throw new BusinessException(
@@ -1075,6 +1080,74 @@ export class OrdersService {
       permission,
     );
     return this.projectFurnitureQuoteFacts(manager, order, details);
+  }
+
+  /** Shared customer quote dispatch. Existing Furniture Moving and assessment
+   * paths remain unchanged; box flows require the non-production opt-in. */
+  async getCustomerQuoteOrderFacts(
+    identity: JwtIdentity,
+    orderId: string,
+    expectedVersion: number,
+    manager: EntityManager,
+    permission:
+      | typeof PermissionRegistry.QUOTES_REQUEST.code
+      | typeof PermissionRegistry.QUOTES_ACCEPT.code = PermissionRegistry
+      .QUOTES_REQUEST.code,
+  ): Promise<CustomerQuoteOrderFacts> {
+    if (!manager.queryRunner?.isTransactionActive)
+      throw new Error('An active transaction is required');
+    this.assertMutationInput(orderId, expectedVersion);
+    const customer = await this.requireCustomer(identity, permission, manager);
+    const order = await this.lockOwnedQuoteCandidate(
+      manager,
+      customer.id,
+      orderId,
+      expectedVersion,
+    );
+    const policy = await this.catalog.resolveDraftPolicy(
+      order.serviceId,
+      order.packageId,
+      manager,
+      'write',
+    );
+    if (policy.kind === 'FURNITURE_MOVING') {
+      const { details } = await this.prepareLockedFurnitureOrder(
+        manager,
+        order,
+        policy,
+      );
+      return this.projectFurnitureQuoteFacts(manager, order, details);
+    }
+    if (
+      (policy.kind !== 'BOX_RENTAL' && policy.kind !== 'BOX_RENTAL_MOVING') ||
+      !this.demo?.isEnabled()
+    ) {
+      throw new BusinessException(
+        'SERVICE_NOT_SUPPORTED',
+        'Automatic quote issuance is not available for this service.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+    const details = await readDraftDetails(
+      manager,
+      order,
+      this.catalog,
+      this.geography,
+      new Date(),
+      policy,
+      order.customerId,
+    );
+    const stops = await manager.getRepository(OrderStopEntity).find({
+      where: { orderId: order.id },
+      select: { id: true, stopType: true },
+      order: { sequenceNo: 'ASC', id: 'ASC' },
+    });
+    return projectBoxQuoteFacts(
+      order,
+      Object.assign({}, this.toSummary(order), details),
+      policy.kind,
+      stops,
+    );
   }
 
   private async projectFurnitureQuoteFacts(

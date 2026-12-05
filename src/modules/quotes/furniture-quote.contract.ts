@@ -1,5 +1,8 @@
 import type { EntityManager } from 'typeorm';
-import type { DemoAssessmentJob } from '../../orders/services/order-quote-reader.types.js';
+import type {
+  BoxQuoteOrderFacts,
+  DemoAssessmentJob,
+} from '../../orders/services/order-quote-reader.types.js';
 
 import type { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
@@ -39,7 +42,7 @@ export interface QuoteOrderFacts extends QuoteOrderReference {
     | OrderStatus.AWAITING_INSPECTION
     | OrderStatus.AWAITING_APPROVAL;
   readonly serviceId: number;
-  readonly serviceSlug: string;
+  readonly serviceSlug: 'furniture-moving';
   /** Orders-local readiness only; not a resource or commercial-policy guarantee. */
   readonly submissionReady: boolean;
   readonly tripFlow: 'SINGLE_TRIP' | 'CONSULTATION';
@@ -51,6 +54,8 @@ export interface QuoteOrderFacts extends QuoteOrderReference {
   readonly movingWindow: { readonly startAt: string; readonly endAt: string };
 }
 
+export type CustomerQuoteFacts = QuoteOrderFacts | BoxQuoteOrderFacts;
+
 export interface QuoteOrderSource {
   /** Authorize the current owner before replay, independently of order state/version. */
   readOwned(
@@ -60,13 +65,13 @@ export interface QuoteOrderSource {
   ): Promise<QuoteOrderReference>;
 
   /** Validate current facts only for new issuance, in a short transaction before routing. */
-  readIssuable(command: IssueFurnitureQuote): Promise<QuoteOrderFacts>;
+  readIssuable(command: IssueFurnitureQuote): Promise<CustomerQuoteFacts>;
 
   /** Reauthorize and validate expectedVersion and readiness under the owning order lock. */
   lockIssuable(
     command: IssueFurnitureQuote,
     manager: EntityManager,
-  ): Promise<QuoteOrderFacts>;
+  ): Promise<CustomerQuoteFacts>;
 
   /** Called after quote/lines are persisted; atomically records the order transition. */
   markIssued(

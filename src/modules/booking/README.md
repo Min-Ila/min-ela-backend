@@ -2,7 +2,8 @@
 
 Booking orchestrates the existing Orders, Quotes, Pricing, Geography, Audit and
 Idempotency contracts. This increment supports Furniture Moving Single Trip and the opt-in customer
-inspection path without add-ons/storage, using the existing final quote flow.
+inspection path without add-ons/storage, plus Box Rental and Box Rental + Moving
+(with optional PACKING) using the existing final quote flow.
 See [assessment request](../assessments/README.md) for CUS-024.
 
 Enable `DEMO_CUSTOMER_FLOW=true` in the normal local development `.env`.
@@ -75,13 +76,13 @@ REJECT when enabled; estimate and expired quotes cannot be accepted.
 - Quote acceptance, order version/status/confirmedAt/acceptedQuoteId, status
   history, typed audit and idempotency receipt commit together.
 - The resource boundary simulation assumes availability only for a valid future
-  moving window. It creates no real reservations, assignments, invoices or
+  window for every required stage. It creates no real reservations, assignments, invoices or
   payments. Its marker is persisted internally in the acceptance snapshot/audit
   for traceability but is not returned in the customer response.
 - Disabling the flag hides new acceptance operations but does not erase orders
   already confirmed in the local demonstration database. Use an isolated
   development database, never copy those records into production.
-- Actual inspection/reporting, storage, other services and actual resource
+- Actual inspection/reporting, storage, Full Moving and actual resource
   orchestration remain separate work. This does not claim production booking
   readiness or implement execution after confirmation.
 

@@ -67,6 +67,7 @@ function setup() {
     customerId: CUSTOMER,
     version: 5,
     status: OrderStatus.AWAITING_APPROVAL,
+    serviceSlug: 'furniture-moving',
     origin: { latitude: 33, longitude: 36 },
     destination: { latitude: 34, longitude: 36 },
     movingWindow: window,
@@ -83,18 +84,16 @@ function setup() {
     getOwnedQuoteOrderReference: vi
       .fn()
       .mockResolvedValue({ orderId: ORDER, customerId: CUSTOMER }),
-    getFurnitureMovingQuoteOrderFacts: vi.fn().mockResolvedValue(order),
+    getCustomerQuoteOrderFacts: vi.fn().mockResolvedValue(order),
     markQuoteConfirmed: vi.fn().mockResolvedValue(confirmed),
   };
   const quotes = {
     lockFinalForAcceptance: vi.fn().mockResolvedValue({ id: QUOTE }),
     verifyAcceptancePrice: vi.fn().mockResolvedValue(undefined),
-    markAccepted: vi
-      .fn()
-      .mockResolvedValue({
-        acceptedAt: new Date('2026-12-05T00:00:00Z'),
-        agreementSummary,
-      }),
+    markAccepted: vi.fn().mockResolvedValue({
+      acceptedAt: new Date('2026-12-05T00:00:00Z'),
+      agreementSummary,
+    }),
   };
   const routing = {
     getRoute: vi.fn(async () => {
@@ -149,6 +148,55 @@ function setup() {
 }
 
 describe('Customer booking command', () => {
+  it.each(['box-rental', 'box-rental-moving'] as const)(
+    'validates every phase before committing %s',
+    async (serviceSlug) => {
+      const c = setup();
+      const deliveryWindow = {
+        startAt: '2098-12-09T10:00:00Z',
+        endAt: '2098-12-09T12:00:00Z',
+      };
+      const returnWindow = {
+        startAt: '2098-12-11T10:00:00Z',
+        endAt: '2098-12-11T12:00:00Z',
+      };
+      const order = {
+        ...c.order,
+        serviceSlug,
+        delivery: c.order.origin,
+        collection: c.order.destination,
+        deliveryWindow,
+        returnWindow,
+      };
+      c.orders.getCustomerQuoteOrderFacts.mockResolvedValue(order);
+      const confirm = vi.spyOn(c.resources, 'confirm');
+      await expect(c.service.accept(input)).resolves.toMatchObject({
+        status: OrderStatus.CONFIRMED,
+      });
+      expect(c.routing.getRoute).toHaveBeenCalledTimes(
+        serviceSlug === 'box-rental' ? 2 : 3,
+      );
+      expect(confirm.mock.calls.map(([phase]) => phase)).toEqual(
+        serviceSlug === 'box-rental'
+          ? [deliveryWindow, returnWindow]
+          : [deliveryWindow, window, returnWindow],
+      );
+      const expired = setup();
+      expired.orders.getCustomerQuoteOrderFacts.mockResolvedValue({
+        ...order,
+        returnWindow: {
+          startAt: '2020-01-01T10:00:00Z',
+          endAt: '2020-01-01T12:00:00Z',
+        },
+      });
+      await expect(expired.service.accept(input)).rejects.toMatchObject({
+        code: 'BOOKING_WINDOW_UNAVAILABLE',
+      });
+      expect(expired.quotes.markAccepted).not.toHaveBeenCalled();
+      expect(expired.orders.markQuoteConfirmed).not.toHaveBeenCalled();
+    },
+  );
+
   it('reauthorizes, reprices and commits quote/order/history receipt through the same manager', async () => {
     const c = setup();
     await expect(c.service.accept(input)).resolves.toEqual({
@@ -161,7 +209,7 @@ describe('Customer booking command', () => {
       'quotes.accept',
       c.manager,
     );
-    expect(c.orders.getFurnitureMovingQuoteOrderFacts).toHaveBeenCalledWith(
+    expect(c.orders.getCustomerQuoteOrderFacts).toHaveBeenCalledWith(
       identity,
       ORDER,
       5,
@@ -250,7 +298,7 @@ describe('Customer booking command', () => {
   });
   it('rejects a stale or unauthorized order before route lookup', async () => {
     const c = setup();
-    c.orders.getFurnitureMovingQuoteOrderFacts.mockRejectedValueOnce(
+    c.orders.getCustomerQuoteOrderFacts.mockRejectedValueOnce(
       new Error('stale'),
     );
     await expect(c.service.accept(input)).rejects.toThrow('stale');
@@ -259,7 +307,7 @@ describe('Customer booking command', () => {
   });
   it('rejects a draft before accepting', async () => {
     const c = setup();
-    c.orders.getFurnitureMovingQuoteOrderFacts.mockResolvedValue({
+    c.orders.getCustomerQuoteOrderFacts.mockResolvedValue({
       ...c.order,
       status: OrderStatus.DRAFT,
     });
