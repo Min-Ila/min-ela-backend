@@ -9,6 +9,8 @@ import { OrderStatus } from '../enums/order-status.enum.js';
 import { readDraftConfig } from './draft-request-config.js';
 import {
   demoExecutionStatuses,
+  hasDemoCompletionEvidence,
+  DEMO_EXECUTION_STEP_MS,
   nextDemoExecution,
 } from './demo-order-execution.js';
 import {
@@ -65,7 +67,9 @@ export class DemoOrderExecutionService {
         order.warehouseId !== null ||
         order.storageCompletedAt !== null ||
         order.storageCompletedBy !== null ||
-        order.completedAt !== null ||
+        (order.status === OrderStatus.COMPLETED
+          ? order.completedAt === null
+          : order.completedAt !== null) ||
         order.closedAt !== null ||
         order.cancelledAt !== null
       )
@@ -82,6 +86,30 @@ export class DemoOrderExecutionService {
       const now = new Date();
       const next = nextDemoExecution(record, now);
       if (!next) return false;
+      const history = manager.getRepository(OrderStatusHistoryEntity);
+      if (next.status === OrderStatus.CLOSED) {
+        // Only newly scheduled demo completion records reach this path.
+        // Require the complete versioned simulated route, not real settlement.
+        if (
+          !order.completedAt ||
+          now.getTime() < order.completedAt.getTime() + DEMO_EXECUTION_STEP_MS
+        )
+          return false;
+        const count = record.requiresReturnInspection ? 4 : 3;
+        const evidence = await history.find({
+          where: {
+            orderId: order.id,
+            orderVersion: In(
+              Array.from(
+                { length: count },
+                (_, i) => order.version - count + i + 1,
+              ),
+            ),
+          },
+          order: { orderVersion: 'ASC' },
+        });
+        if (!hasDemoCompletionEvidence(order, record, evidence)) return false;
+      }
       const updated = await orders.update(
         {
           id: order.id,
@@ -96,10 +124,11 @@ export class DemoOrderExecutionService {
           ...(next.status === OrderStatus.COMPLETED
             ? { completedAt: now }
             : {}),
+          ...(next.status === OrderStatus.CLOSED ? { closedAt: now } : {}),
         },
       );
       if (updated.affected !== 1) return false;
-      await manager.getRepository(OrderStatusHistoryEntity).insert({
+      await history.insert({
         orderId: order.id,
         fromStatus: order.status,
         toStatus: next.status,
@@ -107,7 +136,10 @@ export class DemoOrderExecutionService {
         changedAt: now,
         actorType: WorkflowActorType.SYSTEM,
         changedBy: null,
-        actionCode: 'DEMO_EXECUTION_ADVANCED',
+        actionCode:
+          next.status === OrderStatus.CLOSED
+            ? 'DEMO_COMPLETION_EVALUATED'
+            : 'DEMO_EXECUTION_ADVANCED',
         reason: 'DEVELOPMENT_SIMULATED',
       });
       await this.audit.appendDraftAudit(
@@ -120,6 +152,9 @@ export class DemoOrderExecutionService {
             status: next.status,
             version: next.orderVersion,
             executionSource: 'DEVELOPMENT_SIMULATED',
+            ...(next.closureEvaluatedAt
+              ? { closureEvaluatedAt: next.closureEvaluatedAt }
+              : {}),
             ...(next.storageSimulatedCompletedAt
               ? {
                   storageSimulatedCompletedAt: next.storageSimulatedCompletedAt,

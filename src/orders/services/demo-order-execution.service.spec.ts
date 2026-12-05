@@ -12,6 +12,7 @@ import {
   demoExecutionScope,
   DEMO_EXECUTION_STEP_MS,
   startDemoExecution,
+  demoExecutionSchema,
 } from './demo-order-execution.js';
 import { DemoOrderExecutionService } from './demo-order-execution.service.js';
 import type { CustomerQuoteOrderFacts } from './order-quote-reader.types.js';
@@ -54,7 +55,7 @@ function fixture(
       demoExecution: startDemoExecution(scope, quoteId, 6, initial),
     },
   };
-  let history: unknown[] = [];
+  let history: OrderStatusHistoryEntity[] = [];
   const orders = {
     find: vi.fn().mockResolvedValue([{ id, version: 6 }]),
     findOne: vi.fn(async () => structuredClone(order)),
@@ -64,7 +65,8 @@ function fixture(
     }),
   };
   const historyRepo = {
-    insert: vi.fn(async (row: unknown) => {
+    find: vi.fn(async () => structuredClone(history)),
+    insert: vi.fn(async (row: OrderStatusHistoryEntity) => {
       history.push(row);
     }),
   };
@@ -135,6 +137,7 @@ describe('Development order execution', () => {
         OrderStatus.IN_PROGRESS,
         ...(boxes ? [OrderStatus.RETURN_INSPECTION] : []),
         OrderStatus.COMPLETED,
+        OrderStatus.CLOSED,
       ];
       expect(await c.svc.advance(c.job())).toBe(false);
       for (const status of sequence) {
@@ -170,17 +173,136 @@ describe('Development order execution', () => {
         );
       }
       expect(c.history()).toHaveLength(sequence.length);
-      expect(c.order.completedAt).toEqual(new Date());
-      expect(c.order.closedAt).toBeNull();
+      const completion = c
+        .history()
+        .find((row) => row.toStatus === OrderStatus.COMPLETED)!;
+      expect(c.order.completedAt).toEqual(completion.changedAt);
+      expect(c.order.closedAt).toEqual(new Date());
+      expect(c.historyRepo.insert).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          fromStatus: OrderStatus.COMPLETED,
+          toStatus: OrderStatus.CLOSED,
+          actionCode: 'DEMO_COMPLETION_EVALUATED',
+        }),
+      );
+      expect(c.auditInsert).toHaveBeenLastCalledWith(
+        AuditLogEntity,
+        expect.objectContaining({
+          afterValue: expect.objectContaining({
+            status: OrderStatus.CLOSED,
+            closureEvaluatedAt: new Date().toISOString(),
+          }),
+        }),
+      );
       expect(c.order.storageCompletedAt).toBeNull();
       expect(c.order.storageCompletedBy).toBeNull();
       expect(
         c.order.requestConfig.demoExecution.storageSimulatedCompletedAt,
-      ).toEqual(storage ? new Date().toISOString() : undefined);
+      ).toEqual(storage ? completion.changedAt.toISOString() : undefined);
       vi.advanceTimersByTime(10 * DEMO_EXECUTION_STEP_MS);
       expect(await c.svc.advance(c.job())).toBe(false);
     },
   );
+
+  async function complete(c: ReturnType<typeof fixture>) {
+    while (c.order.status !== OrderStatus.COMPLETED) {
+      const record = readDraftConfig(c.order.requestConfig).demoExecution!;
+      vi.setSystemTime(new Date(record.nextTransitionAt!));
+      expect(await c.svc.advance(c.job())).toBe(true);
+    }
+    const record = readDraftConfig(c.order.requestConfig).demoExecution!;
+    expect(c.order.closedAt).toBeNull();
+    expect(await c.svc.advance(c.job())).toBe(false);
+    vi.setSystemTime(new Date(record.nextTransitionAt!));
+  }
+
+  it.each([
+    'missing stage',
+    'foreign actor',
+    'wrong version',
+    'missing inspection',
+    'wrong completion time',
+    'wrong storage milestone',
+    'real warehouse',
+    'legacy completed',
+  ])('does not close a completed order with %s', async (problem) => {
+    const c = fixture(true, true);
+    await complete(c);
+    const evidence = structuredClone(c.history());
+    const record = c.order.requestConfig.demoExecution;
+    switch (problem) {
+      case 'missing stage':
+        evidence.shift();
+        break;
+      case 'foreign actor':
+        evidence[0].changedBy = customerId;
+        break;
+      case 'wrong version':
+        evidence[1].orderVersion++;
+        break;
+      case 'missing inspection':
+        evidence[2].toStatus = OrderStatus.COMPLETED;
+        break;
+      case 'wrong completion time':
+        evidence.at(-1)!.changedAt = initial;
+        break;
+      case 'wrong storage milestone':
+        record.storageSimulatedCompletedAt = initial.toISOString();
+        break;
+      case 'real warehouse':
+        Object.assign(c.order, { warehouseId: id });
+        break;
+      case 'legacy completed':
+        record.nextTransitionAt = null;
+        break;
+    }
+    c.historyRepo.find.mockResolvedValueOnce(evidence);
+    c.orders.update.mockClear();
+    c.auditInsert.mockClear();
+    expect(await c.svc.advance(c.job())).toBe(false);
+    expect(c.order.status).toBe(OrderStatus.COMPLETED);
+    expect(c.order.closedAt).toBeNull();
+    expect(c.orders.update).not.toHaveBeenCalled();
+    expect(c.auditInsert).not.toHaveBeenCalled();
+  });
+
+  it('rolls back closure on audit failure and can retry once', async () => {
+    const c = fixture();
+    await complete(c);
+    const job = c.job();
+    c.auditInsert.mockRejectedValueOnce(new Error('audit unavailable'));
+    await expect(c.svc.advance(job)).rejects.toThrow('audit unavailable');
+    expect(c.order.status).toBe(OrderStatus.COMPLETED);
+    expect(c.order.closedAt).toBeNull();
+    expect(c.history()).toHaveLength(3);
+    expect(await c.svc.advance(job)).toBe(true);
+    expect(c.order.status).toBe(OrderStatus.CLOSED);
+    expect(await c.svc.advance(job)).toBe(false);
+    expect(c.history()).toHaveLength(4);
+  });
+
+  it('accepts legacy completed records without re-enrolling them, and rejects invalid closed markers', async () => {
+    const c = fixture();
+    await complete(c);
+    const record = c.order.requestConfig.demoExecution;
+    expect(
+      demoExecutionSchema.safeParse({ ...record, nextTransitionAt: null })
+        .success,
+    ).toBe(true);
+    expect(
+      demoExecutionSchema.safeParse({
+        ...record,
+        status: OrderStatus.CLOSED,
+        nextTransitionAt: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      demoExecutionSchema.safeParse({
+        ...record,
+        closureEvaluatedAt: initial.toISOString(),
+      }).success,
+    ).toBe(false);
+  });
 
   it('processes only demo-marked orders and refuses real resource or state changes', async () => {
     vi.setSystemTime(new Date(initial.getTime() + DEMO_EXECUTION_STEP_MS));

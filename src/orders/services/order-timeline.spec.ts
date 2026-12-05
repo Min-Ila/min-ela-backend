@@ -246,6 +246,62 @@ describe('Customer Timeline (CUS-026)', () => {
     },
   );
 
+  it.each([true, false])(
+    'retains storage and completion on a closed order (%s)',
+    async (enabled) => {
+      const ctx = setup(enabled);
+      const quoteId = '00000000-0000-4000-8000-000000000005';
+      const completedAt = at(5);
+      ctx.orders.findOne.mockResolvedValue({
+        ...ctx.order,
+        status: OrderStatus.CLOSED,
+        version: 10,
+        acceptedQuoteId: quoteId,
+        completedAt,
+        closedAt: at(6),
+        requestConfig: {
+          schema_version: 1,
+          demoExecution: {
+            source: 'DEVELOPMENT_SIMULATED',
+            quoteId,
+            status: OrderStatus.CLOSED,
+            orderVersion: 10,
+            requiresReturnInspection: false,
+            storageRequested: true,
+            nextTransitionAt: null,
+            closureEvaluatedAt: at(6).toISOString(),
+            storageSimulatedCompletedAt: completedAt.toISOString(),
+          },
+        },
+      });
+      ctx.history.find.mockResolvedValue([
+        transition(
+          OrderStatus.IN_PROGRESS,
+          OrderStatus.COMPLETED,
+          9,
+          completedAt,
+        ),
+        transition(OrderStatus.COMPLETED, OrderStatus.CLOSED, 10, at(6)),
+      ]);
+      const events = await ctx.service.getOrderTimeline(identity, ORDER);
+      expect(events.map((e) => e.eventType)).toEqual([
+        EventType.ORDER_CREATED,
+        ...(enabled ? [EventType.STORAGE_COMPLETED] : []),
+        EventType.STATUS_CHANGED,
+        EventType.STATUS_CHANGED,
+      ]);
+      expect(events.at(-1)).toMatchObject({
+        fromStatus: OrderStatus.COMPLETED,
+        status: OrderStatus.CLOSED,
+        occurredAt: at(6).toISOString(),
+      });
+      expect(JSON.stringify(events)).not.toMatch(
+        /demoExecution|closureEvaluatedAt|DEVELOPMENT_SIMULATED|actorType|quoteId/,
+      );
+      expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+    },
+  );
+
   it('keeps a stable version-ordered chronology for identical timestamps', async () => {
     const ctx = setup();
     ctx.orders.findOne.mockResolvedValue({

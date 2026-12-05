@@ -114,5 +114,20 @@ only provides a compressed demonstration of the future operational workflow.
   Operations-owned storage completion fields. No staff account, vehicle,
   allocation, invoice, cash collection or deposit settlement is fabricated.
 - COMPLETED is simulated service completion, not a financial clearance.
-  CLOSED and rating remain separate work. Never use these records in
-  production or represent them as actual service execution.
+  Never use these records in production or represent them as actual service
+  execution.
+
+## T09 — isolated development completion evaluation and closure
+
+For newly reached COMPLETED records the worker schedules another step at
+least 15 seconds later. Under the same row lock it checks the accepted quote
+and version marker, no real warehouse or actual storage/closure fields, and
+the complete contiguous simulated execution history (including the required
+return inspection, timing and storage milestone). Only then does it write
+CLOSED, closedAt, the private closureEvaluatedAt marker, status history with
+DEMO_COMPLETION_EVALUATED, and SYSTEM audit in a single transaction.
+No actual financial or operational settlement is inferred or recorded.
+Previously terminal T08 records with no next transition remain COMPLETED.
+Production closure must implement OPS-031 with actual execution, inventory
+and financial checks. There is no approved customer rating contract in the
+API Specification or ERD. No new HTTP endpoint, permissions or migration.

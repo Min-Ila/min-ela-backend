@@ -404,6 +404,7 @@ export class OrdersService {
                 version: true,
                 acceptedQuoteId: true,
                 completedAt: true,
+                closedAt: true,
                 requestConfig: true,
               }
             : {}),
@@ -417,7 +418,9 @@ export class OrdersService {
         );
       }
       const simulatedStorage =
-        this.demo?.isEnabled() && order.status === OrderStatus.COMPLETED
+        this.demo?.isEnabled() &&
+        (order.status === OrderStatus.COMPLETED ||
+          order.status === OrderStatus.CLOSED)
           ? demoStorageMilestone(
               order,
               readDraftConfig(order.requestConfig).demoExecution,

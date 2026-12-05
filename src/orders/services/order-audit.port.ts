@@ -68,6 +68,7 @@ export type DraftAuditEvent =
       after: DraftAuditReference & {
         executionSource: 'DEVELOPMENT_SIMULATED';
         storageSimulatedCompletedAt?: string;
+        closureEvaluatedAt?: string;
       };
     }
   | {

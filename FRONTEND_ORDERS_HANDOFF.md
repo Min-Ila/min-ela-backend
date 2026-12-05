@@ -109,7 +109,7 @@ listing can filter any known status. Maximum limit is 100.
 - Accepted quotes expose agreementSummary; otherwise it is null. Expired ACTIVE
   quotes are returned as EXPIRED on reads; the read does not mutate DB status.
 
-## Tracking after confirmation (T08)
+## Tracking after confirmation (T08–T09)
 
 - After CUS-019 returns CONFIRMED, poll the existing
   `GET /v1/orders/:orderId` and `GET /v1/orders/:orderId/timeline`
@@ -118,16 +118,24 @@ listing can filter any known status. Maximum limit is 100.
   infer a state from appointment dates, or advance state locally.
 - In the opt-in isolated demonstration, new confirmed orders advance through
   SCHEDULED and IN_PROGRESS, then RETURN_INSPECTION only for box-bearing
-  services, then COMPLETED. Each phase lasts at least 15 seconds; optional
+  services, then COMPLETED and finally CLOSED after the internal simulated
+  completion evaluation. Each phase lasts at least 15 seconds; optional
   storage adds another 15 seconds. Timing can be slightly longer due to polling.
   Older confirmations do not automatically enter this sequence.
 - Timeline events are persisted chronological transitions. When storage is
   included in the demonstration, its simulated completion is projected as
   STORAGE_COMPLETED and milestones.storageCompletedAt with the demo flag
   enabled. The actual staff completion fields are not modified.
-- Stop active polling at COMPLETED/CLOSED/CANCELLED. COMPLETED does not mean
-  payment collected, deposit refunded or all obligations settled. No invoice,
-  payment or refund is created by this increment; closure is separate.
+- When demonstrating the enabled isolated development flow, continue polling
+  at COMPLETED until CLOSED or CANCELLED. COMPLETED is service completion;
+  CLOSED is a separate terminal state. Display the final status and
+  milestones.closedAt from the existing detail response. The timeline retains
+  all earlier stages, including the storage milestone when applicable.
+- Neither status in this isolated demonstration establishes actual payments,
+  refunds, inventory returns or financial clearance; do not display an
+  invented receipt or financial balance. No new customer completion or rating
+  endpoint is required. Production completion evaluation belongs to OPS-031.
+  Older demo records already terminal at COMPLETED remain unchanged.
 - This is a compressed development simulation for isolated test data, not the
   execution of real bookings. No DTO or URL change is necessary.
 

@@ -1333,6 +1333,51 @@ describe('Customer order detail after DRAFT (CUS-015)', () => {
     },
   );
 
+  it.each([true, false])(
+    'preserves the simulated storage milestone after closure (%s)',
+    async (enabled) => {
+      const ctx = setup('FURNITURE_MOVING', enabled);
+      const quoteId = '00000000-0000-4000-8000-000000000090';
+      ctx.orders.findOne.mockResolvedValue({
+        ...ctx.order,
+        status: OrderStatus.CLOSED,
+        version: 10,
+        acceptedQuoteId: quoteId,
+        confirmedAt: now,
+        completedAt: now,
+        closedAt: new Date(now.getTime() + 15_000),
+        storageCompletedAt: null,
+        requestConfig: {
+          schema_version: 1,
+          demoExecution: {
+            source: 'DEVELOPMENT_SIMULATED',
+            quoteId,
+            status: OrderStatus.CLOSED,
+            orderVersion: 10,
+            requiresReturnInspection: false,
+            storageRequested: true,
+            nextTransitionAt: null,
+            closureEvaluatedAt: new Date(now.getTime() + 15_000).toISOString(),
+            storageSimulatedCompletedAt: now.toISOString(),
+          },
+        },
+      });
+      const result = await ctx.service.getOrderDetails(identity, ORDER);
+      expect(result).toMatchObject({
+        status: OrderStatus.CLOSED,
+        milestones: {
+          completedAt: now.toISOString(),
+          closedAt: new Date(now.getTime() + 15_000).toISOString(),
+          storageCompletedAt: enabled ? now.toISOString() : null,
+        },
+      });
+      expect(JSON.stringify(result)).not.toMatch(
+        /demoExecution|closureEvaluatedAt|DEVELOPMENT_SIMULATED|storageCompletedBy|acceptedQuoteId/,
+      );
+      expect(ctx.orders.update).not.toHaveBeenCalled();
+    },
+  );
+
   it('reads actual saved trip count, stops and milestones without rechecking live draft eligibility', async () => {
     const ctx = setup('FURNITURE_MOVING');
     ctx.orders.findOne.mockResolvedValue({

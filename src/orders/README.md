@@ -88,7 +88,8 @@ GET /v1/orders/{orderId}/timeline returns a chronological CustomerTimelineEventD
 array for the authenticated owner, with orders.read OWN. ORDER_CREATED uses
 orders.created_at (DRAFT creation is not separately stored in status history);
 STATUS_CHANGED uses recorded from_status, to_status and changed_at only.
-STORAGE_COMPLETED is emitted only when storage_completed_at is persisted.
+STORAGE_COMPLETED is emitted when storage_completed_at is persisted, or from
+the private matching simulated completion marker in an enabled isolated demo.
 Status-based milestones come from recorded transitions, not invented dates
 or versions. Version gaps are legitimate. Internal action codes, reasons,
 actor IDs/types, audit data and history IDs are never exposed. The parent and
@@ -185,3 +186,13 @@ Customer responses omit internal execution marker, actors and reasons.
 The demo storage milestone is a read-only projection while the flag is
 enabled. Actual storage fields and financial records remain untouched.
 See [booking](../modules/booking/README.md#t08--isolated-development-order-execution).
+
+
+## T09 — completion evaluation in the isolated demo
+
+The worker evaluates the recorded development-only execution sequence before
+advancing from COMPLETED to CLOSED. The existing customer detail and timeline
+show both milestones and retain storage completion on CLOSED. No customer
+rating or status-edit command is added; the approved OPS-031 real completion
+evaluation remains outside the customer demonstration. The simulation
+does not establish or modify any real financial or operational obligations.

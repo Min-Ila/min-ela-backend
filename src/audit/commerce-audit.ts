@@ -84,6 +84,7 @@ export const orderDemoExecutionAudit = z.strictObject({
   afterValue: draft.extend({
     executionSource: z.literal('DEVELOPMENT_SIMULATED'),
     storageSimulatedCompletedAt: timestamp.optional(),
+    closureEvaluatedAt: timestamp.optional(),
   }),
 });
 export const priceRateCreatedAudit = z.strictObject({
