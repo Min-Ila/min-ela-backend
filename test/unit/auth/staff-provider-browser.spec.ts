@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Request, Response as ExpressResponse } from 'express';
 import { generateKeyPair, SignJWT, type JWTPayload } from 'jose';
@@ -11,7 +12,10 @@ import {
   staffFlowCookie,
   staffSessionCookie,
 } from '../../../src/auth/staff-browser.js';
-import { StaffBrowserFlows } from '../../../src/auth/staff-browser-flows.js';
+import {
+  StaffBrowserFlows,
+  type StaffBrowserSettings,
+} from '../../../src/auth/staff-browser-flows.js';
 import {
   StaffAuth0Oidc,
   type StaffOidcAttempt,
@@ -173,15 +177,15 @@ describe('Staff Auth0 interactive proof', () => {
       message: 'Staff sign-in could not be verified',
     });
     const [url, request] = exchange.mock.calls[0];
-    expect(String(url)).toBe(issuer + 'oauth/token');
+    expect(url instanceof URL ? url.href : url).toBe(issuer + 'oauth/token');
     expect(request).toMatchObject({
       method: 'POST',
       redirect: 'error',
       signal: expect.any(AbortSignal),
     });
-    expect((request?.body as URLSearchParams).get('code_verifier')).toBe(
-      attempt.codeVerifier,
-    );
+    const body = request?.body;
+    assert(body instanceof URLSearchParams);
+    expect(body.get('code_verifier')).toBe(attempt.codeVerifier);
   });
 });
 
@@ -308,6 +312,45 @@ function req(headers: Request['headers']) {
 }
 
 describe('Staff browser and delivery boundaries', () => {
+  it.each([
+    ['missing origin', { csrfKey: Buffer.alloc(32) }],
+    ['null origin', { portalOrigin: null, csrfKey: Buffer.alloc(32) }],
+    ['numeric origin', { portalOrigin: 123, csrfKey: Buffer.alloc(32) }],
+    [
+      'URL object',
+      { portalOrigin: new URL(portalOrigin), csrfKey: Buffer.alloc(32) },
+    ],
+    [
+      'HTTP origin',
+      { portalOrigin: 'http://staff.example.test', csrfKey: Buffer.alloc(32) },
+    ],
+    ['malformed HTTPS URL', { portalOrigin: 'https://', csrfKey: Buffer.alloc(32) }],
+    [
+      'noncanonical origin',
+      { portalOrigin: `${portalOrigin}/`, csrfKey: Buffer.alloc(32) },
+    ],
+    ['short CSRF key', { portalOrigin, csrfKey: Buffer.alloc(31) }],
+  ] as const)('returns HTTP 503 for %s', (_case, settings) => {
+    const flows = new StaffBrowserFlows(
+      {} as RedisService,
+      settings as unknown as StaffBrowserSettings,
+    );
+
+    expect(() => flows.policy()).toThrow(
+      expect.objectContaining({
+        status: 503,
+        message: 'Staff authentication is unavailable',
+      }),
+    );
+  });
+
+  it('accepts a canonical HTTPS origin with a 32-byte CSRF key', () => {
+    const settings = { portalOrigin, csrfKey: Buffer.alloc(32) };
+    const flows = new StaffBrowserFlows({} as RedisService, settings);
+
+    expect(flows.policy()).toBe(settings);
+  });
+
   it('rejects mixed, duplicate and malformed Staff cookies and distinguishes CSRF purposes', () => {
     const value = `${randomUUID()}.${opaque()}`;
     const settings = { portalOrigin, csrfKey: randomBytes(32) };

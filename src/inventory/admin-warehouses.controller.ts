@@ -63,6 +63,7 @@ const text = (max: number) =>
     .trim()
     .min(1)
     .max(max)
+    // oxlint-disable-next-line eslint/no-control-regex -- Warehouse names reject NUL and surrogates.
     .refine((value) => !/[\u0000\p{Cs}]/u.test(value));
 const coordinate = (min: number, max: number) =>
   z

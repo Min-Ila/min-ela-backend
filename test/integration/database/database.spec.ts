@@ -1399,9 +1399,11 @@ describe.skipIf(testPort === undefined)(
         const storedKeys = await db
           .getRepository(IdempotencyKeyEntity)
           .findBy({ userId: account.id });
-        expect(storedKeys.map((row) => row.responseStatus).sort()).toEqual([
-          200, 200, 201, 201, 204,
-        ]);
+        expect(
+          storedKeys
+            .map((row) => row.responseStatus)
+            .sort((a, b) => (a ?? Infinity) - (b ?? Infinity)),
+        ).toEqual([200, 200, 201, 201, 204]);
         expect(JSON.stringify(storedKeys)).not.toContain('test private note');
         // Verify new scopes participate in the existing bounded cleanup.
         const expired = storedKeys.find(

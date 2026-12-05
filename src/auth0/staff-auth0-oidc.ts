@@ -150,6 +150,7 @@ export class StaffAuth0Oidc {
     const issuedAt = authTime.safeParse(payload.iat);
     if (
       !payload.sub ||
+      // oxlint-disable-next-line eslint/no-control-regex -- Staff subjects reject whitespace, controls, and extra separators.
       !/^auth0\|[^\s\x00-\x1f\x7f|]{1,249}$/.test(payload.sub) ||
       (attempt.expectedSubject !== undefined &&
         payload.sub !== attempt.expectedSubject) ||

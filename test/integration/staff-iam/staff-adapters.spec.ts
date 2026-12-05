@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { ManagementClient } from 'auth0';
 import { describe, expect, it, vi } from 'vitest';
@@ -104,11 +105,13 @@ describe('Staff Auth0 SDK transport fixture', () => {
       subject = `auth0|${userId}`;
     let created = false;
     const fixture = vi.fn<typeof fetch>(async (input, init) => {
-      const url = new URL(String(input));
+      const url = new URL(input instanceof Request ? input.url : input);
       expect(url.origin).toBe(`https://${domain}`);
       if (init?.method === 'POST' && url.pathname.endsWith('/users')) {
         expect(created).toBe(false);
-        const body = JSON.parse(String(init.body));
+        const requestBody = init.body;
+        assert(typeof requestBody === 'string');
+        const body = JSON.parse(requestBody);
         expect(body).toMatchObject({
           connection: 'staff-db',
           user_id: userId,

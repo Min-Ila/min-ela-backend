@@ -310,12 +310,23 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       } finally {
         await users.update(staff.account.id, { status: UserStatus.ACTIVE });
       }
-      vi.mocked(sessions.assertCurrent).mockImplementationOnce(
-        new StaffSessionRevalidator().assertCurrent,
-      );
-      await expect(read(targetId, request)).rejects.toMatchObject({
-        status: 403,
-      });
+      const revalidator = new StaffSessionRevalidator();
+      const readCurrent = vi.spyOn(revalidator, 'readCurrent');
+      const query = vi.spyOn(db.logger, 'logQuery');
+      try {
+        vi.spyOn(sessions, 'assertCurrent').mockImplementationOnce(
+          (manager, session) => revalidator.assertCurrent(manager, session),
+        );
+        await expect(read(targetId, request)).rejects.toMatchObject({
+          status: 403,
+        });
+        expect(readCurrent).toHaveBeenCalledTimes(1);
+        expect(
+          query.mock.calls.some(([sql]) => sql.includes('"audit_logs"')),
+        ).toBe(false);
+      } finally {
+        query.mockRestore();
+      }
       await expect(read(randomUUID(), request)).rejects.toMatchObject({
         status: 404,
       });

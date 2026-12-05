@@ -46,6 +46,7 @@ const name = z
   .trim()
   .min(1)
   .max(100)
+  // oxlint-disable-next-line eslint/no-control-regex -- Activation names reject control characters and surrogates.
   .refine((value) => !/[\u0000-\u001f\u007f\p{Cs}]/u.test(value));
 export const activationInput = z.strictObject({
   firstName: name,
