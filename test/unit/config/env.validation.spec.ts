@@ -46,6 +46,17 @@ describe('Environment Validation', () => {
     expect(result.AUTH0_CUSTOMER_CONNECTIONS).toEqual(['fixture-cn']);
   });
 
+  it('defaults customer demo to off and allows explicit activation only outside production', () => {
+    expect(validateEnv(validEnv).DEMO_CUSTOMER_FLOW).toBe(false);
+    expect(
+      validateEnv({ ...validEnv, DEMO_CUSTOMER_FLOW: 'true' })
+        .DEMO_CUSTOMER_FLOW,
+    ).toBe(true);
+    expect(() =>
+      validateEnv({ ...production, DEMO_CUSTOMER_FLOW: 'true' }),
+    ).toThrow(/DEMO_CUSTOMER_FLOW/);
+  });
+
   it('validates database CLI settings without service credentials', () => {
     const { DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD, DB_DATABASE } =
       validEnv;

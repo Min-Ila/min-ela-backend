@@ -113,6 +113,7 @@ const envSchema = databaseSchema
       .enum(['development', 'test', 'production'])
       .default('development'),
     PORT: port.default(3000),
+    DEMO_CUSTOMER_FLOW: boolean.default(false),
 
     OSRM_BASE_URL: z
       .string()
@@ -315,6 +316,13 @@ const envSchema = databaseSchema
       });
     }
     if (config.NODE_ENV !== 'production') return;
+    if (config.DEMO_CUSTOMER_FLOW) {
+      context.addIssue({
+        code: 'custom',
+        path: ['DEMO_CUSTOMER_FLOW'],
+        message: 'Development demo is forbidden in production',
+      });
+    }
     if (!config.AUTH0_ACCESS_CLAIM_NAMESPACE) {
       context.addIssue({
         code: 'custom',
