@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { DemoCustomerFlowModule } from '../../demo/demo-customer-flow.module.js';
 import { AuditModule } from '../../audit/audit.module.js';
 import { GeographyModule } from '../../geography/geography.module.js';
 import { IdempotencyModule } from '../../idempotency/idempotency.module.js';
@@ -25,6 +26,7 @@ import { QuotesService } from './services/quotes.service.js';
     GeographyModule,
     PricingModule,
     AuditModule,
+    DemoCustomerFlowModule,
     IdempotencyModule,
   ],
   controllers: [QuotesController],

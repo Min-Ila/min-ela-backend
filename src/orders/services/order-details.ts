@@ -9,6 +9,7 @@ import { OrderTransportDetailsEntity } from '../entities/order-transport-details
 import type { OrderEntity } from '../entities/order.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { projectDraftStorage } from '../validators/draft-storage.js';
+import { demoStorageMilestone } from './demo-order-execution.js';
 import { readDraftConfig } from './draft-request-config.js';
 import { projectSavedOrderAddress } from './order-address-view.js';
 import type { OrderGeographyPort } from './order-geography.port.js';
@@ -22,6 +23,7 @@ export async function readProgressedOrderDetails(
   manager: EntityManager,
   order: OrderEntity,
   geography: OrderGeographyPort,
+  demoEnabled = false,
 ): Promise<Omit<OrderDetailsResponseDto, keyof OrderSummaryResponseDto>> {
   if (order.status === OrderStatus.DRAFT) {
     throw new Error('Progressed order reader requires a non-DRAFT order');
@@ -65,6 +67,7 @@ export async function readProgressedOrderDetails(
     requestDetails: {
       customerNotes: order.customerNotes,
       boxQuantity: box?.quantity ?? null,
+      ...(config.boxCalculator ? { boxCalculator: config.boxCalculator } : {}),
       propertyDetails: property
         ? {
             areaM2: property.areaM2 === null ? null : Number(property.areaM2),
@@ -89,7 +92,10 @@ export async function readProgressedOrderDetails(
       completedAt: order.completedAt?.toISOString() ?? null,
       closedAt: order.closedAt?.toISOString() ?? null,
       cancelledAt: order.cancelledAt?.toISOString() ?? null,
-      storageCompletedAt: order.storageCompletedAt?.toISOString() ?? null,
+      storageCompletedAt:
+        order.storageCompletedAt?.toISOString() ??
+        demoStorageMilestone(order, config.demoExecution, demoEnabled) ??
+        null,
     },
     // Do not invent action permission, quote, billing or deposit data.
     allowedActions: [],

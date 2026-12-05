@@ -11,7 +11,22 @@ type MovingAddressField = 'originAddressId' | 'destinationAddressId';
 /** Authoritative facts projected from Catalog / agreed service code.
  * These are consumer-owned types, not new public Catalog endpoints.
  */
+/** Commercial package allowances from the locked Catalog row. */
+export type FullMovingPackageFacts = Readonly<{
+  id: number;
+  serviceId: number;
+  code: string;
+  includedBoxes: number;
+  includedTrips: number;
+  includedRentalDays: number;
+  includesPacking: boolean;
+  includesDisassembly: boolean;
+  includesAssembly: boolean;
+  includesArrangement: boolean;
+}>;
+
 export interface OrderDraftPolicy {
+  fullMovingPackage?: FullMovingPackageFacts;
   kind: DraftServiceKind;
   serviceActive: boolean;
   packageActive: boolean | null;

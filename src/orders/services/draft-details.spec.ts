@@ -30,6 +30,7 @@ import { OrderTransportDetailsEntity } from '../entities/order-transport-details
 import { OrderStatus } from '../enums/order-status.enum.js';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
 import type { OrderDraftPolicy } from './order-catalog.port.js';
+import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
 import { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import { OrdersService } from './orders.service.js';
 import { OrderQuoteReader } from './order-quote-reader.js';
@@ -102,7 +103,10 @@ function stop(
   };
 }
 
-function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
+function setup(
+  kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL',
+  demoEnabled = false,
+) {
   const order = {
     id: ORDER,
     orderNumber: 'ORD-000007',
@@ -119,6 +123,8 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   };
   const orders = {
     findOne: vi.fn().mockResolvedValue(order),
+    findOneByOrFail: vi.fn().mockResolvedValue(order),
+    find: vi.fn().mockResolvedValue([order]),
     update: vi.fn().mockResolvedValue({ affected: 1 }),
   };
   const history = { insert: vi.fn().mockResolvedValue({}) };
@@ -126,7 +132,10 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   const details = () => ({ findOneBy: vi.fn().mockResolvedValue(null) });
   const boxes = details();
   const property = details();
-  const transport = details();
+  const transport = {
+    ...details(),
+    update: vi.fn().mockResolvedValue({ affected: 1 }),
+  };
   const repositories = new Map<unknown, unknown>([
     [OrderEntity, orders],
     [OrderStatusHistoryEntity, history],
@@ -137,6 +146,12 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   ]);
   const manager = {
     queryRunner: { isTransactionActive: true },
+    createQueryBuilder: vi.fn(() => ({
+      innerJoinAndSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      setLock: vi.fn().mockReturnThis(),
+      getOne: vi.fn().mockResolvedValue(customer),
+    })),
     getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
   };
   const dataSource = {
@@ -176,6 +191,9 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
     { assertNoProtectedReferences: vi.fn() },
     audit,
     new IdempotencyService(),
+    new DemoCustomerFlowPolicy(
+      new ConfigService({ NODE_ENV: 'test', DEMO_CUSTOMER_FLOW: demoEnabled }),
+    ),
   );
   return {
     order,
@@ -196,8 +214,8 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   };
 }
 
-function setupFurnitureQuote() {
-  const ctx = setup('FURNITURE_MOVING');
+function setupFurnitureQuote(demoEnabled = false) {
+  const ctx = setup('FURNITURE_MOVING', demoEnabled);
   Object.assign(ctx.order.requestConfig, { inspectionRequested: false });
   const originSnapshot = {
     ...addressView,
@@ -376,6 +394,184 @@ describe('Saved draft details', () => {
     });
     expect(JSON.stringify(result)).not.toContain('privateField');
   });
+
+  it.each(['BOX_RENTAL', 'BOX_RENTAL_MOVING'] as const)(
+    'rechecks all customer addresses and produces selected-quantity quote facts for %s',
+    async (kind) => {
+      const ctx = setup(kind, true);
+      const bundle = kind === 'BOX_RENTAL_MOVING';
+      const stops = [
+        stop(OrderStopType.BOX_DELIVERY, 1, delivery, ADDRESS),
+        ...(bundle
+          ? [
+              stop(OrderStopType.PICKUP, 2, moving, ADDRESS),
+              stop(OrderStopType.DROPOFF, 3, moving, DESTINATION_ADDRESS),
+            ]
+          : []),
+        stop(
+          OrderStopType.BOX_RETURN_PICKUP,
+          4,
+          returning,
+          DESTINATION_ADDRESS,
+        ),
+      ].map((value) => ({
+        ...value,
+        id: '00000000-0000-4000-8000-00000000000' + (value.sequenceNo + 5),
+      }));
+      ctx.stops.find.mockResolvedValue(stops);
+      ctx.geography.resolveOwnedCoveredAddress.mockImplementation(
+        async (addressId: string) => ({ addressId, snapshot: rawSnapshot }),
+      );
+      ctx.boxes.findOneBy.mockResolvedValue({ quantity: 20 });
+      Object.assign(ctx.order.requestConfig, {
+        boxCalculator: {
+          propertyType: 'HOME',
+          roomsCount: 3,
+          density: 'medium',
+          formulaVersion: 'box-count-v2',
+          estimatedQuantity: 14,
+          selectedQuantity: 20,
+        },
+        ...(bundle ? { extraComponentCodes: ['PACKING'] } : {}),
+      });
+      const read = () =>
+        ctx.service.getCustomerQuoteOrderFacts(
+          identity,
+          ORDER,
+          5,
+          ctx.manager as unknown as EntityManager,
+        );
+      const facts = await read();
+      expect(facts).toMatchObject({
+        serviceSlug: bundle ? 'box-rental-moving' : 'box-rental',
+        boxQuantity: 20,
+        calculator: { estimatedQuantity: 14, selectedQuantity: 20 },
+        packingByCompany: bundle,
+        deliveryWindow: delivery,
+        returnWindow: returning,
+      });
+      expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(2);
+      ctx.geography.resolveOwnedCoveredAddress.mockResolvedValueOnce({
+        addressId: ADDRESS,
+        snapshot: { ...rawSnapshot, latitude: 34 },
+      });
+      await expect(read()).rejects.toMatchObject({
+        code: 'DRAFT_VALIDATION_FAILED',
+      });
+      Object.assign(ctx.order.requestConfig, {
+        schema_version: 2,
+        temporaryStorage: {
+          requested: true,
+          storageStartDate: '2026-12-12',
+          storageEndDate: '2026-12-13',
+        },
+      });
+      await expect(read()).resolves.toMatchObject({
+        storage: {
+          storageStartDate: '2026-12-12',
+          storageEndDate: '2026-12-13',
+          storageDays: 1,
+        },
+      });
+    },
+  );
+
+  it.each([true, false])(
+    'reads authoritative Full Moving package facts (boxes=%s)',
+    async (withBoxes) => {
+      const ctx = setup('FULL_MOVING', true);
+      const pkg = {
+        id: 4,
+        serviceId: 3,
+        code: 'HOME_SMALL',
+        includedBoxes: withBoxes ? 30 : 0,
+        includedTrips: 1,
+        includedRentalDays: 7,
+        includesPacking: true,
+        includesDisassembly: true,
+        includesAssembly: true,
+        includesArrangement: true,
+      };
+      ctx.orders.findOne.mockResolvedValue({ ...ctx.order, packageId: pkg.id });
+      const policy: OrderDraftPolicy = {
+        kind: 'FULL_MOVING',
+        serviceActive: true,
+        packageActive: true,
+        packageRequiresInspection: false,
+        fullMovingPackage: pkg,
+        allowedExtraComponentCodes: [],
+        fullMovingScope: {
+          phases: withBoxes
+            ? ['boxDelivery', 'moving', 'boxReturn']
+            : ['moving'],
+          contacts: withBoxes
+            ? ['boxDelivery', 'pickup', 'dropoff', 'boxReturnPickup']
+            : ['pickup', 'dropoff'],
+          allowsBoxQuantityUpdate: false,
+          allowedExtraComponentCodes: [],
+        },
+        ...(withBoxes
+          ? {
+              fullMovingBoxAddresses: {
+                boxDelivery: 'originAddressId',
+                boxReturn: 'destinationAddressId',
+              },
+            }
+          : {}),
+      };
+      ctx.catalog.resolveDraftPolicy.mockResolvedValue(policy);
+      ctx.property.findOneBy.mockResolvedValue({ areaM2: null, roomsCount: 3 });
+      ctx.stops.find.mockResolvedValue(
+        [
+          ...(withBoxes
+            ? [stop(OrderStopType.BOX_DELIVERY, 1, delivery, ADDRESS)]
+            : []),
+          stop(OrderStopType.PICKUP, 2, moving, ADDRESS),
+          stop(OrderStopType.DROPOFF, 3, moving, DESTINATION_ADDRESS),
+          ...(withBoxes
+            ? [
+                stop(
+                  OrderStopType.BOX_RETURN_PICKUP,
+                  4,
+                  returning,
+                  DESTINATION_ADDRESS,
+                ),
+              ]
+            : []),
+        ].map((value) => ({
+          ...value,
+          id: '00000000-0000-4000-8000-00000000000' + (value.sequenceNo + 5),
+        })),
+      );
+      ctx.geography.resolveOwnedCoveredAddress.mockImplementation(
+        async (addressId: string) => ({ addressId, snapshot: rawSnapshot }),
+      );
+      const read = () =>
+        ctx.service.getCustomerQuoteOrderFacts(
+          identity,
+          ORDER,
+          5,
+          ctx.manager as unknown as EntityManager,
+        );
+      await expect(read()).resolves.toMatchObject({
+        serviceSlug: 'full-moving',
+        package: pkg,
+        selectedComponents: [],
+        movingWindow: moving,
+        rental: withBoxes
+          ? { deliveryWindow: delivery, returnWindow: returning }
+          : null,
+      });
+      expect(ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(2);
+      ctx.catalog.resolveDraftPolicy.mockResolvedValue({
+        ...policy,
+        packageActive: false,
+      });
+      await expect(read()).rejects.toMatchObject({
+        code: 'DRAFT_VALIDATION_FAILED',
+      });
+    },
+  );
 
   it('returns one moving window and two logical addresses for Box + Moving', async () => {
     const ctx = setup('BOX_RENTAL_MOVING');
@@ -985,7 +1181,9 @@ describe('Furniture Moving routing and pricing contract', () => {
 
     expect(f.fetchMock).toHaveBeenCalledTimes(1);
     const [url] = f.fetchMock.mock.calls[0]!;
-    expect(url instanceof URL ? url.href : url).toContain('36.3,33.5;36.3,33.6');
+    expect(url instanceof URL ? url.href : url).toContain(
+      '36.3,33.5;36.3,33.6',
+    );
     expect(f.ctx.dataSource.transaction).toHaveBeenCalledTimes(2);
     expect(f.ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(4);
     expect(f.calculate).toHaveBeenCalledTimes(1);
@@ -1049,12 +1247,136 @@ describe('Furniture Moving routing and pricing contract', () => {
 });
 
 describe('Customer order detail after DRAFT (CUS-015)', () => {
+  it.each([
+    {
+      areaM2: 100,
+      density: 'medium',
+      estimatedQuantity: 16,
+      selectedQuantity: 20,
+      formulaVersion: 'box-count-v1',
+    },
+    {
+      propertyType: 'OFFICE',
+      roomsCount: 3,
+      density: 'medium',
+      estimatedQuantity: 10,
+      selectedQuantity: 20,
+      formulaVersion: 'box-count-v2',
+    },
+  ])(
+    'restores a historical calculator snapshot without recalculating in draft and confirmed views (%o)',
+    async (boxCalculator) => {
+      const ctx = setup('BOX_RENTAL', true);
+      const requestConfig = { schema_version: 1, boxCalculator };
+      ctx.orders.findOne.mockResolvedValue({ ...ctx.order, requestConfig });
+      ctx.boxes.findOneBy.mockResolvedValue({ quantity: 20 });
+      expect(await ctx.service.getOrderDetails(identity, ORDER)).toMatchObject({
+        boxCalculator,
+      });
+      ctx.orders.findOne.mockResolvedValue({
+        ...ctx.order,
+        requestConfig,
+        status: OrderStatus.CONFIRMED,
+      });
+      expect(await ctx.service.getOrderDetails(identity, ORDER)).toMatchObject({
+        requestDetails: { boxCalculator },
+      });
+    },
+  );
+
   it('keeps the existing draft response unchanged on the public read path', async () => {
     const ctx = setupFurnitureQuote();
     expect(await ctx.service.getOrderDetails(identity, ORDER)).toEqual(
       await ctx.service.getDraftDetails(identity, ORDER),
     );
   });
+
+  it.each([true, false])(
+    'projects only the flag-enabled simulated storage milestone (%s)',
+    async (enabled) => {
+      const ctx = setup('FURNITURE_MOVING', enabled);
+      const quoteId = '00000000-0000-4000-8000-000000000090';
+      ctx.orders.findOne.mockResolvedValue({
+        ...ctx.order,
+        status: OrderStatus.COMPLETED,
+        version: 9,
+        acceptedQuoteId: quoteId,
+        confirmedAt: now,
+        completedAt: now,
+        storageCompletedAt: null,
+        requestConfig: {
+          schema_version: 1,
+          demoExecution: {
+            source: 'DEVELOPMENT_SIMULATED',
+            quoteId,
+            status: OrderStatus.COMPLETED,
+            orderVersion: 9,
+            requiresReturnInspection: false,
+            storageRequested: true,
+            nextTransitionAt: null,
+            storageSimulatedCompletedAt: now.toISOString(),
+          },
+        },
+      });
+      const result = await ctx.service.getOrderDetails(identity, ORDER);
+      expect(result).toMatchObject({
+        status: OrderStatus.COMPLETED,
+        milestones: {
+          completedAt: now.toISOString(),
+          storageCompletedAt: enabled ? now.toISOString() : null,
+        },
+      });
+      expect(JSON.stringify(result)).not.toMatch(
+        /demoExecution|DEVELOPMENT_SIMULATED|storageCompletedBy|acceptedQuoteId/,
+      );
+      expect(ctx.orders.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([true, false])(
+    'preserves the simulated storage milestone after closure (%s)',
+    async (enabled) => {
+      const ctx = setup('FURNITURE_MOVING', enabled);
+      const quoteId = '00000000-0000-4000-8000-000000000090';
+      ctx.orders.findOne.mockResolvedValue({
+        ...ctx.order,
+        status: OrderStatus.CLOSED,
+        version: 10,
+        acceptedQuoteId: quoteId,
+        confirmedAt: now,
+        completedAt: now,
+        closedAt: new Date(now.getTime() + 15_000),
+        storageCompletedAt: null,
+        requestConfig: {
+          schema_version: 1,
+          demoExecution: {
+            source: 'DEVELOPMENT_SIMULATED',
+            quoteId,
+            status: OrderStatus.CLOSED,
+            orderVersion: 10,
+            requiresReturnInspection: false,
+            storageRequested: true,
+            nextTransitionAt: null,
+            closureEvaluatedAt: new Date(now.getTime() + 15_000).toISOString(),
+            storageSimulatedCompletedAt: now.toISOString(),
+          },
+        },
+      });
+      const result = await ctx.service.getOrderDetails(identity, ORDER);
+      expect(result).toMatchObject({
+        status: OrderStatus.CLOSED,
+        milestones: {
+          completedAt: now.toISOString(),
+          closedAt: new Date(now.getTime() + 15_000).toISOString(),
+          storageCompletedAt: enabled ? now.toISOString() : null,
+        },
+      });
+      expect(JSON.stringify(result)).not.toMatch(
+        /demoExecution|closureEvaluatedAt|DEVELOPMENT_SIMULATED|storageCompletedBy|acceptedQuoteId/,
+      );
+      expect(ctx.orders.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('reads actual saved trip count, stops and milestones without rechecking live draft eligibility', async () => {
     const ctx = setup('FURNITURE_MOVING');
@@ -1179,8 +1501,8 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
   const destinationStopId = '00000000-0000-4000-8000-000000000011';
   const command = { identity, orderId: ORDER, expectedVersion: 5 };
 
-  function readerFixture() {
-    const ctx = setupFurnitureQuote();
+  function readerFixture(demoEnabled = false) {
+    const ctx = setupFurnitureQuote(demoEnabled);
     ctx.stops.find.mockResolvedValue([
       { ...ctx.pickup, id: originStopId },
       { ...ctx.dropoff, id: destinationStopId },
@@ -1191,6 +1513,269 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
     );
     return { ...ctx, reader };
   }
+
+  it.each([false, true])(
+    'requires the storage configuration for the customer quote only when enabled (%s)',
+    async (enabled) => {
+      const ctx = readerFixture(enabled);
+      const storage = {
+        storageStartDate: '2026-12-10',
+        storageEndDate: '2026-12-12',
+      };
+      Object.assign(ctx.order.requestConfig, {
+        schema_version: 2,
+        temporaryStorage: { requested: true, ...storage },
+      });
+      if (enabled)
+        await expect(ctx.reader.readIssuable(command)).resolves.toMatchObject({
+          storage: { ...storage, storageDays: 2 },
+        });
+      else
+        await expect(ctx.reader.readIssuable(command)).rejects.toMatchObject({
+          code: 'MANUAL_PRICE_REQUIRED',
+        });
+    },
+  );
+
+  const assessmentRequestId = '00000000-0000-4000-8000-000000000099';
+  function inspectionFixture(enabled = true) {
+    const ctx = readerFixture(enabled);
+    Object.assign(ctx.order.requestConfig, { inspectionRequested: true });
+    ctx.transport.findOneBy.mockResolvedValue({
+      transportMode: 'TRIP_BASED',
+      tripCount: null,
+    });
+    // In-memory repository emulates successful compare-and-set writes, so
+    // the same Orders reader can validate the persisted result on acceptance.
+    ctx.orders.update.mockImplementation(async (_criteria, patch) => {
+      Object.assign(ctx.order, patch);
+      return { affected: 1 };
+    });
+    ctx.transport.update.mockImplementation(async (_criteria, patch) => {
+      ctx.transport.findOneBy.mockResolvedValue({
+        transportMode: 'TRIP_BASED',
+        ...patch,
+      });
+      return { affected: 1 };
+    });
+    return ctx;
+  }
+
+  it.each([false, true])(
+    'persists one inspection request (storage=%s), prices the trusted result and reuses it for acceptance without exposing the marker',
+    async (withStorage) => {
+      const ctx = inspectionFixture();
+      const storage = {
+        storageStartDate: '2026-12-10',
+        storageEndDate: '2026-12-12',
+      };
+      if (withStorage)
+        Object.assign(ctx.order.requestConfig, {
+          schema_version: 2,
+          temporaryStorage: { requested: true, ...storage },
+        });
+      const manager = ctx.manager as unknown as EntityManager;
+      await expect(ctx.reader.readIssuable(command)).rejects.toMatchObject({
+        code: 'ASSESSMENT_REQUIRED',
+      });
+      const request = () =>
+        ctx.service.requestFurnitureAssessment(
+          identity,
+          ORDER,
+          5,
+          delivery,
+          assessmentRequestId,
+        );
+      const pending = await request();
+      expect(pending).toMatchObject({
+        status: OrderStatus.AWAITING_INSPECTION,
+        version: 6,
+        requestDetails: { tripCount: null, inspectionRequested: true },
+      });
+      expect(JSON.stringify(pending)).not.toContain('DEVELOPMENT_SIMULATED');
+      expect(await request()).toEqual(pending);
+      expect(ctx.history.insert).toHaveBeenCalledTimes(1);
+      expect(ctx.audit.appendDraftAudit).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'ORDER_ASSESSMENT_REQUESTED' }),
+        manager,
+      );
+
+      const pendingCommand = { ...command, expectedVersion: 6 };
+      const job = { orderId: ORDER, customerId: CUSTOMER, expectedVersion: 6 };
+      await expect(
+        ctx.reader.readIssuable(pendingCommand),
+      ).rejects.toMatchObject({ code: 'ASSESSMENT_REQUIRED' });
+      await expect(
+        ctx.service.markFurnitureQuoteIssued(
+          identity,
+          ORDER,
+          6,
+          assessmentRequestId,
+          manager,
+        ),
+      ).rejects.toMatchObject({ code: 'ASSESSMENT_REQUIRED' });
+      expect(ctx.transport.update).not.toHaveBeenCalled();
+      ctx.order.updatedAt = new Date(Date.now() - 11_000);
+      const projected = await ctx.reader.readDemoAssessment(job);
+      expect(projected).toMatchObject({
+        status: OrderStatus.AWAITING_INSPECTION,
+        tripFlow: 'CONSULTATION',
+        approvedTripCount: 2,
+        assessmentRequestVersion: 6,
+        ...(withStorage ? { storage: { ...storage, storageDays: 2 } } : {}),
+      });
+      expect(ctx.transport.update).not.toHaveBeenCalled();
+      await expect(
+        ctx.reader.markDemoAssessmentIssued(job, assessmentRequestId, manager),
+      ).resolves.toBe(7);
+      await expect(
+        ctx.reader.markDemoAssessmentIssued(job, assessmentRequestId, manager),
+      ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
+      expect(ctx.history.insert).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          actorType: 'SYSTEM',
+          changedBy: null,
+          actionCode: 'ASSESSMENT_RESULT_QUOTE_ISSUED',
+        }),
+      );
+      expect(ctx.transport.update).toHaveBeenCalledWith(
+        expect.objectContaining({ orderId: ORDER }),
+        { tripCount: 2 },
+      );
+      const after = await ctx.service.getOrderDetails(identity, ORDER);
+      expect(after).toMatchObject({
+        status: OrderStatus.AWAITING_APPROVAL,
+        version: 7,
+        requestDetails: { tripCount: 2 },
+      });
+      expect(JSON.stringify(after)).not.toContain('DEVELOPMENT_SIMULATED');
+      expect(
+        await ctx.service.getFurnitureMovingQuoteOrderFacts(
+          identity,
+          ORDER,
+          7,
+          manager,
+          'quotes.accept',
+        ),
+      ).toMatchObject({
+        status: OrderStatus.AWAITING_APPROVAL,
+        tripFlow: 'CONSULTATION',
+        approvedTripCount: 2,
+        assessmentRequestVersion: 6,
+        ...(withStorage ? { storage: { ...storage, storageDays: 2 } } : {}),
+      });
+      expect(ctx.audit.appendDraftAudit).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          action: 'ORDER_ASSESSMENT_QUOTE_ISSUED',
+          after: expect.objectContaining({
+            approvedTripCount: 2,
+            assessmentSource: 'DEVELOPMENT_SIMULATED',
+          }),
+        }),
+        manager,
+      );
+    },
+  );
+
+  it('queues only persisted pending inspection references and refuses early/background mismatches', async () => {
+    const ctx = inspectionFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    await ctx.service.requestFurnitureAssessment(
+      identity,
+      ORDER,
+      5,
+      undefined,
+      assessmentRequestId,
+    );
+    const job = { orderId: ORDER, customerId: CUSTOMER, expectedVersion: 6 };
+    ctx.order.updatedAt = new Date();
+    await expect(ctx.reader.readDemoAssessment(job)).rejects.toMatchObject({
+      code: 'ASSESSMENT_NOT_PENDING',
+    });
+    expect(ctx.transport.update).not.toHaveBeenCalled();
+    expect(await ctx.service.listDemoAssessmentJobs()).toEqual([job]);
+    expect(ctx.orders.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: OrderStatus.AWAITING_INSPECTION,
+          requestConfig: expect.anything(),
+          updatedAt: expect.anything(),
+        }),
+        select: { id: true, customerId: true, version: true },
+        take: 20,
+      }),
+    );
+    const disabled = inspectionFixture(false);
+    expect(await disabled.service.listDemoAssessmentJobs()).toEqual([]);
+    expect(disabled.orders.find).not.toHaveBeenCalled();
+    await expect(
+      disabled.service.lockDemoAssessmentQuoteFacts(manager, job),
+    ).rejects.toMatchObject({ code: 'ASSESSMENT_UNAVAILABLE' });
+  });
+
+  it('blocks disabled, unauthorized and incomplete inspection requests', async () => {
+    const disabled = inspectionFixture(false);
+    await expect(
+      disabled.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        5,
+        undefined,
+        assessmentRequestId,
+      ),
+    ).rejects.toMatchObject({ code: 'ASSESSMENT_UNAVAILABLE' });
+    expect(disabled.orders.update).not.toHaveBeenCalled();
+    const ctx = inspectionFixture();
+    ctx.roles.lockPermissionScope.mockResolvedValueOnce(null);
+    await expect(
+      ctx.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        5,
+        undefined,
+        assessmentRequestId,
+      ),
+    ).rejects.toMatchObject({ code: 'ORDER_ACCESS_DENIED' });
+    ctx.stops.find.mockResolvedValue([]);
+    await expect(
+      ctx.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        5,
+        undefined,
+        assessmentRequestId,
+      ),
+    ).rejects.toMatchObject({ code: 'DRAFT_VALIDATION_FAILED' });
+    expect(ctx.orders.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects mismatched windows, stale versions and an untrusted pending inspection', async () => {
+    const ctx = inspectionFixture();
+    await expect(
+      ctx.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        4,
+        undefined,
+        assessmentRequestId,
+      ),
+    ).rejects.toMatchObject({ code: 'ORDER_VERSION_CONFLICT' });
+    await expect(
+      ctx.service.requestFurnitureAssessment(
+        identity,
+        ORDER,
+        5,
+        returning,
+        assessmentRequestId,
+      ),
+    ).rejects.toMatchObject({ code: 'ASSESSMENT_WINDOW_INVALID' });
+    expect(ctx.orders.update).not.toHaveBeenCalled();
+    Object.assign(ctx.order, { status: OrderStatus.AWAITING_INSPECTION });
+    await expect(ctx.reader.readIssuable(command)).rejects.toMatchObject({
+      code: 'ASSESSMENT_REQUIRED',
+    });
+    expect(ctx.transport.update).not.toHaveBeenCalled();
+  });
 
   it('authorizes the owner before replay without requiring an unchanged DRAFT or ready facts', async () => {
     const ctx = readerFixture();
@@ -1280,11 +1865,15 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
     const ctx = readerFixture();
     const manager = ctx.manager as unknown as EntityManager;
     ctx.orders.findOne.mockResolvedValueOnce(null);
-    await expect(ctx.reader.readOwned(ORDER, identity, manager)).rejects.toMatchObject({
+    await expect(
+      ctx.reader.readOwned(ORDER, identity, manager),
+    ).rejects.toMatchObject({
       code: 'ORDER_NOT_FOUND',
     });
     ctx.roles.lockPermissionScope.mockResolvedValueOnce(null);
-    await expect(ctx.reader.readOwned(ORDER, identity, manager)).rejects.toMatchObject({
+    await expect(
+      ctx.reader.readOwned(ORDER, identity, manager),
+    ).rejects.toMatchObject({
       code: 'ORDER_ACCESS_DENIED',
     });
     expect(ctx.orders.findOne).toHaveBeenCalledTimes(1);
@@ -1326,6 +1915,156 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
       version: 5,
       status: OrderStatus.AWAITING_APPROVAL,
     });
+  });
+
+  it('starts demo execution only for an explicitly simulated confirmation', async () => {
+    const ctx = readerFixture(true);
+    const manager = ctx.manager as unknown as EntityManager;
+    const quoteId = '00000000-0000-4000-8000-000000000090';
+    const requestId = '00000000-0000-4000-8000-000000000099';
+    const confirmedAt = new Date('2026-12-01T10:00:00Z');
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+      acceptedQuoteId: null,
+    });
+    const scope = {
+      source: 'DEVELOPMENT_SIMULATED' as const,
+      requiresReturnInspection: false,
+      storageRequested: true,
+    };
+    const result = await ctx.service.markQuoteConfirmed(
+      identity,
+      ORDER,
+      5,
+      quoteId,
+      confirmedAt,
+      requestId,
+      manager,
+      scope,
+    );
+    expect(result).not.toHaveProperty('demoExecution');
+    expect(ctx.orders.update).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({
+        requestConfig: expect.objectContaining({
+          demoExecution: {
+            ...scope,
+            quoteId,
+            status: OrderStatus.CONFIRMED,
+            orderVersion: 6,
+            nextTransitionAt: '2026-12-01T10:00:15.000Z',
+          },
+        }),
+      }),
+    );
+    const disabled = readerFixture();
+    disabled.orders.findOne.mockResolvedValue({
+      ...disabled.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+      acceptedQuoteId: null,
+    });
+    await expect(
+      disabled.service.markQuoteConfirmed(
+        identity,
+        ORDER,
+        5,
+        quoteId,
+        confirmedAt,
+        requestId,
+        disabled.manager as unknown as EntityManager,
+        scope,
+      ),
+    ).rejects.toMatchObject({ code: 'DEMO_CUSTOMER_FLOW_DISABLED' });
+    expect(disabled.orders.update).not.toHaveBeenCalled();
+  });
+
+  it('confirms only the pending customer order and appends one versioned history and audit event', async () => {
+    const ctx = readerFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    const quoteId = '00000000-0000-4000-8000-000000000090';
+    const requestId = '00000000-0000-4000-8000-000000000099';
+    const confirmedAt = new Date('2026-12-01T10:00:00Z');
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+      acceptedQuoteId: null,
+    });
+    await expect(
+      ctx.service.markQuoteConfirmed(
+        identity,
+        ORDER,
+        5,
+        quoteId,
+        confirmedAt,
+        requestId,
+        manager,
+      ),
+    ).resolves.toMatchObject({
+      orderId: ORDER,
+      status: OrderStatus.CONFIRMED,
+      version: 6,
+      acceptedQuoteId: quoteId,
+    });
+    expect(ctx.roles.lockPermissionScope).toHaveBeenCalledWith(
+      ctx.manager,
+      5,
+      'quotes.accept',
+    );
+    expect(ctx.orders.update).toHaveBeenCalledWith(
+      {
+        id: ORDER,
+        customerId: CUSTOMER,
+        version: 5,
+        status: OrderStatus.AWAITING_APPROVAL,
+      },
+      {
+        status: OrderStatus.CONFIRMED,
+        version: 6,
+        acceptedQuoteId: quoteId,
+        confirmedAt,
+      },
+    );
+    expect(ctx.history.insert).toHaveBeenCalledWith({
+      orderId: ORDER,
+      fromStatus: OrderStatus.AWAITING_APPROVAL,
+      toStatus: OrderStatus.CONFIRMED,
+      orderVersion: 6,
+      actorType: 'USER',
+      changedBy: CUSTOMER,
+      actionCode: 'QUOTE_ACCEPTED',
+      reason: null,
+    });
+    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ORDER_CONFIRMED',
+        actorId: CUSTOMER,
+        requestId,
+        after: expect.objectContaining({
+          status: OrderStatus.CONFIRMED,
+          version: 6,
+        }),
+      }),
+      manager,
+    );
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.CONFIRMED,
+      acceptedQuoteId: quoteId,
+      version: 6,
+    });
+    await expect(
+      ctx.service.markQuoteConfirmed(
+        identity,
+        ORDER,
+        6,
+        quoteId,
+        confirmedAt,
+        requestId,
+        manager,
+      ),
+    ).rejects.toMatchObject({ code: 'ORDER_NOT_QUOTABLE' });
+    expect(ctx.history.insert).toHaveBeenCalledTimes(1);
   });
 
   it('records the initial transition with CAS, history and audit using the issuance manager', async () => {

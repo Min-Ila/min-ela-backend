@@ -18,6 +18,7 @@ import { OrderStatus } from '../enums/order-status.enum.js';
 export async function readCustomerTimeline(
   manager: EntityManager,
   order: Pick<OrderEntity, 'id' | 'createdAt' | 'storageCompletedAt'>,
+  simulatedStorageCompletedAt?: string,
 ): Promise<CustomerTimelineEventDto[]> {
   const history = await manager.getRepository(OrderStatusHistoryEntity).find({
     where: { orderId: order.id },
@@ -47,6 +48,21 @@ export async function readCustomerTimeline(
       eventType: CustomerTimelineEventType.STORAGE_COMPLETED,
       occurredAt: order.storageCompletedAt.toISOString(),
     });
+  }
+
+  // In the isolated demo, emit the simulated prerequisite immediately before
+  // its persisted COMPLETED transition, not as an invented staff event.
+  if (!order.storageCompletedAt && simulatedStorageCompletedAt) {
+    const completed = events.findIndex(
+      (event) =>
+        event.status === OrderStatus.COMPLETED &&
+        event.occurredAt === simulatedStorageCompletedAt,
+    );
+    if (completed >= 0)
+      events.splice(completed, 0, {
+        eventType: CustomerTimelineEventType.STORAGE_COMPLETED,
+        occurredAt: simulatedStorageCompletedAt,
+      });
   }
 
   // Stable sort keeps creation first, version-ordered transitions next,

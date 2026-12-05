@@ -155,6 +155,14 @@ describe('Orders Catalog integration', () => {
       { stopType: 'DROPOFF', address: 'destinationAddressId' },
       { stopType: 'BOX_RETURN_PICKUP', address: 'destinationAddressId' },
     ]);
+    expect(policy.fullMovingPackage).toMatchObject({
+      id: 24,
+      serviceId: 12,
+      includedBoxes: 30,
+      includedTrips: ctx.pkg.includedTrips,
+      includedRentalDays: ctx.pkg.includedRentalDays,
+      includesPacking: true,
+    });
     expect(policy.fullMovingScope?.allowedExtraComponentCodes).toEqual([]);
     expect(policy.fullMovingScope?.allowsBoxQuantityUpdate).toBe(false);
     expect(

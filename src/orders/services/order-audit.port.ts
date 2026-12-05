@@ -24,26 +24,65 @@ export function draftAuditReference(
 }
 
 type DraftAuditContext = { actorId: string; requestId: string };
-export type DraftAuditEvent = DraftAuditContext &
-  (
-    | { action: 'DRAFT_CREATED'; before: null; after: DraftAuditReference }
-    | {
-        action: 'DRAFT_UPDATED';
-        before: DraftAuditReference;
-        after: DraftAuditReference;
-      }
-    | { action: 'DRAFT_DELETED'; before: DraftAuditReference; after: null }
-    | {
-        action: 'ORDER_QUOTE_ISSUED';
-        before: DraftAuditReference & { status: OrderStatus.DRAFT };
-        after: DraftAuditReference & { status: OrderStatus.AWAITING_APPROVAL };
-      }
-    | {
-        action: 'DRAFT_RESTARTED';
-        before: DraftAuditReference;
-        after: DraftAuditReference;
-      }
-  );
+export type DraftAuditEvent =
+  | (DraftAuditContext &
+      (
+        | { action: 'DRAFT_CREATED'; before: null; after: DraftAuditReference }
+        | {
+            action: 'DRAFT_UPDATED';
+            before: DraftAuditReference;
+            after: DraftAuditReference;
+          }
+        | { action: 'DRAFT_DELETED'; before: DraftAuditReference; after: null }
+        | {
+            action: 'ORDER_QUOTE_ISSUED';
+            before: DraftAuditReference & { status: OrderStatus.DRAFT };
+            after: DraftAuditReference & {
+              status: OrderStatus.AWAITING_APPROVAL;
+            };
+          }
+        | {
+            action: 'ORDER_ASSESSMENT_REQUESTED';
+            before: DraftAuditReference & { status: OrderStatus.DRAFT };
+            after: DraftAuditReference & {
+              status: OrderStatus.AWAITING_INSPECTION;
+            };
+          }
+        | {
+            action: 'ORDER_CONFIRMED';
+            before: DraftAuditReference & {
+              status: OrderStatus.AWAITING_APPROVAL;
+            };
+            after: DraftAuditReference & { status: OrderStatus.CONFIRMED };
+          }
+        | {
+            action: 'DRAFT_RESTARTED';
+            before: DraftAuditReference;
+            after: DraftAuditReference;
+          }
+      ))
+  | {
+      action: 'ORDER_DEMO_EXECUTION_ADVANCED';
+      operationId: string;
+      before: DraftAuditReference;
+      after: DraftAuditReference & {
+        executionSource: 'DEVELOPMENT_SIMULATED';
+        storageSimulatedCompletedAt?: string;
+        closureEvaluatedAt?: string;
+      };
+    }
+  | {
+      action: 'ORDER_ASSESSMENT_QUOTE_ISSUED';
+      operationId: string;
+      before: DraftAuditReference & {
+        status: OrderStatus.AWAITING_INSPECTION;
+      };
+      after: DraftAuditReference & {
+        status: OrderStatus.AWAITING_APPROVAL;
+        approvedTripCount: number;
+        assessmentSource: 'DEVELOPMENT_SIMULATED';
+      };
+    };
 
 export interface OrderAuditPort {
   /** Append in the caller's mutation transaction; failures must propagate. */

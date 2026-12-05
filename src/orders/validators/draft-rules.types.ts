@@ -56,6 +56,8 @@ export type DraftRuleState = Pick<
   temporaryStorage?: DraftStorageState;
   /** Backend-owned persisted value; never supplied by the customer. */
   tripCount?: number | null;
+  /** Trusted assessment result, never a customer input. */
+  approvedInspectionTripCount?: number;
   windows?: DraftWindowsState;
   addressFields: readonly DraftAddressField[];
 };

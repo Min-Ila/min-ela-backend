@@ -5,6 +5,7 @@ import { QuoteLineViewDto } from './quote-line-view.dto.js';
 
 export enum QuoteAllowedAction {
   REJECT = 'REJECT',
+  ACCEPT = 'ACCEPT',
 }
 
 /** Customer-safe projection of a persisted quote; no internal snapshots are exposed. */
@@ -73,8 +74,7 @@ export class QuoteViewDto {
     enum: QuoteAllowedAction,
     enumName: 'QuoteAllowedAction',
     isArray: true,
-    description:
-      'Only actions implemented by the current API are advertised.',
+    description: 'Only actions implemented by the current API are advertised.',
   })
   allowedActions!: QuoteAllowedAction[];
 }

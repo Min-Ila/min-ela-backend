@@ -16,10 +16,16 @@ import { WorkflowActorType, type AuditLogEntity } from './audit-log.entity.js';
 import {
   draftAudit,
   orderQuoteIssuedAudit,
+  orderAssessmentRequestedAudit,
+  orderAssessmentQuoteIssuedAudit,
+  orderConfirmedAudit,
+  orderDemoExecutionAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
+  assessmentQuoteIssuedAudit,
   quoteRejectedAudit,
+  quoteAcceptedAudit,
 } from './commerce-audit.js';
 import type {
   AuditChange,
@@ -698,10 +704,16 @@ const legacyCatalogChange = z.discriminatedUnion('action', [
 const commerceAudit = z.discriminatedUnion('action', [
   draftAudit,
   orderQuoteIssuedAudit,
+  orderAssessmentRequestedAudit,
+  orderAssessmentQuoteIssuedAudit,
+  orderConfirmedAudit,
+  orderDemoExecutionAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
+  assessmentQuoteIssuedAudit,
   quoteRejectedAudit,
+  quoteAcceptedAudit,
 ]);
 
 function commerceChanges(row: DetailRow): AuditChange[] | undefined {
@@ -723,9 +735,12 @@ function commerceChanges(row: DetailRow): AuditChange[] | undefined {
         data.afterValue?.status ?? null,
       ),
     ];
-  if (data.action === 'QUOTE_REJECTED')
+  if (data.action === 'QUOTE_REJECTED' || data.action === 'QUOTE_ACCEPTED')
     return [change('status', 'ACTIVE', data.afterValue.status)];
-  if (data.action === 'QUOTE_ISSUED')
+  if (
+    data.action === 'QUOTE_ISSUED' ||
+    data.action === 'QUOTE_ISSUED_FROM_ASSESSMENT'
+  )
     return [change('status', data.beforeValue?.status ?? null, 'ACTIVE')];
   if (data.action === 'PRICE_RATE_REPLACED')
     return [after('changedFields', 'effectiveFrom,effectiveTo')];
@@ -748,6 +763,19 @@ export function toAuditDetails(row: DetailRow): AuditDetails {
   };
   const changes = batchDetails(row, details);
   if (changes) return { ...details, changes };
+  if (
+    row.actorType === WorkflowActorType.SYSTEM &&
+    row.actorId === null &&
+    uuid.safeParse(row.operationId).success &&
+    row.purposeCode === null &&
+    row.actorRef === 'development-order-execution' &&
+    row.action === 'ORDER_DEMO_EXECUTION_ADVANCED' &&
+    row.eventVersion === 1
+  ) {
+    const demoChanges = commerceChanges(row);
+    if (demoChanges)
+      return { ...details, actorRef: row.actorRef, changes: demoChanges };
+  }
   if (
     row.actorType !== WorkflowActorType.USER ||
     !uuid.safeParse(row.actorId).success

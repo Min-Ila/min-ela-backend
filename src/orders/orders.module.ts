@@ -1,3 +1,4 @@
+import { DemoCustomerFlowModule } from '../demo/demo-customer-flow.module.js';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -10,6 +11,7 @@ import { IdempotencyModule } from '../idempotency/idempotency.module.js';
 
 import { OrdersController } from './controllers/orders.controller.js';
 import { OrdersService } from './services/orders.service.js';
+import { DemoOrderExecutionService } from './services/demo-order-execution.service.js';
 import { OrderQuoteReader } from './services/order-quote-reader.js';
 
 import { OrdersGeographyAdapter } from './adapters/geography.adapter.js';
@@ -31,6 +33,7 @@ import { OrderStatusHistoryEntity } from './entities/order-status-history.entity
 
 @Module({
   imports: [
+    DemoCustomerFlowModule,
     GeographyModule,
     CatalogModule,
     AuditModule,
@@ -52,6 +55,7 @@ import { OrderStatusHistoryEntity } from './entities/order-status-history.entity
 
   providers: [
     OrdersService,
+    DemoOrderExecutionService,
     OrderQuoteReader,
     {
       provide: ORDER_GEOGRAPHY_PORT,
@@ -70,6 +74,6 @@ import { OrderStatusHistoryEntity } from './entities/order-status-history.entity
       useClass: OrdersDraftDeletionAdapter,
     },
   ],
-  exports: [OrdersService, OrderQuoteReader],
+  exports: [OrdersService, OrderQuoteReader, DemoOrderExecutionService],
 })
 export class OrdersModule {}

@@ -55,6 +55,7 @@ export const PRICE_RATE_CREATE_SCOPE = 'pricing.rates.create';
 export const PRICE_RATE_REPLACE_SCOPE = 'pricing.rates.replace';
 export const PRICE_RATE_RETIRE_SCOPE = 'pricing.rates.retire';
 export const FURNITURE_QUOTE_ISSUE_SCOPE = 'quotes.furniture.issue';
+export const QUOTE_ACCEPT_SCOPE = 'quotes.accept';
 
 // The original pair is shared across every OTP purpose so existing proof IDs
 // keep the same durable uniqueness guarantee after deployment.
@@ -335,6 +336,7 @@ export class IdempotencyService {
           PRICE_RATE_REPLACE_SCOPE,
           PRICE_RATE_RETIRE_SCOPE,
           FURNITURE_QUOTE_ISSUE_SCOPE,
+          QUOTE_ACCEPT_SCOPE,
         ],
         userRequestScopes,
         FILE_UPLOAD_SCOPE,

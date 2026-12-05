@@ -5,6 +5,8 @@ import type { EntityManager } from 'typeorm';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type {
   FurnitureQuoteOrderFacts,
+  CustomerQuoteOrderFacts,
+  DemoAssessmentJob,
   OwnedQuoteOrderReference,
   QuoteDecisionOrderReference,
   QuoteOwnerPermission,
@@ -65,7 +67,7 @@ export class OrderQuoteReader {
 
   readIssuable(
     command: ReadFurnitureQuoteCommand,
-  ): Promise<FurnitureQuoteOrderFacts> {
+  ): Promise<CustomerQuoteOrderFacts> {
     return this.dataSource.transaction('REPEATABLE READ', (manager) =>
       this.lockIssuable(command, manager),
     );
@@ -74,8 +76,8 @@ export class OrderQuoteReader {
   lockIssuable(
     command: ReadFurnitureQuoteCommand,
     manager: EntityManager,
-  ): Promise<FurnitureQuoteOrderFacts> {
-    return this.orders.getFurnitureMovingQuoteOrderFacts(
+  ): Promise<CustomerQuoteOrderFacts> {
+    return this.orders.getCustomerQuoteOrderFacts(
       command.identity,
       command.orderId,
       command.expectedVersion,
@@ -94,5 +96,28 @@ export class OrderQuoteReader {
       command.requestId,
       manager,
     );
+  }
+
+  readDemoAssessment(
+    job: DemoAssessmentJob,
+  ): Promise<FurnitureQuoteOrderFacts> {
+    return this.dataSource.transaction('REPEATABLE READ', (manager) =>
+      this.lockDemoAssessment(job, manager),
+    );
+  }
+
+  lockDemoAssessment(
+    job: DemoAssessmentJob,
+    manager: EntityManager,
+  ): Promise<FurnitureQuoteOrderFacts> {
+    return this.orders.lockDemoAssessmentQuoteFacts(manager, job);
+  }
+
+  markDemoAssessmentIssued(
+    job: DemoAssessmentJob,
+    operationId: string,
+    manager: EntityManager,
+  ): Promise<number> {
+    return this.orders.markDemoAssessmentQuoteIssued(manager, job, operationId);
   }
 }

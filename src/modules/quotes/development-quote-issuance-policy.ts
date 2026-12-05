@@ -1,14 +1,17 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Optional } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
+import { DEMO_SERVICE_TAX_CODE } from '../../demo/demo-tax-fixture.js';
 import type { QuoteIssuancePolicy } from './furniture-quote.contract.js';
 
 /**
  * Temporary development-only quote policy.
  *
  * The one-year TTL, half-up rounding marker and NON_TAXABLE treatment are
- * development fixtures only. NON_TAXABLE lets the frontend exercise the full
+ * development fixtures only. Opted-in customer demos use a seeded illustrative
+ * tax rate. Otherwise NON_TAXABLE lets the frontend exercise the full
  * quote flow with a zero tax total while Finance policy is pending. It is not
  * an approved tax exemption or production tax decision.
  */
@@ -20,6 +23,8 @@ const maximumIntegerId = 2_147_483_647;
 
 @Injectable()
 export class DevelopmentQuoteIssuancePolicy implements QuoteIssuancePolicy {
+  constructor(@Optional() private readonly demo?: DemoCustomerFlowPolicy) {}
+
   async resolve(
     input: {
       readonly serviceId: number;
@@ -52,10 +57,7 @@ export class DevelopmentQuoteIssuancePolicy implements QuoteIssuancePolicy {
       !Array.isArray(input.chargeKinds) ||
       input.chargeKinds.length === 0 ||
       input.chargeKinds.some(
-        (kind) =>
-          typeof kind !== 'string' ||
-          !kind.trim() ||
-          kind.length > 50,
+        (kind) => typeof kind !== 'string' || !kind.trim() || kind.length > 50,
       )
     ) {
       throw new BusinessException(
@@ -66,8 +68,7 @@ export class DevelopmentQuoteIssuancePolicy implements QuoteIssuancePolicy {
     }
 
     const expiresAt = new Date(
-      asOfMilliseconds +
-        DEVELOPMENT_QUOTE_TTL_MINUTES * millisecondsPerMinute,
+      asOfMilliseconds + DEVELOPMENT_QUOTE_TTL_MINUTES * millisecondsPerMinute,
     );
 
     if (
@@ -81,11 +82,13 @@ export class DevelopmentQuoteIssuancePolicy implements QuoteIssuancePolicy {
       );
     }
 
+    // The opted-in flow uses a real, seeded rate through PricingService.
+    // Outside it, preserve the existing zero-tax development contract.
+    const treatment = this.demo?.isEnabled()
+      ? { classification: 'TAXABLE' as const, taxCode: DEMO_SERVICE_TAX_CODE }
+      : { classification: DEVELOPMENT_DEFAULT_TAX_CLASSIFICATION };
     const taxByChargeKind = Object.fromEntries(
-      [...new Set(input.chargeKinds)].map((kind) => [
-        kind,
-        { classification: DEVELOPMENT_DEFAULT_TAX_CLASSIFICATION },
-      ]),
+      [...new Set(input.chargeKinds)].map((kind) => [kind, treatment]),
     );
 
     return {

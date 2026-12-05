@@ -457,4 +457,18 @@ describe("AreasService", () => {
     expect(zoneRepository.existsBy).not.toHaveBeenCalled();
     expect(append).not.toHaveBeenCalled();
   });
+
+  it("reads coverage by area ID without mutating geography", async () => {
+    areaRepository.findOne.mockResolvedValueOnce(makeArea("1", 1));
+    await expect(service.findCoverageByAreaId("1")).resolves.toBe(true);
+    expect(areaRepository.findOne).toHaveBeenCalledWith({
+      where: { id: "1" },
+      relations: { governorate: true, deliveryZone: true },
+    });
+    areaRepository.findOne.mockResolvedValueOnce(makeArea("2", null));
+    await expect(service.findCoverageByAreaId("2")).resolves.toBe(false);
+    areaRepository.findOne.mockResolvedValueOnce(null);
+    await expect(service.findCoverageByAreaId("3")).resolves.toBeNull();
+    expect(areaRepository.update).not.toHaveBeenCalled();
+  });
 });

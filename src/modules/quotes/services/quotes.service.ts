@@ -1,4 +1,6 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
+import { FULL_MOVING_QUOTE_ENGINE_VERSION } from '../full-moving-quote-facts.js';
+import { HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import type { EntityManager, FindOptionsSelect } from 'typeorm';
 
@@ -8,18 +10,37 @@ import {
 } from '../../../audit/audit-event.js';
 import { AuditService } from '../../../audit/audit.service.js';
 import type { JwtIdentity } from '../../../auth/jwt-identity.interface.js';
+import { DemoCustomerFlowPolicy } from '../../../demo/demo-customer-flow.policy.js';
+import {
+  BOX_RENTAL_QUOTE_ENGINE_VERSION,
+  BOX_MOVING_QUOTE_ENGINE_VERSION,
+  type CustomerQuoteRoutes,
+} from '../box-quote-facts.js';
 import { BusinessException } from '../../../common/exceptions/business.exception.js';
 import { PermissionRegistry as P } from '../../../permissions/permission-registry.js';
 import { OrderQuoteReader } from '../../../orders/services/order-quote-reader.js';
 import { QuoteLineEntity } from '../entities/quote-line.entity.js';
 import { QuoteEntity } from '../entities/quote.entity.js';
-import { FurnitureQuoteIssuance } from '../furniture-quote-issuance.js';
-import type { IssueFurnitureQuote } from '../furniture-quote.contract.js';
-import { QuoteStatus } from '../quote.enums.js';
+import {
+  FurnitureQuoteIssuance,
+  FURNITURE_QUOTE_ENGINE_VERSION,
+  FURNITURE_CONSULTATION_ENGINE_VERSION,
+  customerQuoteEngineVersion,
+  furnitureRequestHash,
+  projectCustomerQuoteOrder,
+} from '../furniture-quote-issuance.js';
+import type {
+  IssueFurnitureQuote,
+  CustomerQuoteFacts,
+} from '../furniture-quote.contract.js';
+import { QuoteStatus, QuoteType } from '../quote.enums.js';
 import type { QuoteHistoryQueryDto } from '../dto/quote-history-query.dto.js';
 import type { QuoteRejectDto } from '../dto/quote-reject.dto.js';
 import { QuoteAllowedAction, QuoteViewDto } from '../dto/quote-view.dto.js';
 import type { QuoteLineViewDto } from '../dto/quote-line-view.dto.js';
+
+import { buildCustomerQuoteLines } from '../customer-quote-lines.js';
+import { sameFurnitureQuoteLines } from '../furniture-quote-comparison.js';
 
 const quoteViewSelect = {
   id: true,
@@ -38,6 +59,8 @@ const quoteViewSelect = {
   serviceTotal: true,
   depositTotal: true,
   grandTotal: true,
+  acceptedAt: true,
+  pricingEngineVersion: true,
 } satisfies FindOptionsSelect<QuoteEntity>;
 
 const quoteLineViewSelect = {
@@ -59,6 +82,7 @@ export class QuotesService {
     private readonly issuance: FurnitureQuoteIssuance,
     private readonly orders: OrderQuoteReader,
     private readonly audit: AuditService,
+    @Optional() private readonly demo?: DemoCustomerFlowPolicy,
   ) {}
 
   /** CUS-016. The issuance service owns calculation, persistence and idempotency. */
@@ -85,15 +109,13 @@ export class QuotesService {
 
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const quotes = await this.dataSource
-      .getRepository(QuoteEntity)
-      .find({
-        where: { orderId: owned.orderId },
-        order: { quoteNo: 'DESC' },
-        skip: (page - 1) * limit,
-        take: limit,
-        select: quoteViewSelect,
-      });
+    const quotes = await this.dataSource.getRepository(QuoteEntity).find({
+      where: { orderId: owned.orderId },
+      order: { quoteNo: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+      select: quoteViewSelect,
+    });
 
     if (quotes.length === 0) return [];
 
@@ -220,6 +242,209 @@ export class QuotesService {
     });
   }
 
+  /** Booking calls after locking the customer-owned order. */
+  async lockFinalForAcceptance(
+    manager: EntityManager,
+    command: IssueFurnitureQuote,
+    order: CustomerQuoteFacts,
+    quoteId: string,
+    hash: string,
+  ): Promise<QuoteEntity> {
+    if (!manager.queryRunner?.isTransactionActive)
+      throw new Error('An active transaction is required');
+    const quote = await manager.getRepository(QuoteEntity).findOne({
+      where: { id: quoteId, orderId: order.orderId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!quote)
+      throw new BusinessException(
+        'QUOTE_NOT_FOUND',
+        'Quote was not found',
+        HttpStatus.NOT_FOUND,
+      );
+    if (
+      quote.quoteType !== QuoteType.FINAL ||
+      quote.status !== QuoteStatus.ACTIVE
+    ) {
+      throw new BusinessException(
+        'QUOTE_NOT_ACCEPTABLE',
+        'Only an active final quote may be accepted',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const asOf = await this.databaseNow(manager);
+    if (quote.expiresAt <= asOf)
+      throw new BusinessException(
+        'QUOTE_EXPIRED',
+        'The quote has expired',
+        HttpStatus.CONFLICT,
+      );
+    if (
+      quote.baseOrderVersion !== order.version ||
+      quote.serviceId !== order.serviceId ||
+      quote.packageId !==
+        (order.serviceSlug === 'full-moving' ? order.package.id : null)
+    ) {
+      throw new BusinessException(
+        'ORDER_VERSION_CONFLICT',
+        'The order changed after this quote was issued',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const currentHash = furnitureRequestHash(
+      projectCustomerQuoteOrder(order, command),
+    );
+    if (quote.requestHash.trim() !== hash || currentHash !== hash) {
+      throw new BusinessException(
+        'QUOTE_REQUEST_CHANGED',
+        'The quoted request changed. Request a new quote.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    return quote;
+  }
+
+  /** Reuse the exact issuance pricing/tax pipeline; do not silently accept changed terms. */
+  async verifyAcceptancePrice(
+    manager: EntityManager,
+    command: IssueFurnitureQuote,
+    order: CustomerQuoteFacts,
+    quote: QuoteEntity,
+    route: CustomerQuoteRoutes,
+  ): Promise<void> {
+    const asOf = await this.databaseNow(manager);
+    const { priced, targets, tax, storage } =
+      await this.issuance.calculateOffer(
+        projectCustomerQuoteOrder(order, command),
+        route,
+        asOf,
+        manager,
+      );
+    const current = buildCustomerQuoteLines(
+      quote.id,
+      priced,
+      targets,
+      tax,
+      storage,
+    );
+    const saved = await manager.getRepository(QuoteLineEntity).find({
+      where: { quoteId: quote.id },
+      order: { lineNo: 'ASC' },
+    });
+    if (
+      quote.pricingEngineVersion !== customerQuoteEngineVersion(order) ||
+      quote.currencyCode.trim() !== 'SYP' ||
+      quote.subtotal !== current.subtotal ||
+      quote.taxTotal !== current.taxTotal ||
+      quote.serviceTotal !== current.serviceTotal ||
+      quote.grandTotal !== current.grandTotal ||
+      quote.surchargeTotal !== '0.0000' ||
+      quote.discountTotal !== '0.0000' ||
+      quote.depositTotal !== current.depositTotal ||
+      !isDeepStrictEqual(
+        quote.componentsSnapshot?.storage_terms,
+        storage?.terms,
+      ) ||
+      (order.serviceSlug === 'full-moving' &&
+        (priced.serviceSlug !== 'full-moving' ||
+          !isDeepStrictEqual(quote.packageSnapshot, {
+            schema_version: 1,
+            ...order.package,
+          }) ||
+          !isDeepStrictEqual(
+            quote.componentsSnapshot?.package_components,
+            priced.breakdown.components,
+          ) ||
+          !isDeepStrictEqual(
+            quote.componentsSnapshot?.selections,
+            order.selectedComponents,
+          ))) ||
+      !sameFurnitureQuoteLines(saved, current.lines)
+    ) {
+      throw new BusinessException(
+        'QUOTE_PRICE_CHANGED',
+        'The price changed. Request a new quote before accepting.',
+        HttpStatus.CONFLICT,
+      );
+    }
+  }
+
+  /** Internal immutable agreement snapshot; no fake warehouse/team identifiers. */
+  async markAccepted(
+    manager: EntityManager,
+    quote: QuoteEntity,
+    customerId: string,
+    requestId: string,
+    resourceConfirmation: 'DEVELOPMENT_SIMULATED',
+  ) {
+    if (!manager.queryRunner?.isTransactionActive)
+      throw new Error('An active transaction is required');
+    const acceptedAt = await this.databaseNow(manager);
+    if (quote.expiresAt <= acceptedAt) {
+      throw new BusinessException(
+        'QUOTE_EXPIRED',
+        'The quote has expired',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const agreementSummary = {
+      quoteNo: quote.quoteNo,
+      acceptedAt: acceptedAt.toISOString(),
+      currencyCode: quote.currencyCode.trim(),
+      subtotal: quote.subtotal,
+      surchargeTotal: quote.surchargeTotal,
+      discountTotal: quote.discountTotal,
+      taxTotal: quote.taxTotal,
+      serviceTotal: quote.serviceTotal,
+      depositTotal: quote.depositTotal,
+      grandTotal: quote.grandTotal,
+    };
+    const updated = await manager.getRepository(QuoteEntity).update(
+      {
+        id: quote.id,
+        orderId: quote.orderId,
+        status: QuoteStatus.ACTIVE,
+        quoteType: QuoteType.FINAL,
+      },
+      {
+        status: QuoteStatus.ACCEPTED,
+        acceptedAt,
+        acceptedBy: customerId,
+        acceptanceSnapshot: {
+          schema_version: 1,
+          request_hash: quote.requestHash.trim(),
+          accepted_order_version: quote.baseOrderVersion,
+          consent: true,
+          resource_confirmation: resourceConfirmation,
+          agreement_summary: agreementSummary,
+        },
+      },
+    );
+    if (updated.affected !== 1)
+      throw new BusinessException(
+        'QUOTE_STATE_CONFLICT',
+        'Quote changed during acceptance',
+        HttpStatus.CONFLICT,
+      );
+    await this.audit.append(manager, {
+      ...userAuditContext(
+        customerId,
+        AuditCorrelation.fromTrustedRequestId(requestId),
+      ),
+      eventCategory: 'BUSINESS',
+      action: 'QUOTE_ACCEPTED',
+      entityType: 'quote',
+      entityId: quote.id,
+      beforeValue: { status: QuoteStatus.ACTIVE },
+      afterValue: {
+        status: QuoteStatus.ACCEPTED,
+        quoteNo: quote.quoteNo,
+        resourceConfirmation,
+      },
+    });
+    return { acceptedAt, agreementSummary };
+  }
+
   private async readQuoteView(
     manager: EntityManager,
     orderId: string,
@@ -245,11 +470,7 @@ export class QuotesService {
       order: { lineNo: 'ASC' },
       select: quoteLineViewSelect,
     });
-    return this.toView(
-      quote,
-      lines,
-      asOf ?? (await this.databaseNow(manager)),
-    );
+    return this.toView(quote, lines, asOf ?? (await this.databaseNow(manager)));
   }
 
   private async databaseNow(manager: EntityManager): Promise<Date> {
@@ -308,10 +529,39 @@ export class QuotesService {
       depositTotal: quote.depositTotal,
       grandTotal: quote.grandTotal,
       lines: lineViews,
-      // Acceptance snapshot has no approved public projection yet. Never return it raw.
-      agreementSummary: null,
+      // Project only commercial agreement fields; never expose the internal snapshot.
+      agreementSummary:
+        status === QuoteStatus.ACCEPTED && quote.acceptedAt
+          ? {
+              quoteNo: quote.quoteNo,
+              acceptedAt: quote.acceptedAt.toISOString(),
+              currencyCode: quote.currencyCode.trim(),
+              subtotal: quote.subtotal,
+              surchargeTotal: quote.surchargeTotal,
+              discountTotal: quote.discountTotal,
+              taxTotal: quote.taxTotal,
+              serviceTotal: quote.serviceTotal,
+              depositTotal: quote.depositTotal,
+              grandTotal: quote.grandTotal,
+            }
+          : null,
       allowedActions:
-        status === QuoteStatus.ACTIVE ? [QuoteAllowedAction.REJECT] : [],
+        status !== QuoteStatus.ACTIVE
+          ? []
+          : [
+              ...(quote.quoteType === QuoteType.FINAL &&
+              [
+                FURNITURE_QUOTE_ENGINE_VERSION,
+                FURNITURE_CONSULTATION_ENGINE_VERSION,
+                BOX_RENTAL_QUOTE_ENGINE_VERSION,
+                BOX_MOVING_QUOTE_ENGINE_VERSION,
+                FULL_MOVING_QUOTE_ENGINE_VERSION,
+              ].includes(quote.pricingEngineVersion) &&
+              this.demo?.isEnabled() === true
+                ? [QuoteAllowedAction.ACCEPT]
+                : []),
+              QuoteAllowedAction.REJECT,
+            ],
     };
   }
 }

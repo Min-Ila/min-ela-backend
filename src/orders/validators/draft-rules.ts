@@ -220,6 +220,7 @@ export function validateDraftPatch(
     ['packageId', rules.package],
     ['propertyDetails', rules.property],
     ['boxQuantity', rules.boxQuantity],
+    ['boxCalculator', kind === 'BOX_RENTAL' || kind === 'BOX_RENTAL_MOVING'],
     ['inspectionRequested', rules.inspection],
   ] as const;
   for (const [field, allowed] of scalars) {
@@ -326,12 +327,15 @@ export function checkDraftRequirements(
           'A Single Trip draft must have tripCount equal to 1.',
         ),
       );
-    } else if (state.inspectionRequested === true && state.tripCount !== null) {
+    } else if (
+      state.inspectionRequested === true &&
+      state.tripCount !== (state.approvedInspectionTripCount ?? null)
+    ) {
       issues.push(
         issue(
           'INSPECTION_TRIP_COUNT_MISMATCH',
           'tripCount',
-          'The trip count must remain unset until the inspection report is approved.',
+          'The trip count must match the approved inspection result, or remain unset before approval.',
         ),
       );
     }
