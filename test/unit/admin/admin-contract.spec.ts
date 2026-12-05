@@ -78,9 +78,9 @@ it('reconciles the Phase 9 design and both real Nest compositions offline', asyn
     ))
       target.components!.schemas![name] ??= schema;
     const expected = keys(target);
-    expect(keys(currentDocument)).toHaveLength(64);
+    expect(keys(currentDocument)).toHaveLength(69);
     expect(keys(controlledDocument)).toEqual(expected);
-    expect(expected).toHaveLength(101);
+    expect(expected).toHaveLength(106);
     expect(expected.filter((key) => key.includes(' /v1/admin/'))).toHaveLength(
       51,
     );
@@ -88,7 +88,7 @@ it('reconciles the Phase 9 design and both real Nest compositions offline', asyn
       ([, , { operationId }]) => operationId,
     );
     expect(ids).not.toContain(undefined);
-    expect(new Set(ids).size).toBe(101);
+    expect(new Set(ids).size).toBe(expected.length);
     const runtime = new Map(
       contractOperations(controlledDocument).map((entry) => [
         operationKey(entry[0], entry[1]),
@@ -204,8 +204,8 @@ it('reconciles the Phase 9 design and both real Nest compositions offline', asyn
       value.item.flatMap(({ item }) =>
         item.map(({ request }) => postmanKey(request)),
       );
-    expect(requests(collection)).toHaveLength(102);
-    expect(requests(mounted)).toHaveLength(65);
+    expect(requests(collection)).toHaveLength(expected.length + 1);
+    expect(requests(mounted)).toHaveLength(keys(currentDocument).length + 1);
     expect([...new Set(requests(collection))].sort()).toEqual(expected);
     expect([...new Set(requests(mounted))].sort()).toEqual(
       keys(currentDocument),

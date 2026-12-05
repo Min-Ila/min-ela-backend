@@ -40,6 +40,7 @@ export class UsersService {
   async findByAuth0Id(
     auth0Id: string,
     manager?: EntityManager,
+    lock: 'pessimistic_read' | 'pessimistic_write' = 'pessimistic_write',
   ): Promise<UserEntity | null> {
     if (!this.isValidAuth0Id(auth0Id)) {
       return null;
@@ -50,7 +51,7 @@ export class UsersService {
         .createQueryBuilder(UserEntity, 'account')
         .innerJoinAndSelect('account.role', 'role')
         .where({ auth0Id })
-        .setLock('pessimistic_write', undefined, ['account'])
+        .setLock(lock, undefined, ['account'])
         .getOne();
     }
     return this.userRepository.findOne({

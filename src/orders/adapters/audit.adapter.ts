@@ -17,13 +17,26 @@ export class OrdersAuditAdapter implements OrderAuditPort {
     manager: EntityManager,
   ): Promise<void> {
     const request = AuditCorrelation.fromTrustedRequestId(event.requestId);
+    const context = {
+      ...userAuditContext(event.actorId, request),
+      eventCategory: 'BUSINESS',
+      entityType: 'order',
+    } as const;
+    if (event.action === 'ORDER_QUOTE_ISSUED') {
+      await this.audit.append(manager, {
+        ...context,
+        action: event.action,
+        entityId: event.after.id,
+        beforeValue: event.before,
+        afterValue: event.after,
+      });
+      return;
+    }
     // Restart is one event, anchored to the discarded order, with the replacement in afterValue.
     const reference = event.before ?? event.after;
     await this.audit.append(manager, {
-      ...userAuditContext(event.actorId, request),
-      eventCategory: 'BUSINESS',
+      ...context,
       action: event.action,
-      entityType: 'order',
       entityId: reference.id,
       ...(event.before
         ? { beforeValue: draftAuditReference(event.before) }

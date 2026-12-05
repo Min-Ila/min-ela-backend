@@ -10,6 +10,7 @@ import { IdempotencyModule } from '../idempotency/idempotency.module.js';
 
 import { OrdersController } from './controllers/orders.controller.js';
 import { OrdersService } from './services/orders.service.js';
+import { OrderQuoteReader } from './services/order-quote-reader.js';
 
 import { OrdersGeographyAdapter } from './adapters/geography.adapter.js';
 import { OrdersCatalogAdapter } from './adapters/catalog.adapter.js';
@@ -51,6 +52,7 @@ import { OrderStatusHistoryEntity } from './entities/order-status-history.entity
 
   providers: [
     OrdersService,
+    OrderQuoteReader,
     {
       provide: ORDER_GEOGRAPHY_PORT,
       useClass: OrdersGeographyAdapter,
@@ -68,5 +70,6 @@ import { OrderStatusHistoryEntity } from './entities/order-status-history.entity
       useClass: OrdersDraftDeletionAdapter,
     },
   ],
+  exports: [OrdersService, OrderQuoteReader],
 })
 export class OrdersModule {}

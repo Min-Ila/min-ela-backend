@@ -23679,8 +23679,8 @@
     },
     "/v1/orders/{orderId}": {
       "get": {
-        "description": "Requires orders.read OWN. This stage provides detail only for DRAFT; non-draft lifecycle detail is not implemented.",
-        "operationId": "OrdersController_getDraftDetails_v1",
+        "description": "Requires orders.read OWN. DRAFT keeps its existing editable projection. Other statuses return saved request details and recorded milestones. Financial summaries and available lifecycle actions await their owning module integrations.",
+        "operationId": "OrdersController_getOrderDetails_v1",
         "parameters": [
           {
             "name": "orderId",
@@ -23698,7 +23698,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftDetailsResponseDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DraftDetailsResponseDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrderDetailsResponseDto"
+                    }
+                  ]
                 }
               }
             }
@@ -23742,16 +23749,6 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "Order is no longer a draft",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -23759,7 +23756,7 @@
             "bearer": []
           }
         ],
-        "summary": "Resume my saved draft",
+        "summary": "Get my order details",
         "tags": [
           "Customer - Orders"
         ],
@@ -23982,6 +23979,89 @@
           "Customer - Orders"
         ],
         "x-permission": "orders.draft.delete OWN",
+        "x-authentication-intent": "customer-protected"
+      }
+    },
+    "/v1/orders/{orderId}/timeline": {
+      "get": {
+        "description": "Requires orders.read OWN. Chronological order creation, recorded status transitions and actual storage completion, without internal reasons, actors or audit data.",
+        "operationId": "OrdersController_getOrderTimeline_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerTimelineEventDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active CUSTOMER and required OWN permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found or not owned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get my order timeline",
+        "tags": [
+          "Customer - Orders"
+        ],
+        "x-permission": "orders.read OWN",
         "x-authentication-intent": "customer-protected"
       }
     },
@@ -25457,6 +25537,435 @@
             "staffSession": []
           }
         ]
+      }
+    },
+    "/v1/orders/{orderId}/quotes": {
+      "post": {
+        "description": "CUS-016. Requires quotes.request OWN. The backend calculates and persists the quote; the client supplies only expectedVersion. Current automatic issuance supports Furniture Moving Single Trip without add-ons.",
+        "operationId": "QuotesController_issue_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse the same key only when retrying the same quote request.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteViewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active CUSTOMER and required OWN permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order was not found or is not owned by the customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Order version or quote issuance changed concurrently",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Order is not ready, the service flow is unsupported, or calculation inputs are invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Production quote policy is not configured or a required dependency is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request a server-calculated quote for my order",
+        "tags": [
+          "Customer - Quotes"
+        ],
+        "x-permission": "quotes.request OWN",
+        "x-authentication-intent": "customer-protected"
+      },
+      "get": {
+        "description": "CUS-017. Returns the requested page as QuoteView[] ordered newest first. Internal request, component and calculation snapshots are never exposed.",
+        "operationId": "QuotesController_list_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuoteViewDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active CUSTOMER and required OWN permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order was not found or is not owned by the customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List my order quotes",
+        "tags": [
+          "Customer - Quotes"
+        ],
+        "x-permission": "quotes.read OWN",
+        "x-authentication-intent": "customer-protected"
+      }
+    },
+    "/v1/orders/{orderId}/quotes/{quoteId}": {
+      "get": {
+        "description": "CUS-018. The quote must belong to the supplied order.",
+        "operationId": "QuotesController_get_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "quoteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteViewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active CUSTOMER and required OWN permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order or quote was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read one quote belonging to my order",
+        "tags": [
+          "Customer - Quotes"
+        ],
+        "x-permission": "quotes.read OWN",
+        "x-authentication-intent": "customer-protected"
+      }
+    },
+    "/v1/orders/{orderId}/quotes/{quoteId}/reject": {
+      "post": {
+        "description": "CUS-020. Requires the current order version. Rejecting changes only quote status and audit history; it does not cancel the order or alter an accepted agreement.",
+        "operationId": "QuotesController_reject_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "quoteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteRejectDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteViewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active CUSTOMER and required OWN permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order or quote was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale order version, expired quote or quote is not active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reject my active quote",
+        "tags": [
+          "Customer - Quotes"
+        ],
+        "x-permission": "quotes.reject OWN",
+        "x-authentication-intent": "customer-protected"
       }
     }
   },
@@ -29893,6 +30402,264 @@
           "requirements"
         ]
       },
+      "OrderStopResponseDto": {
+        "type": "object",
+        "properties": {
+          "addressId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "NULL when the address-book source was deleted; the snapshot remains valid."
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/DraftAddressSnapshotResponseDto"
+          },
+          "stopType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStopType"
+              }
+            ]
+          },
+          "sequenceNo": {
+            "type": "number"
+          },
+          "window": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DraftTimeWindowDto"
+              }
+            ]
+          },
+          "contactName": {
+            "type": "string",
+            "nullable": true
+          },
+          "contactPhone": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "addressId",
+          "snapshot",
+          "stopType",
+          "sequenceNo",
+          "window",
+          "contactName",
+          "contactPhone"
+        ]
+      },
+      "OrderRequestDetailsResponseDto": {
+        "type": "object",
+        "properties": {
+          "customerNotes": {
+            "type": "string",
+            "nullable": true
+          },
+          "boxQuantity": {
+            "type": "number",
+            "nullable": true
+          },
+          "propertyDetails": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DraftPropertyDetailsDto"
+              }
+            ]
+          },
+          "tripCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "inspectionRequested": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "extraComponentCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "temporaryStorage": {
+            "$ref": "#/components/schemas/DraftStorageResponseDto"
+          },
+          "pendingWindows": {
+            "$ref": "#/components/schemas/DraftWindowsDto"
+          },
+          "pendingContacts": {
+            "$ref": "#/components/schemas/DraftContactsDto"
+          }
+        },
+        "required": [
+          "customerNotes",
+          "boxQuantity",
+          "propertyDetails",
+          "tripCount",
+          "inspectionRequested",
+          "extraComponentCodes",
+          "temporaryStorage"
+        ]
+      },
+      "OrderMilestonesResponseDto": {
+        "type": "object",
+        "properties": {
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "storageCompletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "confirmedAt",
+          "completedAt",
+          "closedAt",
+          "cancelledAt",
+          "storageCompletedAt"
+        ]
+      },
+      "OrderDetailsResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "example": "ORD-000001"
+          },
+          "serviceId": {
+            "type": "number",
+            "example": 1
+          },
+          "packageId": {
+            "type": "number",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              }
+            ]
+          },
+          "version": {
+            "type": "number",
+            "example": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStopResponseDto"
+            }
+          },
+          "requestDetails": {
+            "$ref": "#/components/schemas/OrderRequestDetailsResponseDto"
+          },
+          "milestones": {
+            "$ref": "#/components/schemas/OrderMilestonesResponseDto"
+          },
+          "allowedActions": {
+            "description": "Empty until lifecycle action policies are integrated.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "serviceId",
+          "packageId",
+          "status",
+          "version",
+          "createdAt",
+          "updatedAt",
+          "stops",
+          "requestDetails",
+          "milestones",
+          "allowedActions"
+        ]
+      },
+      "CustomerTimelineEventType": {
+        "type": "string",
+        "enum": [
+          "ORDER_CREATED",
+          "STATUS_CHANGED",
+          "STORAGE_COMPLETED"
+        ]
+      },
+      "CustomerTimelineEventDto": {
+        "type": "object",
+        "properties": {
+          "eventType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerTimelineEventType"
+              }
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "description": "Initial or resulting status; absent for storage completion.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              }
+            ]
+          },
+          "fromStatus": {
+            "description": "Previous status; present only for recorded transitions.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eventType",
+          "occurredAt"
+        ]
+      },
       "DraftAddressesDto": {
         "type": "object",
         "properties": {
@@ -30033,6 +30800,245 @@
             "example": 1,
             "minimum": 1,
             "maximum": 2147483647
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "QuoteRequestDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "example": 5,
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "QuoteType": {
+        "type": "string",
+        "enum": [
+          "ESTIMATE",
+          "FINAL"
+        ]
+      },
+      "QuoteStatus": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "ACCEPTED",
+          "REJECTED",
+          "EXPIRED",
+          "SUPERSEDED"
+        ]
+      },
+      "QuoteLineType": {
+        "type": "string",
+        "enum": [
+          "BASE",
+          "SURCHARGE",
+          "DISCOUNT",
+          "TAX",
+          "DEPOSIT"
+        ]
+      },
+      "PricingUnit": {
+        "type": "string",
+        "enum": [
+          "FIXED",
+          "PER_UNIT",
+          "PER_DAY",
+          "PER_PERIOD",
+          "PER_UNIT_DAY",
+          "PER_KM",
+          "PER_TRIP",
+          "PER_HOUR",
+          "PER_SQUARE_METER"
+        ]
+      },
+      "QuoteLineViewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineNo": {
+            "type": "number",
+            "minimum": 1
+          },
+          "lineType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuoteLineType"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "pricingUnit": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PricingUnit"
+              }
+            ]
+          },
+          "quantity": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitPrice": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineTotal": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lineNo",
+          "lineType",
+          "description",
+          "lineTotal"
+        ]
+      },
+      "QuoteAllowedAction": {
+        "type": "string",
+        "enum": [
+          "REJECT"
+        ],
+        "description": "Only actions implemented by the current API are advertised."
+      },
+      "QuoteViewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quoteNo": {
+            "type": "number",
+            "minimum": 1
+          },
+          "quoteType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuoteType"
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuoteStatus"
+              }
+            ]
+          },
+          "baseOrderVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "requestHash": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currencyCode": {
+            "type": "string",
+            "example": "SYP"
+          },
+          "subtotal": {
+            "type": "string"
+          },
+          "surchargeTotal": {
+            "type": "string"
+          },
+          "discountTotal": {
+            "type": "string"
+          },
+          "taxTotal": {
+            "type": "string"
+          },
+          "serviceTotal": {
+            "type": "string"
+          },
+          "depositTotal": {
+            "type": "string"
+          },
+          "grandTotal": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineViewDto"
+            }
+          },
+          "agreementSummary": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "Null until the customer agreement/acceptance projection is implemented; raw acceptance snapshots are never returned."
+          },
+          "allowedActions": {
+            "type": "array",
+            "description": "Only actions implemented by the current API are advertised.",
+            "items": {
+              "$ref": "#/components/schemas/QuoteAllowedAction"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "quoteNo",
+          "quoteType",
+          "status",
+          "baseOrderVersion",
+          "requestHash",
+          "expiresAt",
+          "currencyCode",
+          "subtotal",
+          "surchargeTotal",
+          "discountTotal",
+          "taxTotal",
+          "serviceTotal",
+          "depositTotal",
+          "grandTotal",
+          "lines",
+          "agreementSummary",
+          "allowedActions"
+        ]
+      },
+      "QuoteRejectDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "example": 6,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "example": "The proposed amount is outside my budget.",
+            "minLength": 1,
+            "maxLength": 500
           }
         },
         "required": [

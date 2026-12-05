@@ -136,7 +136,9 @@ export function contractVerificationInventory(
   const summary = (document: OpenAPIObject) => {
     const operations = contractOperations(document);
     return {
+      paths: Object.keys(document.paths).length,
       operations: operations.length,
+      schemas: Object.keys(document.components?.schemas ?? {}).length,
       adminOperations: operations.filter(([, path]) =>
         path.startsWith('/v1/admin/'),
       ).length,

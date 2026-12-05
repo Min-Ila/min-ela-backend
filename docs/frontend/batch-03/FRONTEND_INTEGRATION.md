@@ -1,6 +1,6 @@
 # Min-Ila frontend integration, Batch 03
 
-Use [openapi.target.json](openapi.target.json) for the full design-first contract. It covers 101 operations, including 51 under `/v1/admin`. Use [openapi.current.json](openapi.current.json) when checking routes mounted in the default application. The default application mounts 64 operations, including 30 with closed gates. Another 37 operations are dormant in the default composition. [openapi.controlled.json](openapi.controlled.json) records the Swagger descriptions discovered from the full test composition. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for individual operations and [CONTRACT_CHANGELOG.md](CONTRACT_CHANGELOG.md) for compatibility details.
+Use [openapi.target.json](openapi.target.json) for the full design-first contract. It covers 106 operations, including 51 under `/v1/admin`. Use [openapi.current.json](openapi.current.json) when checking routes mounted in the default application. The default application mounts 69 operations, including 30 Admin operations with closed gates. Another 37 operations are dormant in the default composition. [openapi.controlled.json](openapi.controlled.json) records the Swagger descriptions discovered from the full test composition. See the [Batch 03 baseline status](IMPLEMENTATION_STATUS.md) and [contract changelog](CONTRACT_CHANGELOG.md) for compatibility details.
 
 Use the [machine-readable verification inventory](contract-verification.json) to compare routes, authorization, release gates, schema declarations and Postman coverage with an external handoff. The inventory includes fingerprints for the target operations and components.
 
@@ -33,7 +33,7 @@ Staff and Customer suspension and deactivation return the committed local status
 
 ## Orders, Pricing and Quotes
 
-Orders adds six Customer draft operations using the Customer bearer and exact OWN grants. The [Orders draft contract](../../../FRONTEND_ORDERS_HANDOFF.md) defines versioning, replay and restart. Quote issuance is internal.
+Orders exposes seven Customer operations, including order detail and timeline. Quotes exposes request, history, detail and rejection. Both use the Customer bearer and exact OWN grants. Production quote issuance requires Finance-approved expiry, rounding and tax policy. The [Orders and Quotes handoff](../../../FRONTEND_ORDERS_HANDOFF.md) defines versioning and replay.
 
 For all five Pricing operations, replace the old Staff `Authorization: Bearer` header with the Staff browser session. Complete Staff sign-in and TOTP on the configured Staff portal origin, then send the server-issued `__Host-staff_session` cookie through the browser or Postman cookie jar. Create, replace and retire require the portal `Origin`, `X-CSRF-Token` from the session response and `Idempotency-Key`. Each operation requires its exact Admin `ALL` grant and current TOTP assurance. The API rechecks authorization in the operation's database transaction, including before a replay. Production Pricing admission stays closed.
 

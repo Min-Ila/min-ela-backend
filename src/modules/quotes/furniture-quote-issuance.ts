@@ -13,6 +13,7 @@ import {
   FURNITURE_QUOTE_ISSUE_SCOPE,
   IdempotencyService,
 } from '../../idempotency/idempotency.service.js';
+import { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import { PricingService } from '../pricing/pricing.service.js';
 import type { TaxCalculationInput } from '../pricing/pricing.service.js';
@@ -90,6 +91,16 @@ function projectOrder(order: QuoteOrderFacts, command: IssueFurnitureQuote) {
     throw new BusinessException(
       'ORDER_VERSION_CONFLICT',
       'The order changed before quote issuance',
+      HttpStatus.CONFLICT,
+    );
+  }
+  if (
+    order.status !== OrderStatus.DRAFT &&
+    order.status !== OrderStatus.AWAITING_APPROVAL
+  ) {
+    throw new BusinessException(
+      'ORDER_NOT_QUOTABLE',
+      'The order is not in an issuable state',
       HttpStatus.CONFLICT,
     );
   }
@@ -180,27 +191,17 @@ export class FurnitureQuoteIssuance {
       command.idempotencyKey,
       [normalized.orderId, String(command.expectedVersion)],
     );
-    const owned = await this.orders.readOwned(
-      normalized.orderId,
-      command.identity,
-    );
-    if (owned.orderId !== normalized.orderId || !isUUID(owned.customerId)) {
-      throw new BusinessException(
-        'QUOTE_ORDER_INVALID',
-        'The authorized order identity is invalid',
-        HttpStatus.FORBIDDEN,
-      );
-    }
-
     // Same-key retries can replay even after order changes or a route outage.
     // Roll back a new reservation immediately so no transaction spans routing.
+    let authorizedCustomerId: string | undefined;
     try {
       return await this.source.transaction(async (manager) => {
-        const { replay } = await this.begin(
+        const { replay, customerId } = await this.begin(
           manager,
           idempotentRequest,
-          owned.customerId,
+          normalized,
         );
+        authorizedCustomerId = customerId;
         if (!replay) throw noReplay;
         return replay;
       });
@@ -208,7 +209,17 @@ export class FurnitureQuoteIssuance {
       if (error !== noReplay) throw error;
     }
 
-    const orderSnapshot = projectOrder(owned, normalized);
+    // A new issuance must validate current facts; a valid replay returned
+    // above must not depend on today's editable state, coverage or routing.
+    const ready = await this.orders.readIssuable(normalized);
+    if (ready.customerId !== authorizedCustomerId) {
+      throw new BusinessException(
+        'QUOTE_ORDER_INVALID',
+        'The authorized order identity changed',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    const orderSnapshot = projectOrder(ready, normalized);
     const hash = requestHash(orderSnapshot);
     const route = await this.routing.getRoute(
       orderSnapshot.origin,
@@ -219,17 +230,19 @@ export class FurnitureQuoteIssuance {
       return await this.source.transaction(
         'REPEATABLE READ',
         async (manager) => {
-          const { record, replay } = await this.begin(
+          const { record, replay, customerId } = await this.begin(
             manager,
             idempotentRequest,
-            owned.customerId,
+            normalized,
           );
           if (replay) return replay;
 
           const locked = await this.orders.lockIssuable(normalized, manager);
           const snapshot = projectOrder(locked, normalized);
           if (
-            locked.customerId !== owned.customerId ||
+            locked.customerId !== customerId ||
+            locked.customerId !== ready.customerId ||
+            locked.status !== ready.status ||
             requestHash(snapshot) !== hash
           ) {
             throw new BusinessException(
@@ -292,7 +305,35 @@ export class FurnitureQuoteIssuance {
           const taxLines = targets.map(
             ({ id, charge }): TaxCalculationInput['lines'][number] => {
               const treatment = policy.taxByChargeKind?.[charge.kind];
-              if (treatment?.classification === 'TAXABLE') {
+
+              if (
+                !treatment ||
+                treatment.classification === 'UNKNOWN'
+              ) {
+                throw new BusinessException(
+                  'QUOTE_TAX_POLICY_REQUIRED',
+                  'Finance-approved tax treatment is required for charge ' +
+                    charge.kind,
+                  HttpStatus.UNPROCESSABLE_ENTITY,
+                  [{ chargeKind: charge.kind }],
+                );
+              }
+
+              if (treatment.classification === 'TAXABLE') {
+                if (
+                  typeof treatment.taxCode !== 'string' ||
+                  !treatment.taxCode.trim() ||
+                  treatment.taxCode.length > 50
+                ) {
+                  throw new BusinessException(
+                    'QUOTE_TAX_POLICY_INVALID',
+                    'A valid approved tax code is required for charge ' +
+                      charge.kind,
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    [{ chargeKind: charge.kind }],
+                  );
+                }
+
                 return {
                   targetLineId: id,
                   kind: 'SERVICE',
@@ -301,25 +342,52 @@ export class FurnitureQuoteIssuance {
                   adjustedTaxableBase: charge.exactAmount,
                 };
               }
-              return {
-                targetLineId: id,
-                kind: 'SERVICE',
-                classification:
-                  treatment?.classification === 'NON_TAXABLE'
-                    ? 'NON_TAXABLE'
-                    : 'UNKNOWN',
-              };
+
+              if (treatment.classification === 'NON_TAXABLE') {
+                return {
+                  targetLineId: id,
+                  kind: 'SERVICE',
+                  classification: 'NON_TAXABLE',
+                };
+              }
+
+              throw new BusinessException(
+                'QUOTE_TAX_POLICY_INVALID',
+                'The tax treatment is not recognized for charge ' +
+                  charge.kind,
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                [{ chargeKind: charge.kind }],
+              );
             },
           );
           const tax = await this.pricing.calculateTax(
             { currencyCode: 'SYP', asOf, lines: taxLines },
             manager,
           );
+          // The status transition increments the order version but does not
+          // change the verified request. Bind the offer to the version the
+          // customer will actually see after this transaction commits.
+          const issuedVersion =
+            locked.status === OrderStatus.DRAFT
+              ? locked.version + 1
+              : locked.version;
+          if (issuedVersion > maxInt) {
+            throw new BusinessException(
+              'ORDER_VERSION_EXHAUSTED',
+              'Order version is exhausted',
+              HttpStatus.CONFLICT,
+            );
+          }
+          const issuedSnapshot = {
+            ...snapshot,
+            base_order_version: issuedVersion,
+          };
+          const issuedHash = requestHash(issuedSnapshot);
           const result = await this.persist(
             manager,
-            locked,
-            snapshot,
-            hash,
+            { ...locked, version: issuedVersion },
+            issuedSnapshot,
+            issuedHash,
             asOf,
             policy.expiresAt,
             priced,
@@ -327,6 +395,17 @@ export class FurnitureQuoteIssuance {
             tax,
             normalized.requestId,
           );
+          const actualVersion = await this.orders.markIssued(
+            normalized,
+            manager,
+          );
+          if (actualVersion !== issuedVersion) {
+            throw new BusinessException(
+              'ORDER_VERSION_CONFLICT',
+              'Issued quote and order version differ',
+              HttpStatus.CONFLICT,
+            );
+          }
           await this.idempotency.complete(
             manager,
             record.id,
@@ -364,8 +443,20 @@ export class FurnitureQuoteIssuance {
   private async begin(
     manager: EntityManager,
     request: ReturnType<IdempotencyService['identify']>,
-    customerId: string,
+    command: IssueFurnitureQuote,
   ) {
+    const { orderId, customerId } = await this.orders.readOwned(
+      command.orderId,
+      command.identity,
+      manager,
+    );
+    if (orderId !== command.orderId || !isUUID(customerId)) {
+      throw new BusinessException(
+        'QUOTE_ORDER_INVALID',
+        'The authorized order identity is invalid',
+        HttpStatus.FORBIDDEN,
+      );
+    }
     const record = await this.idempotency.begin(manager, request);
     this.idempotency.assertMatchingRequest(record, request);
     const stored = this.idempotency.response<IssuedFurnitureQuote>(record);
@@ -379,7 +470,7 @@ export class FurnitureQuoteIssuance {
         HttpStatus.CONFLICT,
       );
     }
-    return { record, replay: stored?.body };
+    return { record, replay: stored?.body, customerId };
   }
 
   private async persist(

@@ -21,6 +21,7 @@ import {
   AuditLogEntity,
   WorkflowActorType,
 } from '../../src/audit/audit-log.entity.js';
+import { toAuditDetails } from '../../src/audit/audit-read-projections.js';
 import { AuditService } from '../../src/audit/audit.service.js';
 import { AccountAccessService } from '../../src/auth/account-access.service.js';
 import { StaffSessionRevalidator } from '../../src/auth/staff-session-revalidator.js';
@@ -31,9 +32,21 @@ import type { Auth0User } from '../../src/auth0/auth0-user.interface.js';
 import { Auth0Service } from '../../src/auth0/auth0.service.js';
 import { BusinessException } from '../../src/common/exceptions/business.exception.js';
 import { configureApp } from '../../src/config/configure-app.js';
+import { seedServices } from '../../src/database/seeds/services.seed.js';
 import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
 import { AreasService } from '../../src/geography/services/areas.service.js';
 import { IdempotencyKeyEntity } from '../../src/idempotency/idempotency-key.entity.js';
+import { Service } from '../../src/modules/catalog/entities/service.entity.js';
+import { QuoteLineEntity } from '../../src/modules/quotes/entities/quote-line.entity.js';
+import { QuoteEntity } from '../../src/modules/quotes/entities/quote.entity.js';
+import {
+  QuoteLineSource,
+  QuoteLineType,
+  QuoteStatus,
+  QuoteType,
+} from '../../src/modules/quotes/quote.enums.js';
+import { OrderEntity } from '../../src/orders/entities/order.entity.js';
+import { OrderStatus } from '../../src/orders/enums/order-status.enum.js';
 import { OtpService } from '../../src/otp/otp.service.js';
 import { RedisService } from '../../src/redis/redis.service.js';
 import { PermissionScope } from '../../src/roles/permission-scope.enum.js';
@@ -1286,9 +1299,14 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'GET /v1/orders',
         'POST /v1/orders',
         'GET /v1/orders/{orderId}',
+        'GET /v1/orders/{orderId}/timeline',
         'PATCH /v1/orders/{orderId}',
         'DELETE /v1/orders/{orderId}',
         'POST /v1/orders/{orderId}/restart',
+        'POST /v1/orders/{orderId}/quotes',
+        'GET /v1/orders/{orderId}/quotes',
+        'GET /v1/orders/{orderId}/quotes/{quoteId}',
+        'POST /v1/orders/{orderId}/quotes/{quoteId}/reject',
         'GET /v1/admin/areas',
         'PATCH /v1/admin/areas/delivery-zone',
         'GET /v1/admin/governorates',
@@ -1363,6 +1381,9 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         expect(document.paths[path][method.toLowerCase()]).toMatchObject({
           security: expectedSecurity,
           responses: { 401: expect.any(Object), 403: expect.any(Object) },
+          ...(path.startsWith('/v1/orders') && {
+            'x-authentication-intent': 'customer-protected',
+          }),
           ...(pricing && {
             'x-role': 'ADMIN',
             'x-authentication-intent': 'staff-protected',
@@ -1387,6 +1408,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         ['patch', '/v1/orders/{orderId}'],
         ['delete', '/v1/orders/{orderId}'],
         ['post', '/v1/orders/{orderId}/restart'],
+        ['post', '/v1/orders/{orderId}/quotes'],
         ['post', '/v1/admin/price-rates'],
         ['post', '/v1/admin/price-rates/{rateId}/replace'],
         ['post', '/v1/admin/price-rates/{rateId}/retire'],
@@ -1405,14 +1427,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       const swagger = JSON.parse(
         await readHandoff('swagger.json'),
       ) as typeof document;
-      for (const path of [
-        '/v1/admin/price-rates',
-        '/v1/admin/price-rates/{rateId}/replace',
-        '/v1/admin/price-rates/{rateId}/retire',
-        '/v1/admin/tax-rates',
-      ]) {
-        expect(swagger.paths[path]).toEqual(document.paths[path]);
-      }
+      expect(swagger).toEqual(document);
       expect(
         document.paths['/v1/admin/price-rates/{rateId}/retire'].post,
       ).toMatchObject({ responses: { 409: expect.any(Object) } });
@@ -1519,6 +1534,110 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           path.includes('/recovery'),
         ),
       ).toEqual([]);
+    });
+
+    it('authorizes Quote reads and commits rejection together with its typed audit', async () => {
+      const owner = actor();
+      const other = actor();
+      const customer = await insertAccount(owner);
+      await insertAccount(other);
+      const orderId = randomUUID();
+      const quoteId = randomUUID();
+      await db.transaction(async (manager) => {
+        await seedServices(manager);
+        const { id: serviceId } = await manager.findOneByOrFail(Service, {
+          slug: 'furniture-moving',
+        });
+        await manager.insert(OrderEntity, {
+          id: orderId,
+          orderNumber: 'ORD-9999999',
+          serviceId,
+          customerId: customer.id,
+          createdBy: customer.id,
+          status: OrderStatus.AWAITING_APPROVAL,
+        });
+        await manager.insert(QuoteEntity, {
+          id: quoteId,
+          orderId,
+          serviceId,
+          quoteNo: 1,
+          baseOrderVersion: 1,
+          quoteType: QuoteType.FINAL,
+          requestSnapshot: { schema_version: 1 },
+          requestHash: 'a'.repeat(64),
+          componentsSnapshot: { schema_version: 1 },
+          pricingEngineVersion: 'http-fixture',
+          currencyCode: 'SYP',
+          subtotal: '10.0000',
+          surchargeTotal: '0.0000',
+          discountTotal: '0.0000',
+          taxTotal: '0.0000',
+          serviceTotal: '10.0000',
+          depositTotal: '0.0000',
+          grandTotal: '10.0000',
+          expiresAt: new Date('2099-01-01T00:00:00Z'),
+        });
+        await manager.insert(QuoteLineEntity, {
+          quoteId,
+          lineNo: 1,
+          lineType: QuoteLineType.BASE,
+          sourceType: QuoteLineSource.CODE,
+          descriptionSnapshot: 'Base charge',
+          pricingUnit: 'FIXED',
+          quantity: '1.0000',
+          unitPrice: '10.0000',
+          lineTotal: '10.0000',
+          calculationSnapshot: { schema_version: 1 },
+        });
+      });
+      const collection = `/v1/orders/${orderId}/quotes`;
+      const detail = `${collection}/${quoteId}`;
+      const command = { expectedVersion: 1, reason: 'Please revise the amount.' };
+      const reject = () =>
+        http().post(`${detail}/reject`).set(owner.headers).send(command);
+      await http().get(detail).expect(401);
+      await http().get(detail).set(other.headers).expect(404);
+      const history = await http().get(collection).set(owner.headers).expect(200);
+      expect(history.body).toMatchObject([
+        { id: quoteId, status: QuoteStatus.ACTIVE },
+      ]);
+      expect(history.body[0]).not.toHaveProperty('requestSnapshot');
+
+      const audit = vi
+        .spyOn(app.get(AuditService), 'append')
+        .mockRejectedValueOnce(new Error('quote audit unavailable'));
+      await reject().expect(500);
+      audit.mockRestore();
+      const before = await http().get(detail).set(owner.headers).expect(200);
+      expect(before.body).toMatchObject({ status: QuoteStatus.ACTIVE });
+      const rejected = await reject().expect(200);
+      expect(rejected.body).toMatchObject({
+        status: QuoteStatus.REJECTED,
+        allowedActions: [],
+      });
+      await reject().expect(200);
+      const events = await audits().findBy({
+        action: 'QUOTE_REJECTED',
+        entityId: quoteId,
+      });
+      expect(events).toMatchObject([
+        {
+          actorId: customer.id,
+          eventCategory: 'BUSINESS',
+          eventVersion: 1,
+          afterValue: {
+            quoteNo: 1,
+            status: QuoteStatus.REJECTED,
+            reason: command.reason,
+          },
+        },
+      ]);
+      expect(toAuditDetails(events[0]).changes).toEqual([
+        { field: 'status', before: QuoteStatus.ACTIVE, after: QuoteStatus.REJECTED },
+      ]);
+      expect(
+        await db.manager.findOneByOrFail(OrderEntity, { id: orderId }),
+      ).toMatchObject({ status: OrderStatus.AWAITING_APPROVAL, version: 1 });
     });
 
     it('serves public Geography and Catalog through the global guard', async () => {

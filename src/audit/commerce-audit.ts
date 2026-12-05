@@ -45,6 +45,15 @@ export const draftAudit = z.strictObject({
   beforeValue: draft.optional(),
   afterValue: draft.nullable(),
 });
+export const orderQuoteIssuedAudit = z.strictObject({
+  action: z.literal('ORDER_QUOTE_ISSUED'),
+  entityType: z.literal('order'),
+  entityId: uuid,
+  beforeValue: draft.extend({ status: z.literal(OrderStatus.DRAFT) }),
+  afterValue: draft.extend({
+    status: z.literal(OrderStatus.AWAITING_APPROVAL),
+  }),
+});
 export const priceRateCreatedAudit = z.strictObject({
   action: z.literal('PRICE_RATE_CREATED'),
   entityType: z.literal('price_rate'),
@@ -80,5 +89,15 @@ export const quoteIssuedAudit = z.strictObject({
     previousQuoteStatus: z
       .enum([QuoteStatus.EXPIRED, QuoteStatus.SUPERSEDED])
       .nullable(),
+  }),
+});
+export const quoteRejectedAudit = z.strictObject({
+  action: z.literal('QUOTE_REJECTED'),
+  entityType: z.literal('quote'),
+  entityId: uuid,
+  afterValue: z.strictObject({
+    quoteNo: intId,
+    status: z.literal(QuoteStatus.REJECTED),
+    reason: z.string().min(1).max(500).nullable(),
   }),
 });

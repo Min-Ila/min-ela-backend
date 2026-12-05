@@ -6,9 +6,11 @@ import { WorkflowActorType } from './audit-log.entity.js';
 import { CatalogImagePurpose } from '../modules/files/constants/catalog-image-policy.js';
 import {
   draftAudit,
+  orderQuoteIssuedAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
+  quoteRejectedAudit,
 } from './commerce-audit.js';
 import {
   auditDisclosurePurposes,
@@ -141,9 +143,11 @@ const staffSessionTarget = {
 const auditEventSchema = z
   .discriminatedUnion('action', [
     draftAudit.extend(businessEvent),
+    orderQuoteIssuedAudit.extend(businessEvent),
     priceRateCreatedAudit.extend(businessEvent),
     priceRateReplacedAudit.extend(businessEvent),
     quoteIssuedAudit.extend(businessEvent),
+    quoteRejectedAudit.extend(businessEvent),
     z.strictObject({
       ...securityEvent,
       ...userTarget,

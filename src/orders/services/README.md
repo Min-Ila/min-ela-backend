@@ -66,7 +66,7 @@ No new packages are required.
 - getDraftDetails(identity, orderId) requires ACTIVE CUSTOMER and orders.read
   OWN. The order is queried by both id and identity-derived customerId before
   reading any child data. A foreign or absent UUID returns the same 404.
-  Non-DRAFT orders use the existing summary path until full lifecycle details.
+  The separate getOrderDetails entry point now supports a core non-DRAFT read.
 - One REPEATABLE READ transaction reads the parent version and related tables
   from the same committed database snapshot. This is a read-only code path,
   not a pessimistic write lock; the Catalog read-mode adapter must not take
@@ -97,9 +97,10 @@ No new packages are required.
   the changed allowed input fields + expectedVersion, never echo snapshot or
   the complete response. Obsolete stops are marked applicable=false, and
   ambiguous logical address selections are flagged rather than silently chosen.
-- No new public endpoint name: getDraftDetails is an internal method; the
-  project API contract will determine how GET /orders/:id dispatches to full
-  draft vs non-draft detail. No controller registration in this package.
+- getDraftDetails remains a draft-only internal method. CUS-015 dispatches
+  through getOrderDetails: DRAFT keeps this projection; other statuses use
+  readProgressedOrderDetails to return safe saved request details and recorded
+  milestones. Quote and financial summaries and lifecycle actions are pending.
 
 
 ## Stage 4B update operation (retained)

@@ -1,10 +1,11 @@
 import { HttpStatus } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { PermissionRegistry as P } from '../../permissions/permission-registry.js';
 import { PermissionScope } from '../../roles/permission-scope.enum.js';
 import { RoleCode } from '../../roles/role-code.enum.js';
 import type { RolesService } from '../../roles/roles.service.js';
@@ -60,6 +61,7 @@ function setup() {
     findOne: vi.fn(),
   };
   const manager = {
+    queryRunner: { isTransactionActive: true },
     getRepository: vi.fn().mockReturnValue(transactionRepository),
     query: vi.fn().mockResolvedValue([{ value: '7' }]),
   };
@@ -73,6 +75,7 @@ function setup() {
   const users = { findByAuth0Id: vi.fn().mockResolvedValue(customer) };
   const roles = {
     getPermissionScope: vi.fn().mockResolvedValue(PermissionScope.OWN),
+    lockPermissionScope: vi.fn().mockResolvedValue(PermissionScope.OWN),
   };
   const catalog = {
     resolveDraftPolicy: vi.fn(),
@@ -356,6 +359,89 @@ describe('OrdersService draft creation and customer reads', () => {
         },
       }),
     );
+  });
+
+  it('authorizes quote-history reads with quotes.read OWN rather than quotes.request', async () => {
+    ctx.repository.findOne.mockResolvedValue({
+      id: ORDER,
+      customerId: CUSTOMER,
+    });
+
+    await expect(
+      ctx.service.getOwnedQuoteOrderReference(
+        identity,
+        ORDER,
+        P.QUOTES_READ.code,
+      ),
+    ).resolves.toEqual({ orderId: ORDER, customerId: CUSTOMER });
+
+    expect(ctx.roles.getPermissionScope).toHaveBeenCalledWith(
+      5,
+      P.QUOTES_READ.code,
+    );
+    expect(ctx.repository.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: ORDER, customerId: CUSTOMER },
+        select: { id: true, customerId: true },
+      }),
+    );
+  });
+
+  it('locks an awaiting-approval order under quotes.reject OWN before quote rejection', async () => {
+    ctx.manager.queryRunner = { isTransactionActive: true };
+    ctx.transactionRepository.findOne.mockResolvedValue({
+      ...saved,
+      status: OrderStatus.AWAITING_APPROVAL,
+      version: 6,
+      acceptedQuoteId: null,
+    });
+
+    await expect(
+      ctx.service.lockOwnedQuoteOrderForReject(
+        identity,
+        ORDER,
+        6,
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).resolves.toEqual({
+      orderId: ORDER,
+      customerId: CUSTOMER,
+      version: 6,
+      status: OrderStatus.AWAITING_APPROVAL,
+    });
+
+    expect(ctx.roles.lockPermissionScope).toHaveBeenCalledWith(
+      ctx.manager,
+      5,
+      P.QUOTES_REJECT.code,
+    );
+    expect(ctx.transactionRepository.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: ORDER, customerId: CUSTOMER },
+        lock: { mode: 'pessimistic_write' },
+      }),
+    );
+  });
+
+  it('does not allow quote rejection after the order leaves AWAITING_APPROVAL', async () => {
+    ctx.manager.queryRunner = { isTransactionActive: true };
+    ctx.transactionRepository.findOne.mockResolvedValue({
+      ...saved,
+      status: OrderStatus.DRAFT,
+      version: 1,
+      acceptedQuoteId: null,
+    });
+
+    await expect(
+      ctx.service.lockOwnedQuoteOrderForReject(
+        identity,
+        ORDER,
+        1,
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toMatchObject({
+      code: 'QUOTE_ORDER_NOT_AWAITING_APPROVAL',
+    });
   });
 
   it('filters and paginates My Orders inside the database under the same owner', async () => {

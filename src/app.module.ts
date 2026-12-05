@@ -16,6 +16,7 @@ import { AdminModule } from './admin/admin.module.js';
 import { StaffOnboardingModule } from './staff-onboarding/bootstrap.service.js';
 import { PricingModule } from './modules/pricing/pricing.module.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { QuotesModule } from './modules/quotes/quotes.module.js';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { OrdersModule } from './orders/orders.module.js';
     StaffOnboardingModule,
     OrdersModule,
     PricingModule,
+    QuotesModule,
   ],
   controllers: [AppController],
 })

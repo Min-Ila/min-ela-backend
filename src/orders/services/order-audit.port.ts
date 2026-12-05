@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import type { OrderEntity } from '../entities/order.entity.js';
+import type { OrderStatus } from '../enums/order-status.enum.js';
 
 export const ORDER_AUDIT_PORT = Symbol('ORDER_AUDIT_PORT');
 
@@ -32,6 +33,11 @@ export type DraftAuditEvent = DraftAuditContext &
         after: DraftAuditReference;
       }
     | { action: 'DRAFT_DELETED'; before: DraftAuditReference; after: null }
+    | {
+        action: 'ORDER_QUOTE_ISSUED';
+        before: DraftAuditReference & { status: OrderStatus.DRAFT };
+        after: DraftAuditReference & { status: OrderStatus.AWAITING_APPROVAL };
+      }
     | {
         action: 'DRAFT_RESTARTED';
         before: DraftAuditReference;

@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 
+import type { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type { ElevatorType } from '../../geography/constants/address.enums.js';
 
@@ -23,13 +24,19 @@ interface QuoteStop {
   readonly elevatorType: ElevatorType;
 }
 
-/** Proposed owner-supplied projection for this command. No direct Orders reads in Quotes. */
-export interface QuoteOrderFacts {
+/** Authorization-only reference, including on idempotent replay. */
+export interface QuoteOrderReference {
   readonly orderId: string;
   readonly customerId: string;
+}
+
+/** Orders-owned projection for new issuance. No direct Orders reads in Quotes. */
+export interface QuoteOrderFacts extends QuoteOrderReference {
   readonly version: number;
+  readonly status: OrderStatus.DRAFT | OrderStatus.AWAITING_APPROVAL;
   readonly serviceId: number;
   readonly serviceSlug: string;
+  /** Orders-local readiness only; not a resource or commercial-policy guarantee. */
   readonly submissionReady: boolean;
   readonly tripFlow: 'SINGLE_TRIP' | 'CONSULTATION';
   readonly hasAdditionalServices: boolean;
@@ -39,14 +46,27 @@ export interface QuoteOrderFacts {
 }
 
 export interface QuoteOrderSource {
-  /** Authorize quote creation in OWN scope and verify the current account and order identity. */
-  readOwned(orderId: string, identity: JwtIdentity): Promise<QuoteOrderFacts>;
+  /** Authorize the current owner before replay, independently of order state/version. */
+  readOwned(
+    orderId: string,
+    identity: JwtIdentity,
+    manager: EntityManager,
+  ): Promise<QuoteOrderReference>;
 
-  /** Reauthorize and validate expectedVersion and submission readiness under the owning order lock. */
+  /** Validate current facts only for new issuance, in a short transaction before routing. */
+  readIssuable(command: IssueFurnitureQuote): Promise<QuoteOrderFacts>;
+
+  /** Reauthorize and validate expectedVersion and readiness under the owning order lock. */
   lockIssuable(
     command: IssueFurnitureQuote,
     manager: EntityManager,
   ): Promise<QuoteOrderFacts>;
+
+  /** Called after quote/lines are persisted; atomically records the order transition. */
+  markIssued(
+    command: IssueFurnitureQuote,
+    manager: EntityManager,
+  ): Promise<number>;
 }
 
 export type QuoteTaxTreatment =

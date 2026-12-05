@@ -1,0 +1,392 @@
+import type { DataSource, EntityManager } from 'typeorm';
+import { describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../../audit/audit.service.js';
+import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
+import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { ElevatorType } from '../../geography/constants/address.enums.js';
+import type { RoutingService } from '../../geography/services/routing.service.js';
+import {
+  IdempotencyKeyEntity,
+  IdempotencyStatus,
+} from '../../idempotency/idempotency-key.entity.js';
+import { IdempotencyService } from '../../idempotency/idempotency.service.js';
+import { OrderStatus } from '../../orders/enums/order-status.enum.js';
+import { OrderQuoteReader } from '../../orders/services/order-quote-reader.js';
+import type { FurnitureQuoteOrderFacts } from '../../orders/services/order-quote-reader.types.js';
+import type { OrdersService } from '../../orders/services/orders.service.js';
+import type {
+  PricingCalculationResult,
+  PricingService,
+} from '../pricing/pricing.service.js';
+import type {
+  QuoteIssuancePolicy,
+  QuoteOrderSource,
+} from './furniture-quote.contract.js';
+import { QuoteEntity } from './entities/quote.entity.js';
+import { QuoteLineEntity } from './entities/quote-line.entity.js';
+import { FurnitureQuoteIssuance } from './furniture-quote-issuance.js';
+
+const customerId = '00000000-0000-4000-8000-000000000001';
+const orderId = '00000000-0000-4000-8000-000000000002';
+const requestId = '00000000-0000-4000-8000-000000000003';
+const identity: JwtIdentity = {
+  auth0Id: 'auth0|customer',
+  clientId: 'client',
+  issuedAt: 1,
+  expiresAt: 2,
+  tokenBinding: 'a'.repeat(64),
+};
+const command = {
+  identity,
+  orderId,
+  expectedVersion: 5,
+  requestId,
+  idempotencyKey: 'same-key',
+};
+const facts: FurnitureQuoteOrderFacts = {
+  orderId,
+  customerId,
+  version: 5,
+  status: OrderStatus.DRAFT,
+  serviceId: 3,
+  serviceSlug: 'furniture-moving',
+  submissionReady: true,
+  tripFlow: 'SINGLE_TRIP',
+  hasAdditionalServices: false,
+  origin: {
+    stopId: '00000000-0000-4000-8000-000000000004',
+    latitude: 33.5,
+    longitude: 36.3,
+    floorNo: 1,
+    elevatorType: ElevatorType.NONE,
+  },
+  destination: {
+    stopId: '00000000-0000-4000-8000-000000000005',
+    latitude: 33.6,
+    longitude: 36.3,
+    floorNo: 2,
+    elevatorType: ElevatorType.PASSENGER,
+  },
+  movingWindow: {
+    startAt: '2098-12-01T10:00:00.000Z',
+    endAt: '2098-12-01T12:00:00.000Z',
+  },
+};
+
+function setup(replay: boolean = false) {
+  const asOf = new Date('2026-12-04T10:00:00Z');
+  const quotes = {
+    findOne: vi.fn().mockResolvedValue(null),
+    findOneBy: vi.fn().mockResolvedValue(null),
+    insert: vi.fn(),
+  };
+  const manager = {
+    queryRunner: { isTransactionActive: true },
+    query: vi.fn().mockResolvedValue([{ asOf }]),
+    getRepository: vi.fn().mockImplementation((entity) => {
+      if (entity !== QuoteEntity) throw new Error('Unexpected repository');
+      return quotes;
+    }),
+    insert: vi.fn(),
+  } as unknown as EntityManager;
+  const dataSource = {
+    transaction: vi.fn(
+      async (
+        first: string | ((manager: EntityManager) => Promise<unknown>),
+        second?: (manager: EntityManager) => Promise<unknown>,
+      ) => {
+        const work = typeof first === 'function' ? first : second;
+        if (!work) throw new Error('Missing transaction callback');
+        return work(manager);
+      },
+    ),
+  };
+  const orders = {
+    getOwnedQuoteOrderReference: vi
+      .fn()
+      .mockResolvedValue({ orderId, customerId }),
+    getFurnitureMovingQuoteOrderFacts: vi.fn().mockResolvedValue(facts),
+    markFurnitureQuoteIssued: vi.fn().mockResolvedValue(6),
+  };
+  // Compile-time compatibility and runtime use of the actual Orders provider.
+  const source: QuoteOrderSource = new OrderQuoteReader(
+    orders as unknown as OrdersService,
+    dataSource as unknown as DataSource,
+  );
+  const idempotency = new IdempotencyService();
+  const responseBody = { quoteId: 'previously-issued-quote', orderId };
+  const begin = vi
+    .spyOn(idempotency, 'begin')
+    .mockImplementation(async (_manager, request) =>
+      Object.assign(new IdempotencyKeyEntity(), {
+        requestHash: request.requestHash,
+        status: replay
+          ? IdempotencyStatus.COMPLETED
+          : IdempotencyStatus.IN_PROGRESS,
+        userId: replay ? customerId : null,
+        responseStatus: replay ? 201 : null,
+        responseBody: replay ? responseBody : null,
+      }),
+    );
+  const routing = {
+    getRoute: vi.fn().mockRejectedValue(new Error('route unavailable')),
+  };
+  const pricing = { calculate: vi.fn(), calculateTax: vi.fn() };
+  const complete = vi
+    .spyOn(idempotency, 'complete')
+    .mockResolvedValue(undefined);
+  const policy = { resolve: vi.fn() } satisfies QuoteIssuancePolicy;
+  const service = new FurnitureQuoteIssuance(
+    dataSource as unknown as DataSource,
+    source,
+    routing as unknown as RoutingService,
+    pricing as unknown as PricingService,
+    policy,
+    new AuditService(),
+    idempotency,
+  );
+  return {
+    service,
+    orders,
+    begin,
+    routing,
+    pricing,
+    policy,
+    responseBody,
+    dataSource,
+    manager,
+    quotes,
+    complete,
+    asOf,
+  };
+}
+
+function enableSuccessfulPricing(ctx: ReturnType<typeof setup>) {
+  const asOf = ctx.asOf.toISOString();
+  const floor = {
+    floorNo: 0,
+    billableFloors: 0,
+    elevatorType: ElevatorType.NONE,
+  };
+  const priced: Extract<
+    PricingCalculationResult,
+    { serviceSlug: 'furniture-moving' }
+  > = {
+    serviceSlug: 'furniture-moving',
+    asOf,
+    rateSources: [
+      {
+        scope: 'SERVICE',
+        priority: 4,
+        rate: {
+          id: 'test-rate',
+          rateType: 'FURNITURE_TRIP_BASE',
+          pricingUnit: 'PER_TRIP',
+          amount: '1000.0000',
+          currencyCode: 'SYP',
+          serviceId: 3,
+          packageId: null,
+          deliveryZoneId: null,
+          componentId: null,
+          effectiveFrom: ctx.asOf,
+          effectiveTo: null,
+        },
+      },
+    ],
+    breakdown: {
+      service: { id: 3, slug: 'furniture-moving' },
+      currencyCode: 'SYP',
+      tripCount: 1,
+      distance: { meters: '1000', kilometers: '1' },
+      origin: floor,
+      destination: floor,
+      exactSubtotal: '1000',
+      subtotal: '1000.00',
+      charges: [
+        {
+          kind: 'TRIP_BASE',
+          rateType: 'FURNITURE_TRIP_BASE',
+          rateId: 'test-rate',
+          pricingUnit: 'PER_TRIP',
+          quantity: '1',
+          appliedRate: '1000.0000',
+          exactAmount: '1000',
+        },
+      ],
+    },
+  };
+  ctx.routing.getRoute.mockResolvedValue({
+    distanceMeters: 1000,
+    durationSeconds: 100,
+  });
+  ctx.pricing.calculate.mockResolvedValue(priced);
+  ctx.policy.resolve.mockResolvedValue({
+    rounding: 'DEVELOPMENT_HALF_UP',
+    expiresAt: new Date(ctx.asOf.getTime() + 300000),
+    taxByChargeKind: { TRIP_BASE: { classification: 'NON_TAXABLE' } },
+  });
+  ctx.pricing.calculateTax.mockImplementation(({ lines }) => ({
+    currencyCode: 'SYP',
+    asOf,
+    lines,
+  }));
+}
+
+describe('Furniture quote issuance — Orders reader integration', () => {
+  it('replays an authorized result without requiring an issuable draft or routing', async () => {
+    const ctx = setup(true);
+    ctx.orders.getFurnitureMovingQuoteOrderFacts.mockRejectedValue(
+      new Error('order already progressed'),
+    );
+    expect(await ctx.service.issue(command)).toEqual(ctx.responseBody);
+    expect(ctx.orders.getOwnedQuoteOrderReference).toHaveBeenCalledWith(
+      identity,
+      orderId,
+      undefined,
+      ctx.manager,
+    );
+    expect(ctx.begin).toHaveBeenCalledTimes(1);
+    expect(ctx.orders.getFurnitureMovingQuoteOrderFacts).not.toHaveBeenCalled();
+    expect(ctx.routing.getRoute).not.toHaveBeenCalled();
+    expect(ctx.orders.markFurnitureQuoteIssued).not.toHaveBeenCalled();
+  });
+
+  it('revalidates the expected version and reads the exact trusted stop facts for a new attempt', async () => {
+    const ctx = setup();
+    await expect(ctx.service.issue(command)).rejects.toThrow(
+      'route unavailable',
+    );
+    expect(ctx.orders.getFurnitureMovingQuoteOrderFacts).toHaveBeenCalledWith(
+      identity,
+      orderId,
+      command.expectedVersion,
+      ctx.manager,
+    );
+    expect(ctx.routing.getRoute).toHaveBeenCalledWith(
+      facts.origin,
+      facts.destination,
+    );
+    expect(ctx.pricing.calculate).not.toHaveBeenCalled();
+  });
+
+  it('blocks stale order facts before routing', async () => {
+    const ctx = setup();
+    ctx.orders.getFurnitureMovingQuoteOrderFacts.mockResolvedValue({
+      ...facts,
+      version: 6,
+    });
+    await expect(ctx.service.issue(command)).rejects.toMatchObject({
+      code: 'ORDER_VERSION_CONFLICT',
+    });
+    expect(ctx.routing.getRoute).not.toHaveBeenCalled();
+  });
+
+  it('blocks changed ownership between authorization and the initial facts read', async () => {
+    const ctx = setup();
+    ctx.orders.getFurnitureMovingQuoteOrderFacts.mockResolvedValue({
+      ...facts,
+      customerId: requestId,
+    });
+    await expect(ctx.service.issue(command)).rejects.toMatchObject({
+      code: 'QUOTE_ORDER_INVALID',
+    });
+    expect(ctx.routing.getRoute).not.toHaveBeenCalled();
+  });
+
+  it('does not even look up a replay when ownership is denied', async () => {
+    const ctx = setup(true);
+    ctx.orders.getOwnedQuoteOrderReference.mockRejectedValue(
+      new BusinessException('ORDER_NOT_FOUND', 'Order was not found', 404),
+    );
+    await expect(ctx.service.issue(command)).rejects.toMatchObject({
+      code: 'ORDER_NOT_FOUND',
+    });
+    expect(ctx.begin).not.toHaveBeenCalled();
+    expect(ctx.routing.getRoute).not.toHaveBeenCalled();
+  });
+
+  it('persists against the post-transition version and completes idempotency only after Orders marks issuance', async () => {
+    const ctx = setup();
+    enableSuccessfulPricing(ctx);
+    const result = await ctx.service.issue(command);
+    expect(result.baseOrderVersion).toBe(6);
+    expect(ctx.quotes.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId,
+        baseOrderVersion: 6,
+        requestSnapshot: expect.objectContaining({ base_order_version: 6 }),
+        requestHash: result.requestHash,
+      }),
+    );
+    expect(ctx.manager.insert).toHaveBeenCalledWith(
+      QuoteLineEntity,
+      expect.any(Array),
+    );
+    expect(ctx.orders.markFurnitureQuoteIssued).toHaveBeenCalledWith(
+      identity,
+      orderId,
+      5,
+      requestId,
+      ctx.manager,
+    );
+    expect(
+      ctx.orders.markFurnitureQuoteIssued.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(ctx.quotes.insert.mock.invocationCallOrder[0]);
+    expect(ctx.complete.mock.invocationCallOrder[0]).toBeGreaterThan(
+      ctx.orders.markFurnitureQuoteIssued.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('fails closed when the tax policy has not classified a priced charge', async () => {
+    const ctx = setup();
+    enableSuccessfulPricing(ctx);
+    ctx.policy.resolve.mockResolvedValue({
+      rounding: 'DEVELOPMENT_HALF_UP',
+      expiresAt: new Date(ctx.asOf.getTime() + 525600 * 60_000),
+      taxByChargeKind: {
+        TRIP_BASE: { classification: 'UNKNOWN' },
+      },
+    });
+
+    await expect(ctx.service.issue(command)).rejects.toMatchObject({
+      code: 'QUOTE_TAX_POLICY_REQUIRED',
+      status: 422,
+    });
+
+    expect(ctx.pricing.calculateTax).not.toHaveBeenCalled();
+    expect(ctx.quotes.insert).not.toHaveBeenCalled();
+    expect(ctx.manager.insert).not.toHaveBeenCalled();
+    expect(ctx.orders.markFurnitureQuoteIssued).not.toHaveBeenCalled();
+    expect(ctx.complete).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the policy omits a priced charge kind', async () => {
+    const ctx = setup();
+    enableSuccessfulPricing(ctx);
+    ctx.policy.resolve.mockResolvedValue({
+      rounding: 'DEVELOPMENT_HALF_UP',
+      expiresAt: new Date(ctx.asOf.getTime() + 525600 * 60_000),
+      taxByChargeKind: {},
+    });
+
+    await expect(ctx.service.issue(command)).rejects.toMatchObject({
+      code: 'QUOTE_TAX_POLICY_REQUIRED',
+      status: 422,
+    });
+
+    expect(ctx.pricing.calculateTax).not.toHaveBeenCalled();
+    expect(ctx.quotes.insert).not.toHaveBeenCalled();
+    expect(ctx.orders.markFurnitureQuoteIssued).not.toHaveBeenCalled();
+  });
+
+  it('fails issuance before idempotency completion if the transition returns a different version', async () => {
+    const ctx = setup();
+    enableSuccessfulPricing(ctx);
+    ctx.orders.markFurnitureQuoteIssued.mockResolvedValue(5);
+    await expect(ctx.service.issue(command)).rejects.toMatchObject({
+      code: 'ORDER_VERSION_CONFLICT',
+    });
+    expect(ctx.complete).not.toHaveBeenCalled();
+  });
+});

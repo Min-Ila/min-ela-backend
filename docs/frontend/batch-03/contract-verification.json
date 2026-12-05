@@ -2,29 +2,35 @@
   "formatVersion": 1,
   "target": {
     "file": "openapi.target.json",
-    "operations": 101,
+    "paths": 92,
+    "operations": 106,
+    "schemas": 153,
     "adminOperations": 51,
-    "uniqueOperationIds": 101,
+    "uniqueOperationIds": 106,
     "unresolvedReferences": [],
-    "componentsSha256": "ef5e86b060da87b495d4dbd3db431cb40a7654f6cc146c87ce3e47c7369ca624"
+    "componentsSha256": "96b7c6b2456c17e29a3eb8231db025f4445846a742f553e0b1b8d2c676f6835b"
   },
   "controlled": {
     "file": "openapi.controlled.json",
-    "operations": 101,
+    "paths": 92,
+    "operations": 106,
+    "schemas": 109,
     "adminOperations": 51,
-    "uniqueOperationIds": 101,
+    "uniqueOperationIds": 106,
     "unresolvedReferences": []
   },
   "current": {
     "file": "openapi.current.json",
-    "operations": 64,
+    "paths": 58,
+    "operations": 69,
+    "schemas": 102,
     "adminOperations": 30,
-    "uniqueOperationIds": 64,
+    "uniqueOperationIds": 69,
     "unresolvedReferences": []
   },
   "postman": {
     "file": "postman_collection.json",
-    "requests": 102
+    "requests": 107
   },
   "comparison": {
     "basis": "Repository target compared with generated controlled and default Nest OpenAPI and repository Postman.",
@@ -3817,7 +3823,7 @@
     {
       "method": "GET",
       "path": "/v1/orders/{orderId}",
-      "operationId": "OrdersController_getDraftDetails_v1",
+      "operationId": "OrdersController_getOrderDetails_v1",
       "mountedByDefault": true,
       "permission": "orders.read OWN",
       "role": null,
@@ -3834,6 +3840,7 @@
       "successResponseFields": {
         "200": [
           "addresses",
+          "allowedActions",
           "boxQuantity",
           "contacts",
           "createdAt",
@@ -3841,9 +3848,11 @@
           "extraComponentCodes",
           "id",
           "inspectionRequested",
+          "milestones",
           "orderNumber",
           "packageId",
           "propertyDetails",
+          "requestDetails",
           "requirements",
           "serviceId",
           "status",
@@ -3860,12 +3869,11 @@
         "400",
         "401",
         "403",
-        "404",
-        "409"
+        "404"
       ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
-      "targetOperationSha256": "7ea1613a849eb409f431def8d51b334b07b7740c50d8b2fe26cf27523f562f80",
+      "targetOperationSha256": "cbd94349bd4c0491184da2ae832ce84527abc98ff85e4229ac970419135668eb",
       "postmanRequests": [
         "Get draft details"
       ]
@@ -3924,6 +3932,211 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/v1/orders/{orderId}/quotes",
+      "operationId": "QuotesController_list_v1",
+      "mountedByDefault": true,
+      "permission": "quotes.read OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [],
+      "successResponseFields": {
+        "200": []
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "f2129e183515562f9db07d9efc26a61febd20ce4788c0bf0a65d101378f17c5e",
+      "postmanRequests": [
+        "List order quotes"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/orders/{orderId}/quotes",
+      "operationId": "QuotesController_issue_v1",
+      "mountedByDefault": true,
+      "permission": "quotes.request OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [
+        "expectedVersion"
+      ],
+      "successResponseFields": {
+        "201": [
+          "agreementSummary",
+          "allowedActions",
+          "baseOrderVersion",
+          "currencyCode",
+          "depositTotal",
+          "discountTotal",
+          "expiresAt",
+          "grandTotal",
+          "id",
+          "lines",
+          "orderId",
+          "quoteNo",
+          "quoteType",
+          "requestHash",
+          "serviceTotal",
+          "status",
+          "subtotal",
+          "surchargeTotal",
+          "taxTotal"
+        ]
+      },
+      "targetStatusCodes": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "503"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "f14475a32608d77634fb35f0414cd7a6848ee527accc31c139489fbe2afd9b7c",
+      "postmanRequests": [
+        "Request Furniture Moving quote"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/orders/{orderId}/quotes/{quoteId}",
+      "operationId": "QuotesController_get_v1",
+      "mountedByDefault": true,
+      "permission": "quotes.read OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [],
+      "successResponseFields": {
+        "200": [
+          "agreementSummary",
+          "allowedActions",
+          "baseOrderVersion",
+          "currencyCode",
+          "depositTotal",
+          "discountTotal",
+          "expiresAt",
+          "grandTotal",
+          "id",
+          "lines",
+          "orderId",
+          "quoteNo",
+          "quoteType",
+          "requestHash",
+          "serviceTotal",
+          "status",
+          "subtotal",
+          "surchargeTotal",
+          "taxTotal"
+        ]
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "ecb8d78a6f61fdbb15ee03b14e41f64989d8ed1b82f68a8735eb4c904a347cf1",
+      "postmanRequests": [
+        "Get one order quote"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/orders/{orderId}/quotes/{quoteId}/reject",
+      "operationId": "QuotesController_reject_v1",
+      "mountedByDefault": true,
+      "permission": "quotes.reject OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [
+        "expectedVersion",
+        "reason"
+      ],
+      "successResponseFields": {
+        "200": [
+          "agreementSummary",
+          "allowedActions",
+          "baseOrderVersion",
+          "currencyCode",
+          "depositTotal",
+          "discountTotal",
+          "expiresAt",
+          "grandTotal",
+          "id",
+          "lines",
+          "orderId",
+          "quoteNo",
+          "quoteType",
+          "requestHash",
+          "serviceTotal",
+          "status",
+          "subtotal",
+          "surchargeTotal",
+          "taxTotal"
+        ]
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "bd2c6f95f6517fb46f5ddc427af8c6c0fa55e280be889c6598e14f7257d7854d",
+      "postmanRequests": [
+        "Reject active quote"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/v1/orders/{orderId}/restart",
       "operationId": "OrdersController_restartDraft_v1",
@@ -3967,6 +4180,40 @@
       "targetOperationSha256": "9f8ca83d666d4318f5e9a97a01091ffdacf210a2016e336470e017bf6f5d24bd",
       "postmanRequests": [
         "Restart disposable draft"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/orders/{orderId}/timeline",
+      "operationId": "OrdersController_getOrderTimeline_v1",
+      "mountedByDefault": true,
+      "permission": "orders.read OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [],
+      "successResponseFields": {
+        "200": []
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "4edccbe6f036ace61f20b9137627686b0301f9e15c9c04acfc6c3bcdb456d8ce",
+      "postmanRequests": [
+        "Get my order timeline"
       ]
     },
     {

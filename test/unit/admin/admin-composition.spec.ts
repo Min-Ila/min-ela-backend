@@ -154,14 +154,14 @@ describe('Admin module composition', () => {
     ).toEqual([]);
   });
 
-  it('keeps the three RBAC handlers outside the unchanged production route inventory', async () => {
+  it('keeps the three RBAC handlers outside the default route inventory', async () => {
     expect(await collectControllers(RolesModule)).toEqual(new Set());
     expect(await collectControllers(PermissionsModule)).toEqual(new Set());
 
     const controllers = await collectControllers(AppModule);
     expect(controllers.has(RolesController)).toBe(false);
     expect(controllers.has(PermissionsController)).toBe(false);
-    expect(countOperations(controllers)).toEqual({ all: 64, admin: 30 });
+    expect(countOperations(controllers)).toEqual({ all: 69, admin: 30 });
     expect(countOperations([RolesController, PermissionsController])).toEqual({
       all: 3,
       admin: 3,
@@ -313,6 +313,6 @@ describe('Admin module composition', () => {
           methods.includes(method),
         ),
       ),
-    ).toHaveLength(64);
+    ).toHaveLength(69);
   });
 });
