@@ -10,6 +10,7 @@ import {
   orderAssessmentRequestedAudit,
   orderAssessmentQuoteIssuedAudit,
   orderConfirmedAudit,
+  orderDemoExecutionAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
@@ -161,6 +162,13 @@ const auditEventSchema = z
     orderAssessmentRequestedAudit.extend(businessEvent),
     orderAssessmentQuoteIssuedAudit.extend(assessmentSystemEvent),
     orderConfirmedAudit.extend(businessEvent),
+    orderDemoExecutionAudit.extend({
+      ...assessmentSystemEvent,
+      principal: z.strictObject({
+        type: z.literal(WorkflowActorType.SYSTEM),
+        actorRef: z.literal('development-order-execution'),
+      }),
+    }),
     priceRateCreatedAudit.extend(businessEvent),
     priceRateReplacedAudit.extend(businessEvent),
     quoteIssuedAudit.extend(businessEvent),

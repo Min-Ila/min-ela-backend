@@ -76,6 +76,16 @@ export const orderAssessmentQuoteIssuedAudit = z.strictObject({
     assessmentSource: z.literal('DEVELOPMENT_SIMULATED'),
   }),
 });
+export const orderDemoExecutionAudit = z.strictObject({
+  action: z.literal('ORDER_DEMO_EXECUTION_ADVANCED'),
+  entityType: z.literal('order'),
+  entityId: uuid,
+  beforeValue: draft,
+  afterValue: draft.extend({
+    executionSource: z.literal('DEVELOPMENT_SIMULATED'),
+    storageSimulatedCompletedAt: timestamp.optional(),
+  }),
+});
 export const priceRateCreatedAudit = z.strictObject({
   action: z.literal('PRICE_RATE_CREATED'),
   entityType: z.literal('price_rate'),

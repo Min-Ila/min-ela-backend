@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { demoExecutionSchema } from './demo-order-execution.js';
 import { boxCalculatorSnapshotSchema } from '../box-calculator/box-calculator-estimator.js';
 import { isStorageDate } from '../validators/draft-storage.js';
 
@@ -25,6 +26,7 @@ const schema = z
     schema_version: z.union([z.literal(1), z.literal(2)]),
     inspectionRequested: z.boolean().optional(),
     boxCalculator: boxCalculatorSnapshotSchema.optional(),
+    demoExecution: demoExecutionSchema.optional(),
     // Server-owned record, never writable by a draft DTO.
     demoAssessment: z
       .discriminatedUnion('status', [

@@ -62,6 +62,15 @@ export type DraftAuditEvent =
           }
       ))
   | {
+      action: 'ORDER_DEMO_EXECUTION_ADVANCED';
+      operationId: string;
+      before: DraftAuditReference;
+      after: DraftAuditReference & {
+        executionSource: 'DEVELOPMENT_SIMULATED';
+        storageSimulatedCompletedAt?: string;
+      };
+    }
+  | {
       action: 'ORDER_ASSESSMENT_QUOTE_ISSUED';
       operationId: string;
       before: DraftAuditReference & {

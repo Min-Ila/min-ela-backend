@@ -19,6 +19,7 @@ import {
   orderAssessmentRequestedAudit,
   orderAssessmentQuoteIssuedAudit,
   orderConfirmedAudit,
+  orderDemoExecutionAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
@@ -706,6 +707,7 @@ const commerceAudit = z.discriminatedUnion('action', [
   orderAssessmentRequestedAudit,
   orderAssessmentQuoteIssuedAudit,
   orderConfirmedAudit,
+  orderDemoExecutionAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
@@ -761,6 +763,19 @@ export function toAuditDetails(row: DetailRow): AuditDetails {
   };
   const changes = batchDetails(row, details);
   if (changes) return { ...details, changes };
+  if (
+    row.actorType === WorkflowActorType.SYSTEM &&
+    row.actorId === null &&
+    uuid.safeParse(row.operationId).success &&
+    row.purposeCode === null &&
+    row.actorRef === 'development-order-execution' &&
+    row.action === 'ORDER_DEMO_EXECUTION_ADVANCED' &&
+    row.eventVersion === 1
+  ) {
+    const demoChanges = commerceChanges(row);
+    if (demoChanges)
+      return { ...details, actorRef: row.actorRef, changes: demoChanges };
+  }
   if (
     row.actorType !== WorkflowActorType.USER ||
     !uuid.safeParse(row.actorId).success

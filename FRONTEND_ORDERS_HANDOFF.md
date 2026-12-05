@@ -109,6 +109,28 @@ listing can filter any known status. Maximum limit is 100.
 - Accepted quotes expose agreementSummary; otherwise it is null. Expired ACTIVE
   quotes are returned as EXPIRED on reads; the read does not mutate DB status.
 
+## Tracking after confirmation (T08)
+
+- After CUS-019 returns CONFIRMED, poll the existing
+  `GET /v1/orders/:orderId` and `GET /v1/orders/:orderId/timeline`
+  approximately every 3–5 seconds. My Orders uses the existing GET list.
+  Render the status returned by the backend; do not POST or PATCH a status,
+  infer a state from appointment dates, or advance state locally.
+- In the opt-in isolated demonstration, new confirmed orders advance through
+  SCHEDULED and IN_PROGRESS, then RETURN_INSPECTION only for box-bearing
+  services, then COMPLETED. Each phase lasts at least 15 seconds; optional
+  storage adds another 15 seconds. Timing can be slightly longer due to polling.
+  Older confirmations do not automatically enter this sequence.
+- Timeline events are persisted chronological transitions. When storage is
+  included in the demonstration, its simulated completion is projected as
+  STORAGE_COMPLETED and milestones.storageCompletedAt with the demo flag
+  enabled. The actual staff completion fields are not modified.
+- Stop active polling at COMPLETED/CLOSED/CANCELLED. COMPLETED does not mean
+  payment collected, deposit refunded or all obligations settled. No invoice,
+  payment or refund is created by this increment; closure is separate.
+- This is a compressed development simulation for isolated test data, not the
+  execution of real bookings. No DTO or URL change is necessary.
+
 ## Customer inspection (CUS-024, Furniture Moving)
 
 - Save the draft with `inspectionRequested: true`, both addresses, the moving

@@ -86,7 +86,33 @@ REJECT when enabled; estimate and expired quotes cannot be accepted.
   development database, never copy those records into production.
 - Actual inspection/reporting, storage execution and actual resource
   orchestration remain separate work. This does not claim production booking
-  readiness or implement execution after confirmation.
+  readiness. See the isolated development execution behavior below.
 
 Refresh Swagger at /docs with the flag enabled. Static default OpenAPI artifacts
 remain unchanged; the enabled Swagger includes CUS-019 and ACCEPT.
+
+## T08 — isolated development order execution
+
+New acceptances through CUS-019 atomically store a private demo execution
+record bound to the accepted quote, order version and agreed scope. Existing
+orders without that record are deliberately not adopted. No customer endpoint
+changes status. The opt-in worker polls every 3 seconds, spending at least 15
+seconds in each stage (an extra 15 seconds before completion when temporary
+storage is requested). It is independent of the actual booked calendar and
+only provides a compressed demonstration of the future operational workflow.
+
+- Furniture Moving: CONFIRMED → SCHEDULED → IN_PROGRESS → COMPLETED.
+- Box Rental, Box Rental + Moving and Full Moving with boxes: CONFIRMED →
+  SCHEDULED → IN_PROGRESS → RETURN_INSPECTION → COMPLETED.
+- Full Moving without boxes follows the Furniture Moving state sequence.
+- Each transition commits versioned order status, status history and a typed
+  SYSTEM audit event together. The source is DEVELOPMENT_SIMULATED, not a
+  staff actor. Row locks and the persisted marker prevent duplicate or stale
+  transitions; restart resumes one step at a time.
+- Simulated storage completion is preserved in the private record and
+  projected only in enabled demo reads, never written to the actual
+  Operations-owned storage completion fields. No staff account, vehicle,
+  allocation, invoice, cash collection or deposit settlement is fabricated.
+- COMPLETED is simulated service completion, not a financial clearance.
+  CLOSED and rating remain separate work. Never use these records in
+  production or represent them as actual service execution.

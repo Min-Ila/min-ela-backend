@@ -206,6 +206,17 @@ export function assessmentSystemAuditContext(operationId: string) {
   };
 }
 
+export function demoExecutionSystemAuditContext(operationId: string) {
+  return {
+    principal: {
+      type: WorkflowActorType.SYSTEM,
+      actorRef: 'development-order-execution',
+    } as const,
+    operation: AuditCorrelation.fromOperation(operationId),
+    eventVersion: 1 as const,
+  };
+}
+
 export const catalogComponentFields = [
   'nameAr',
   'nameEn',

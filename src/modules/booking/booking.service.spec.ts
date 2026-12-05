@@ -279,6 +279,11 @@ describe('Customer booking command', () => {
       expect.any(Date),
       REQUEST,
       c.manager,
+      {
+        source: 'DEVELOPMENT_SIMULATED',
+        requiresReturnInspection: false,
+        storageRequested: false,
+      },
     );
     expect(c.complete).toHaveBeenCalledWith(
       c.manager,

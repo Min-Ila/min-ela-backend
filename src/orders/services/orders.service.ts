@@ -54,6 +54,11 @@ import {
 import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
 import { readDraftConfig } from './draft-request-config.js';
 import {
+  startDemoExecution,
+  demoStorageMilestone,
+  type DemoExecutionScope,
+} from './demo-order-execution.js';
+import {
   assessmentWindow,
   DEMO_ASSESSMENT_TRIP_COUNT,
   requireDemoAssessment,
@@ -332,6 +337,7 @@ export class OrdersService {
                 closedAt: true,
                 cancelledAt: true,
                 storageCompletedAt: true,
+                ...(this.demo?.isEnabled() ? { acceptedQuoteId: true } : {}),
               }
             : {}),
         },
@@ -354,6 +360,7 @@ export class OrdersService {
           manager,
           order,
           this.geography,
+          this.demo?.isEnabled() === true,
         );
         return { ...this.toSummary(order), ...details };
       }
@@ -387,7 +394,20 @@ export class OrdersService {
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
       const order = await manager.getRepository(OrderEntity).findOne({
         where: { id: orderId, customerId: customer.id },
-        select: { id: true, createdAt: true, storageCompletedAt: true },
+        select: {
+          id: true,
+          createdAt: true,
+          storageCompletedAt: true,
+          ...(this.demo?.isEnabled()
+            ? {
+                status: true,
+                version: true,
+                acceptedQuoteId: true,
+                completedAt: true,
+                requestConfig: true,
+              }
+            : {}),
+        },
       });
       if (!order) {
         throw new BusinessException(
@@ -396,7 +416,15 @@ export class OrdersService {
           HttpStatus.NOT_FOUND,
         );
       }
-      return readCustomerTimeline(manager, order);
+      const simulatedStorage =
+        this.demo?.isEnabled() && order.status === OrderStatus.COMPLETED
+          ? demoStorageMilestone(
+              order,
+              readDraftConfig(order.requestConfig).demoExecution,
+              true,
+            )
+          : undefined;
+      return readCustomerTimeline(manager, order, simulatedStorage);
     });
   }
 
@@ -1517,6 +1545,7 @@ export class OrdersService {
     confirmedAt: Date,
     requestId: string,
     manager: EntityManager,
+    demoScope?: DemoExecutionScope,
   ) {
     if (!manager.queryRunner?.isTransactionActive) {
       throw new Error('An active transaction is required');
@@ -1543,6 +1572,9 @@ export class OrdersService {
         HttpStatus.CONFLICT,
       );
     }
+    if (demoScope) this.demo?.assertEnabled();
+    if (demoScope && !this.demo?.isEnabled())
+      throw new Error('Demo execution unavailable');
     const next = {
       ...draftAuditReference(order),
       version: order.version + 1,
@@ -1562,6 +1594,19 @@ export class OrdersService {
         version: next.version,
         acceptedQuoteId: quoteId,
         confirmedAt,
+        ...(demoScope
+          ? {
+              requestConfig: {
+                ...readDraftConfig(order.requestConfig),
+                demoExecution: startDemoExecution(
+                  demoScope,
+                  quoteId,
+                  next.version,
+                  confirmedAt,
+                ),
+              },
+            }
+          : {}),
       },
     );
     if (updated.affected !== 1) throw versionConflict();

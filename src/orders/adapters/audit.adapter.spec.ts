@@ -28,7 +28,7 @@ const replacement = {
 const context = { actorId, requestId };
 const events: Exclude<
   DraftAuditEvent,
-  { action: 'ORDER_ASSESSMENT_QUOTE_ISSUED' }
+  { action: 'ORDER_ASSESSMENT_QUOTE_ISSUED' | 'ORDER_DEMO_EXECUTION_ADVANCED' }
 >[] = [
   { ...context, action: 'DRAFT_CREATED', before: null, after: before },
   { ...context, action: 'DRAFT_UPDATED', before, after: updated },

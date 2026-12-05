@@ -11,6 +11,7 @@ import {
 } from '../../idempotency/idempotency.service.js';
 import { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import { OrdersService } from '../../orders/services/orders.service.js';
+import { demoExecutionScope } from '../../orders/services/demo-order-execution.js';
 import { PermissionRegistry as P } from '../../permissions/permission-registry.js';
 import type {
   IssueFurnitureQuote,
@@ -148,6 +149,7 @@ export class BookingService {
             acceptedAt,
             input.requestId,
             manager,
+            demoExecutionScope(order, resourceConfirmation),
           );
           const result = { ...confirmed, agreementSummary };
           await this.idempotency.complete(

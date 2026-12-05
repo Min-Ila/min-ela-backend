@@ -174,3 +174,14 @@ allowances and permitted extras, not customer-supplied prices or trip/box
 counts. The selected package determines the two- or four-stop plan. Legacy
 packages requiring inspection and inactive packages cannot be quoted in this
 path. The existing atomic issuance and confirmation transitions apply.
+
+## Customer status progression (T08)
+
+The isolated development execution worker owns no HTTP route. Orders advances
+only persisted demo-marked confirmations, using a row lock and expected
+version/accepted-quote checks. The existing CUS-015 order detail, CUS-014 list
+and CUS-026 timeline read the committed states without causing mutations.
+Customer responses omit internal execution marker, actors and reasons.
+The demo storage milestone is a read-only projection while the flag is
+enabled. Actual storage fields and financial records remain untouched.
+See [booking](../modules/booking/README.md#t08--isolated-development-order-execution).

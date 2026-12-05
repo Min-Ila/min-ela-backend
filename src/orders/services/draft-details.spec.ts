@@ -1291,6 +1291,48 @@ describe('Customer order detail after DRAFT (CUS-015)', () => {
     );
   });
 
+  it.each([true, false])(
+    'projects only the flag-enabled simulated storage milestone (%s)',
+    async (enabled) => {
+      const ctx = setup('FURNITURE_MOVING', enabled);
+      const quoteId = '00000000-0000-4000-8000-000000000090';
+      ctx.orders.findOne.mockResolvedValue({
+        ...ctx.order,
+        status: OrderStatus.COMPLETED,
+        version: 9,
+        acceptedQuoteId: quoteId,
+        confirmedAt: now,
+        completedAt: now,
+        storageCompletedAt: null,
+        requestConfig: {
+          schema_version: 1,
+          demoExecution: {
+            source: 'DEVELOPMENT_SIMULATED',
+            quoteId,
+            status: OrderStatus.COMPLETED,
+            orderVersion: 9,
+            requiresReturnInspection: false,
+            storageRequested: true,
+            nextTransitionAt: null,
+            storageSimulatedCompletedAt: now.toISOString(),
+          },
+        },
+      });
+      const result = await ctx.service.getOrderDetails(identity, ORDER);
+      expect(result).toMatchObject({
+        status: OrderStatus.COMPLETED,
+        milestones: {
+          completedAt: now.toISOString(),
+          storageCompletedAt: enabled ? now.toISOString() : null,
+        },
+      });
+      expect(JSON.stringify(result)).not.toMatch(
+        /demoExecution|DEVELOPMENT_SIMULATED|storageCompletedBy|acceptedQuoteId/,
+      );
+      expect(ctx.orders.update).not.toHaveBeenCalled();
+    },
+  );
+
   it('reads actual saved trip count, stops and milestones without rechecking live draft eligibility', async () => {
     const ctx = setup('FURNITURE_MOVING');
     ctx.orders.findOne.mockResolvedValue({
@@ -1828,6 +1870,68 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
       version: 5,
       status: OrderStatus.AWAITING_APPROVAL,
     });
+  });
+
+  it('starts demo execution only for an explicitly simulated confirmation', async () => {
+    const ctx = readerFixture(true);
+    const manager = ctx.manager as unknown as EntityManager;
+    const quoteId = '00000000-0000-4000-8000-000000000090';
+    const requestId = '00000000-0000-4000-8000-000000000099';
+    const confirmedAt = new Date('2026-12-01T10:00:00Z');
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+      acceptedQuoteId: null,
+    });
+    const scope = {
+      source: 'DEVELOPMENT_SIMULATED' as const,
+      requiresReturnInspection: false,
+      storageRequested: true,
+    };
+    const result = await ctx.service.markQuoteConfirmed(
+      identity,
+      ORDER,
+      5,
+      quoteId,
+      confirmedAt,
+      requestId,
+      manager,
+      scope,
+    );
+    expect(result).not.toHaveProperty('demoExecution');
+    expect(ctx.orders.update).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({
+        requestConfig: expect.objectContaining({
+          demoExecution: {
+            ...scope,
+            quoteId,
+            status: OrderStatus.CONFIRMED,
+            orderVersion: 6,
+            nextTransitionAt: '2026-12-01T10:00:15.000Z',
+          },
+        }),
+      }),
+    );
+    const disabled = readerFixture();
+    disabled.orders.findOne.mockResolvedValue({
+      ...disabled.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+      acceptedQuoteId: null,
+    });
+    await expect(
+      disabled.service.markQuoteConfirmed(
+        identity,
+        ORDER,
+        5,
+        quoteId,
+        confirmedAt,
+        requestId,
+        disabled.manager as unknown as EntityManager,
+        scope,
+      ),
+    ).rejects.toMatchObject({ code: 'DEMO_CUSTOMER_FLOW_DISABLED' });
+    expect(disabled.orders.update).not.toHaveBeenCalled();
   });
 
   it('confirms only the pending customer order and appends one versioned history and audit event', async () => {

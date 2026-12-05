@@ -1,4 +1,6 @@
 import type { DataSource } from 'typeorm';
+import { ConfigService } from '@nestjs/config';
+import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
@@ -38,7 +40,7 @@ const initialEvent = {
   status: OrderStatus.DRAFT,
 };
 
-function setup() {
+function setup(demoEnabled = false) {
   const order = { id: ORDER, createdAt, storageCompletedAt: null };
   const orders = { findOne: vi.fn().mockResolvedValue(order) };
   const history = { find: vi.fn().mockResolvedValue([]) };
@@ -80,6 +82,9 @@ function setup() {
     { assertNoProtectedReferences: vi.fn() },
     audit,
     new IdempotencyService(),
+    new DemoCustomerFlowPolicy(
+      new ConfigService({ NODE_ENV: 'test', DEMO_CUSTOMER_FLOW: demoEnabled }),
+    ),
   );
   return {
     order,
@@ -193,6 +198,53 @@ describe('Customer Timeline (CUS-026)', () => {
     expect(ctx.geography.resolveOwnedCoveredAddress).not.toHaveBeenCalled();
     expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    'projects a persisted simulated storage milestone only when enabled (%s)',
+    async (enabled) => {
+      const ctx = setup(enabled);
+      const quoteId = '00000000-0000-4000-8000-000000000005';
+      const completedAt = at(5);
+      ctx.orders.findOne.mockResolvedValue({
+        ...ctx.order,
+        status: OrderStatus.COMPLETED,
+        version: 9,
+        acceptedQuoteId: quoteId,
+        completedAt,
+        requestConfig: {
+          schema_version: 1,
+          demoExecution: {
+            source: 'DEVELOPMENT_SIMULATED',
+            quoteId,
+            status: OrderStatus.COMPLETED,
+            orderVersion: 9,
+            requiresReturnInspection: false,
+            storageRequested: true,
+            nextTransitionAt: null,
+            storageSimulatedCompletedAt: completedAt.toISOString(),
+          },
+        },
+      });
+      ctx.history.find.mockResolvedValue([
+        transition(
+          OrderStatus.IN_PROGRESS,
+          OrderStatus.COMPLETED,
+          9,
+          completedAt,
+        ),
+      ]);
+      const events = await ctx.service.getOrderTimeline(identity, ORDER);
+      expect(events.map((e) => e.eventType)).toEqual([
+        EventType.ORDER_CREATED,
+        ...(enabled ? [EventType.STORAGE_COMPLETED] : []),
+        EventType.STATUS_CHANGED,
+      ]);
+      expect(JSON.stringify(events)).not.toMatch(
+        /demoExecution|DEVELOPMENT_SIMULATED|actorType|quoteId/,
+      );
+      expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps a stable version-ordered chronology for identical timestamps', async () => {
     const ctx = setup();

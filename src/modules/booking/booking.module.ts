@@ -6,6 +6,7 @@ import { OrdersModule } from '../../orders/orders.module.js';
 import { QuotesModule } from '../quotes/quotes.module.js';
 import { BookingController } from './booking.controller.js';
 import { BookingService } from './booking.service.js';
+import { DemoOrderExecutionWorker } from './demo-order-execution.worker.js';
 import { DemoBookingResources } from './demo-booking-resources.js';
 
 @Module({})
@@ -23,7 +24,11 @@ export class BookingModule {
               QuotesModule,
             ],
             controllers: [BookingController],
-            providers: [BookingService, DemoBookingResources],
+            providers: [
+              BookingService,
+              DemoBookingResources,
+              DemoOrderExecutionWorker,
+            ],
           }
         : {}),
     };
