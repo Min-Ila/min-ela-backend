@@ -27,8 +27,14 @@ export class OrderQuoteReader {
   readOwned(
     orderId: string,
     identity: JwtIdentity,
+    manager: EntityManager,
   ): Promise<OwnedQuoteOrderReference> {
-    return this.orders.getOwnedQuoteOrderReference(identity, orderId);
+    return this.orders.getOwnedQuoteOrderReference(
+      identity,
+      orderId,
+      undefined,
+      manager,
+    );
   }
 
   readOwnedForPermission(

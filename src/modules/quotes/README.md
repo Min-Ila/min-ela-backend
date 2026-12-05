@@ -2,7 +2,8 @@
 
 `QuotesModule` is registered by `AppModule`. It imports the owning Orders,
 Geography, Pricing, Audit and Idempotency modules, registers the quote entities,
-and exposes `FurnitureQuoteIssuance` as an internal application service.
+and mounts four Customer operations under `/v1/orders/{orderId}/quotes`.
+Customers can request, list, read or reject their own quotes. The [Orders handoff](../../../FRONTEND_ORDERS_HANDOFF.md) describes the HTTP contracts.
 
 ## Internal integration
 
@@ -13,8 +14,9 @@ and exposes `FurnitureQuoteIssuance` as an internal application service.
   caller's transaction-scoped `EntityManager`.
 - Quote and quote-line entities already have the `CreateQuotes` migration.
   This integration adds no migration and does not enable TypeORM synchronize.
-- No HTTP controller or new public endpoint is added in this stage. The
-  approved CUS-016 route remains a separate API exposure task.
+- First issuance advances the order to `AWAITING_APPROVAL`. Quote lines, the
+  order transition, status history, typed Audit and the issuance receipt commit
+  together.
 
 ## Temporary development policy
 

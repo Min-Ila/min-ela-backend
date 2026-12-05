@@ -1,0 +1,49 @@
+# I2-W05 private Catalog image scanner
+
+`FilesModule` binds `CATALOG_IMAGE_SCANNER` to a provider that always returns unavailable. Scanner settings are validated at startup and do not activate the live adapter. An owner-approved deployment can compose one `ClamAvCatalogImageScanner` instance per application process behind the scanner port. Keep publication authority and the R6 release gate separate from scanner readiness.
+
+## Settings
+
+| Setting                            | Validation                                                                | Initial deployment proposal                      |
+| ---------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------ |
+| `CLAMAV_HOST`                      | DNS name or bare IP address, required when any scanner setting is present | Private service DNS name                         |
+| `CLAMAV_PORT`                      | Integer 1–65535                                                           | Defaults to `3310`                               |
+| `CLAMAV_SCAN_TIMEOUT_MS`           | Required integer 1–60000                                                  | `15000` ms                                       |
+| `CLAMAV_MAX_CONCURRENT_SCANS`      | Integer 1–8                                                               | Defaults to `2` per adapter instance             |
+| `CLAMAV_MAX_SIGNATURE_AGE_SECONDS` | Required integer 1–172800                                                 | `172800` seconds (48 hours)                      |
+| `CLAMAV_SCAN_POLICY_VERSION`       | Required token, at most 50 characters                                     | `clamav-catalog-v1` is the only supported policy |
+
+Timeout and signature age require explicit values. The proposed values and the schema ceilings need owner review before deployment. With the default concurrency of two, a third request immediately returns `capacity_exhausted`. Budget daemon threads, queues and memory against the total concurrency across application processes and replicas.
+
+## Private deployment
+
+- Review the official `clamav/clamav` image and pin a maintained patch release and reviewed digest when approving a deployment. This package records no chosen tag or verified digest. [Official ClamAV container documentation](https://docs.clamav.net/manual/Installing/Docker.html)
+- Run one private `clamd` listener on TCP port 3310. Restrict inbound access to approved app workloads and local probes, with no public listener or host port mapping. Restrict app egress to the approved scanner and private resolver. Use a bare private IP or a DNS name with one address record for the preferred family (A first, then AAAA if A is absent). Name lookup uses the configured DNS resolver with a fully qualified query and skips OS search suffixes and hosts-file aliases. Use a single daemon with no load balancer or external fallback. TCP carries plaintext and supplies neither authentication nor encryption. The trusted boundary is the deployed network, DNS and daemon. [Official clamd protocol reference](https://docs.clamav.net/manual/Usage/ClamdProtocol.html) · [Node DNS resolution](https://nodejs.org/docs/latest-v24.x/api/dns.html#implementation-considerations)
+- Run the daemon with `TZ=UTC`, the C locale, `VERSION` enabled and synchronized clocks on both hosts. Keep extended detection info disabled for the supported `FOUND` grammar. Enable automatic FreshClam refresh and ensure `clamd` reloads the signatures on update. Persist `/var/lib/clamav` and permit the approved signature update egress. Confirm active database freshness using `VERSION`, which reports the loaded engine metadata. [Clamd version command implementation](https://github.com/Cisco-Talos/clamav/blob/main/clamd/session.c)
+- Allow the full 5 MiB of input through `StreamMaxLength` and the daemon's file and scan size limits. Set finite scan time, thread, queue and temporary storage limits. Enable `AlertExceedsMax` for the file size, scan size and recursion limits. These alerts map to `scan_failure`. Verify the pinned daemon's other limits give a failure for skipped or incomplete inspection before trusting it for publication. [Clamd configuration reference](https://github.com/Cisco-Talos/clamav/blob/main/etc/clamd.conf.sample)
+- Start sizing at about 4 GiB of RAM and at least 5 GiB of disk for the scanner. Size a finite CPU allocation from measured load, with two vCPUs as a starting estimate. Signature reload can temporarily retain two engine copies while FreshClam also consumes memory. Verify sizing under reload and scan load before rollout. [ClamAV container memory requirements](https://docs.clamav.net/manual/Installing/Docker.html#memory-ram-requirements)
+- Use a local `PING`/`PONG` check for liveness. Readiness requires a usable `VERSION`, acceptable signature age and a successful verified fixture scan. Monitor sanitized outcome counts, response latency, capacity rejections, signature age and updater health. Withhold clean evidence on outages, stale signatures and protocol failures. Keep development on the disabled provider or deterministic fixtures, with disposable private scanners reserved for approved integration runs.
+
+## Wire protocol and evidence
+
+Each non-session command has its own TCP connection. A scan issues `zVERSION\0`, `zINSTREAM\0` and, for a clean candidate, `zVERSION\0` again. The first connection uses the configured host and later connections use its resolved peer address. `INSTREAM` sends up to 32 KiB per chunk, with a four-byte unsigned big-endian length before each payload and a four-byte zero terminator. The client stops queuing writes on backpressure, counts bytes acknowledged by socket write callbacks and requires a complete reply after the terminal frame was submitted. The daemon's response is the protocol-level acknowledgement. The protocol supplies no server-side digest. [Official clamd framing and replies](https://docs.clamav.net/manual/Usage/ClamdProtocol.html)
+
+Replies must contain one printable ASCII record, one terminal NUL and then EOF, within 1,024 bytes. `stream: OK` is the sole clean candidate. `stream: <signature> FOUND` accepts a 1–255 character signature token with an alphanumeric first character and alphanumerics, dots, underscores or hyphens after that. Known `Heuristics.Limits.Exceeded` alerts and records ending in ` ERROR` yield an unavailable outcome. Connection setup, including cancellable DNS, is limited to two seconds. Socket inactivity is limited to five seconds. The configured deadline covers hashing, writes, reads and both signature checks.
+
+The policy accepts `ClamAV <major>.<minor>.<patch>/<positive daily database revision>/<English ctime date>` with a valid calendar date and matching weekday in UTC. Missing, malformed, future or stale metadata prevents clean evidence. The complete version records on either side of `INSTREAM` must match, so a detectable engine or database revision change prevents clean evidence. These observations cannot detect a restart that advertises identical metadata or bind the scan to an engine instance atomically. Live conformance with the pinned version, active database freshness and private routing require separate verification. Clean evidence records the policy, completion time, exact byte count and SHA-256 digest. Provider original identity is verified separately in I2-W06. [Clamd version command implementation](https://github.com/Cisco-Talos/clamav/blob/main/clamd/session.c)
+
+## Prepared verification
+
+After owner approval, run the dedicated test file from the authorized private network with the six scanner settings as applicable and `RUN_PRIVATE_CLAMAV_INTEGRATION=true`. Use temporary process settings. The command targets only the clamd test file.
+
+```sh
+node node_modules/vitest/vitest.mjs run --config vitest.config.integration.ts test/integration/files/clamav-catalog-image-scanner.spec.ts
+```
+
+`CLAMAV_TEST_MODE` defaults to `ready` for the clean PNG, harmless EICAR sample, bounded reply delay, concurrency and client-side oversize checks. For `unavailable`, target the same disposable service after the owner takes the listener offline while keeping its address resolvable. For `stream-limit`, use the disposable daemon with `StreamMaxLength` below 512 KiB. For `refresh`, begin with valid but stale metadata under the configured threshold and have the owner refresh and reload signatures during the two-minute observation window. Confirm the loaded database build time falls within the policy after refresh. Each mode selects its own cases. [EICAR test file](https://www.eicar.org/download-anti-malware-testfile/)
+
+## I2-W06 and R6 handoff
+
+- Commit the durable reservation first. Download and verify the exact protected original and scan those bytes outside SQL and domain locks. Use a short completion transaction to recheck generation, lease, status and original identity, persist evidence and mandatory Audit, and commit.
+- Before enabling attachment, move any live provider lookup out of the attachment transaction. `lockReadyCatalogCover` currently awaits `trustedFileOriginal` while holding the File row lock. It short-circuits without an authority today. A Cloudinary-backed `getCurrentOriginal` in that path could introduce provider I/O under the lock. Preserve the exact-original invariant and recheck local eligibility and identity in the short locked section.
+- Complete provider identity and revision verification, protected delivery and overwrite/reuse containment, durable retry and review state, audited READY and REJECTED transitions, legacy remediation and M06. R6 requires authorized end-to-end verification of all of those controls, private scanner readiness and outage containment. R5 cover attachment depends on the R6 evidence path.

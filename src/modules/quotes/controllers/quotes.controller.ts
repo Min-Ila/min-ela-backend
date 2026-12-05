@@ -22,6 +22,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
@@ -29,7 +30,10 @@ import {
 import type { Response } from 'express';
 
 import { CurrentIdentity } from '../../../auth/current-identity.decorator.js';
-import { RequirePermission } from '../../../auth/access-policy.js';
+import {
+  AuthenticationIntent,
+  RequirePermission,
+} from '../../../auth/access-policy.js';
 import type { JwtIdentity } from '../../../auth/jwt-identity.interface.js';
 import { requireServerRequestId } from '../../../common/require-server-request-id.js';
 import { OrderApiErrorResponseDto } from '../../../orders/dto/order-api-error-response.dto.js';
@@ -61,7 +65,11 @@ export class QuotesController {
   constructor(private readonly quotes: QuotesService) {}
 
   @Post()
-  @RequirePermission(P.QUOTES_REQUEST.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.QUOTES_REQUEST.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @ApiHeader({
     name: 'Idempotency-Key',
     required: true,
@@ -86,7 +94,12 @@ export class QuotesController {
   @ApiUnprocessableEntityResponse({
     type: OrderApiErrorResponseDto,
     description:
-      'Order is not ready, the service flow is unsupported, or tax policy is not configured',
+      'Order is not ready, the service flow is unsupported, or calculation inputs are invalid',
+  })
+  @ApiServiceUnavailableResponse({
+    type: OrderApiErrorResponseDto,
+    description:
+      'Production quote policy is not configured or a required dependency is unavailable',
   })
   async issue(
     @CurrentIdentity() identity: JwtIdentity,
@@ -105,7 +118,11 @@ export class QuotesController {
   }
 
   @Get()
-  @RequirePermission(P.QUOTES_READ.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.QUOTES_READ.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @ApiOperation({
     summary: 'List my order quotes',
     description:
@@ -126,7 +143,11 @@ export class QuotesController {
   }
 
   @Get(':quoteId')
-  @RequirePermission(P.QUOTES_READ.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.QUOTES_READ.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @ApiOperation({
     summary: 'Read one quote belonging to my order',
     description: 'CUS-018. The quote must belong to the supplied order.',
@@ -147,7 +168,11 @@ export class QuotesController {
   }
 
   @Post(':quoteId/reject')
-  @RequirePermission(P.QUOTES_REJECT.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.QUOTES_REJECT.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Reject my active quote',

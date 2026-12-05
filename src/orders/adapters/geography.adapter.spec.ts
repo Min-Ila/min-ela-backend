@@ -7,6 +7,7 @@ import { Area } from '../../geography/entities/area.entity.js';
 import { Governorate } from '../../geography/entities/governorate.entity.js';
 import { DeliveryZone } from '../../geography/entities/delivery-zone.entity.js';
 import { AddressesService } from '../../geography/services/addresses.service.js';
+import type { GeographyAccessService } from '../../geography/services/geography-access.service.js';
 import { AreasService } from '../../geography/services/areas.service.js';
 import { CoverageService } from '../../geography/services/coverage.service.js';
 import type { GeographicValidator } from '../../geography/validators/geographic.validator.js';
@@ -103,6 +104,7 @@ function setup() {
     coverage,
     validation as unknown as GeographicValidator,
     audit,
+    {} as GeographyAccessService,
   );
 
   const addresses = new AddressesService(

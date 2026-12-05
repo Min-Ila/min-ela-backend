@@ -11,6 +11,7 @@ import {
 import { ApiBearerAuth, ApiBody, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { AuditCorrelation } from '../audit/audit-event.js';
 import { IdentityOnly } from '../auth/access-policy.js';
 import { CurrentIdentity } from '../auth/current-identity.decorator.js';
 import { RateLimit } from '../auth/http-rate-limiter.js';
@@ -120,7 +121,7 @@ export class CustomerController {
       identity,
       key,
       body,
-      String(response.getHeader('x-request-id')),
+      AuditCorrelation.fromResponse(response),
     );
     response.status(result.status);
     return result.body;

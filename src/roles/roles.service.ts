@@ -28,6 +28,7 @@ export class RolesService {
 
   async findAll(): Promise<RoleEntity[]> {
     return this.roleRepository.find({
+      where: { code: In(Object.values(RoleCode)) },
       order: {
         id: 'ASC',
       },
@@ -58,7 +59,7 @@ export class RolesService {
   async getByIdOrThrow(id: number): Promise<RoleEntity> {
     const role = await this.findById(id);
 
-    if (!role) {
+    if (!role || !Object.values(RoleCode).includes(role.code)) {
       throw new BusinessException(
         'ROLE_NOT_FOUND',
         'Role was not found',
@@ -146,6 +147,36 @@ export class RolesService {
     }
 
     return grant.scope;
+  }
+
+  async lockPermissionScope(
+    manager: EntityManager,
+    roleId: number,
+    permissionCode: string,
+  ): Promise<PermissionScope | null> {
+    if (
+      !this.isValidRoleId(roleId) ||
+      !this.isValidPermissionCode(permissionCode)
+    ) {
+      return null;
+    }
+
+    const grant = await manager
+      .getRepository(RolePermissionEntity)
+      .createQueryBuilder('role_grant')
+      .select('role_grant.scope')
+      .innerJoin('role_grant.permission', 'permission')
+      .where(
+        'role_grant.roleId = :roleId AND permission.code = :permissionCode',
+        {
+          roleId,
+          permissionCode,
+        },
+      )
+      .setLock('pessimistic_read', undefined, ['role_grant', 'permission'])
+      .getOne();
+
+    return grant && this.isSupportedScope(grant.scope) ? grant.scope : null;
   }
 
   // ==========================================

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DataSource, EntityManager, In, Repository } from "typeorm";
 
+import { AuditCorrelation } from "../../audit/audit-event.js";
+import { ForbiddenException } from "@nestjs/common";
+import type { GeographyAccessService } from "./geography-access.service.js";
 import { AuditService } from "../../audit/audit.service.js";
 import { Area } from "../entities/area.entity.js";
 import { Governorate } from "../entities/governorate.entity.js";
@@ -14,7 +17,14 @@ describe("AreasService", () => {
   let service: AreasService;
   const audit = new AuditService();
   const append = vi.spyOn(audit, "append");
-  const context = { actorId: "local-admin", requestId: "request-1" };
+  const requireCurrentAdmin = vi.fn();
+  const context = {
+    authentication: undefined,
+    actorId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    request: AuditCorrelation.fromResponse({
+      getHeader: () => "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    }),
+  };
 
   const areaRepository = {
     find: vi.fn(),
@@ -41,7 +51,10 @@ describe("AreasService", () => {
   } as unknown as EntityManager;
 
   const transaction = vi.fn(
-    async (work: (manager: EntityManager) => Promise<unknown>) => work(manager),
+    async (
+      _isolation: string,
+      work: (manager: EntityManager) => Promise<unknown>,
+    ) => work(manager),
   );
 
   function makeArea(id: string, zoneId: number | null): Area {
@@ -74,8 +87,9 @@ describe("AreasService", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     append.mockResolvedValue(undefined);
+    requireCurrentAdmin.mockResolvedValue(context.actorId);
 
-    transaction.mockImplementation(async (work) => work(manager));
+    transaction.mockImplementation(async (_isolation, work) => work(manager));
 
     service = new AreasService(
       areaRepository as unknown as Repository<Area>,
@@ -84,6 +98,7 @@ describe("AreasService", () => {
       new CoverageService(),
       geographicValidator as unknown as GeographicValidator,
       audit,
+      { requireCurrentAdmin } as unknown as GeographyAccessService,
     );
   });
 
@@ -150,7 +165,10 @@ describe("AreasService", () => {
     expect(result).toHaveLength(2);
     expect(result.every((area) => area.isCovered)).toBe(true);
     expect(append).toHaveBeenCalledExactlyOnceWith(manager, {
-      ...context,
+      principal: { type: "USER", actorId: context.actorId },
+      request: context.request,
+      eventCategory: "BUSINESS",
+      eventVersion: 1,
       action: "AREA_DELIVERY_ZONE_ASSIGNMENT_CHANGED",
       entityType: "area",
       entityId: "1",
@@ -244,7 +262,10 @@ describe("AreasService", () => {
       isCovered: false,
     });
     expect(append).toHaveBeenCalledExactlyOnceWith(manager, {
-      ...context,
+      principal: { type: "USER", actorId: context.actorId },
+      request: context.request,
+      eventCategory: "BUSINESS",
+      eventVersion: 1,
       action: "AREA_DELIVERY_ZONE_ASSIGNMENT_CHANGED",
       entityType: "area",
       entityId: "1",
@@ -418,5 +439,22 @@ describe("AreasService", () => {
     });
 
     await expect(service.requireCoveredLocation("1", 0, 0)).rejects.toBe(error);
+  });
+
+  it("checks the exact grant in the transaction before domain lookup", async () => {
+    requireCurrentAdmin.mockRejectedValue(new ForbiddenException());
+    await expect(
+      service.assignDeliveryZone(
+        { areaIds: ["1"], deliveryZoneId: 1 },
+        context,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(requireCurrentAdmin).toHaveBeenCalledExactlyOnceWith(
+      manager,
+      context.authentication,
+      "areas.update",
+    );
+    expect(zoneRepository.existsBy).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
   });
 });

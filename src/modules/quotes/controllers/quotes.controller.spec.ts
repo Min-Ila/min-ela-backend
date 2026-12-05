@@ -3,7 +3,10 @@ import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { Response } from 'express';
 
-import { AccessPolicy } from '../../../auth/access-policy.js';
+import {
+  AccessPolicy,
+  AuthenticationIntent,
+} from '../../../auth/access-policy.js';
 import type { JwtIdentity } from '../../../auth/jwt-identity.interface.js';
 import { PermissionRegistry as P } from '../../../permissions/permission-registry.js';
 import { PermissionScope } from '../../../roles/permission-scope.enum.js';
@@ -111,6 +114,7 @@ describe('QuotesController', () => {
         reflector.get(AccessPolicy, QuotesController.prototype[method]),
       ).toEqual({
         kind: 'permission',
+        intent: AuthenticationIntent.CUSTOMER_PROTECTED,
         code,
         scopes: [PermissionScope.OWN],
       });

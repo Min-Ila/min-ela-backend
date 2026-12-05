@@ -151,6 +151,7 @@ function setup(kind: OrderDraftPolicy['kind'] = 'BOX_RENTAL') {
   const users = { findByAuth0Id: vi.fn().mockResolvedValue(customer) };
   const roles = {
     getPermissionScope: vi.fn().mockResolvedValue(PermissionScope.OWN),
+    lockPermissionScope: vi.fn().mockResolvedValue(PermissionScope.OWN),
   };
   const catalog = {
     assertServiceCanStartDraft: vi.fn(),
@@ -524,7 +525,8 @@ describe('Saved draft details', () => {
     expect(result.tripCount).toBe(1);
     expect(result.inspectionRequested).toBe(false);
     expect(result.requirements.validation.localChecksPassed).toBe(true);
-    expect(ctx.roles.getPermissionScope).toHaveBeenCalledWith(
+    expect(ctx.roles.lockPermissionScope).toHaveBeenCalledWith(
+      ctx.manager,
       5,
       'quotes.request',
     );
@@ -1199,11 +1201,13 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
       status: OrderStatus.CONFIRMED,
       version: 6,
     });
-    expect(await ctx.reader.readOwned(ORDER, identity)).toEqual({
+    const manager = ctx.manager as unknown as EntityManager;
+    expect(await ctx.reader.readOwned(ORDER, identity, manager)).toEqual({
       orderId: ORDER,
       customerId: CUSTOMER,
     });
-    expect(ctx.roles.getPermissionScope).toHaveBeenCalledWith(
+    expect(ctx.roles.lockPermissionScope).toHaveBeenCalledWith(
+      ctx.manager,
       5,
       'quotes.request',
     );
@@ -1275,12 +1279,13 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
 
   it('fails closed on a missing owner or revoked quote permission', async () => {
     const ctx = readerFixture();
+    const manager = ctx.manager as unknown as EntityManager;
     ctx.orders.findOne.mockResolvedValueOnce(null);
-    await expect(ctx.reader.readOwned(ORDER, identity)).rejects.toMatchObject({
+    await expect(ctx.reader.readOwned(ORDER, identity, manager)).rejects.toMatchObject({
       code: 'ORDER_NOT_FOUND',
     });
-    ctx.roles.getPermissionScope.mockResolvedValueOnce(null);
-    await expect(ctx.reader.readOwned(ORDER, identity)).rejects.toMatchObject({
+    ctx.roles.lockPermissionScope.mockResolvedValueOnce(null);
+    await expect(ctx.reader.readOwned(ORDER, identity, manager)).rejects.toMatchObject({
       code: 'ORDER_ACCESS_DENIED',
     });
     expect(ctx.orders.findOne).toHaveBeenCalledTimes(1);

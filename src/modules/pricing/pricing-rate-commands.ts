@@ -1,10 +1,19 @@
-﻿import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
 
-import { AuditService, type AuditContext } from '../../audit/audit.service.js';
+import {
+  userAuditContext,
+  type AuditContext,
+} from '../../audit/audit-event.js';
+import { AuditService } from '../../audit/audit.service.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
-import { IdempotencyService } from '../../idempotency/idempotency.service.js';
+import {
+  IdempotencyService,
+  PRICE_RATE_CREATE_SCOPE,
+  PRICE_RATE_REPLACE_SCOPE,
+  PRICE_RATE_RETIRE_SCOPE,
+} from '../../idempotency/idempotency.service.js';
 import { PriceRate } from './entities/price-rate.entity.js';
 import {
   PricingAdminInputError,
@@ -16,9 +25,10 @@ import {
 } from './pricing-rate-compatibility.js';
 
 export interface PriceRateCommandContext extends AuditContext {
-  /** Authenticated subject from the future administrative boundary. */
+  /** Stable authenticated subject used to scope existing idempotency keys. */
   readonly subject: string;
   readonly idempotencyKey: string | undefined;
+  readonly revalidateAuthorization: (manager: EntityManager) => Promise<void>;
 }
 
 const rateKeyFields = [
@@ -101,7 +111,7 @@ export class PricingRateCommands {
     const rate = commandInput(input);
     return this.runCommand(
       context,
-      'pricing.rates.create',
+      PRICE_RATE_CREATE_SCOPE,
       [JSON.stringify(rate)],
       HttpStatus.CREATED,
       async (manager) => {
@@ -111,12 +121,12 @@ export class PricingRateCommands {
         );
         const created = await this.insert(manager, rate, effectiveAt);
         await this.audit.append(manager, {
-          actorId: context.actorId,
-          requestId: context.requestId,
+          ...userAuditContext(context.actorId, context.request),
+          eventCategory: 'BUSINESS',
           action: 'PRICE_RATE_CREATED',
           entityType: 'price_rate',
           entityId: created.id,
-          afterValue: { ...created, reason: rate.reason },
+          afterValue: created,
         });
         return created;
       },
@@ -132,7 +142,7 @@ export class PricingRateCommands {
     const rate = commandInput(input);
     return this.runCommand(
       context,
-      'pricing.rates.replace',
+      PRICE_RATE_REPLACE_SCOPE,
       [target, JSON.stringify(rate)],
       HttpStatus.OK,
       async (manager) => {
@@ -151,8 +161,8 @@ export class PricingRateCommands {
         await manager.update(PriceRate, target, { effectiveTo: effectiveAt });
         const newRate = await this.insert(manager, rate, effectiveAt);
         await this.audit.append(manager, {
-          actorId: context.actorId,
-          requestId: context.requestId,
+          ...userAuditContext(context.actorId, context.request),
+          eventCategory: 'BUSINESS',
           action: 'PRICE_RATE_REPLACED',
           entityType: 'price_rate',
           entityId: target,
@@ -160,7 +170,6 @@ export class PricingRateCommands {
           afterValue: {
             retiredRate: { ...before, effectiveTo: effectiveAt.toISOString() },
             newRate,
-            reason: rate.reason,
           },
         });
         return { retiredRateId: target, newRate };
@@ -184,7 +193,7 @@ export class PricingRateCommands {
     }
     return this.runCommand<never>(
       context,
-      'pricing.rates.retire',
+      PRICE_RATE_RETIRE_SCOPE,
       [target, reason.trim()],
       HttpStatus.OK,
       async (manager) => {
@@ -215,6 +224,7 @@ export class PricingRateCommands {
     );
     try {
       return await this.source.transaction(async (manager) => {
+        await context.revalidateAuthorization(manager);
         const record = await this.idempotency.begin(manager, request);
         this.idempotency.assertMatchingRequest(record, request);
         const replay = this.idempotency.response<T>(record);

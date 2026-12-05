@@ -50,12 +50,12 @@ real routing and PricingService code with deterministic mock OSRM and rate data.
 They do not require Docker, create a quote, mutate the database, or prove a
 live OSRM connection.
 
-`QuotesModule` is now registered in AppModule and wires the internal
-`FurnitureQuoteIssuance` service to the exported `OrderQuoteReader`, Geography,
-Pricing, Audit and Idempotency providers. No CUS-016 HTTP controller or public
-quote endpoint is added yet. The temporary development policy uses a one-year
-expiry and `DEVELOPMENT_HALF_UP`, but returns UNKNOWN tax treatment; issuance
-therefore fails closed until Finance supplies approved per-charge tax policy.
+`QuotesModule` is registered in AppModule and wires `FurnitureQuoteIssuance`
+to the exported `OrderQuoteReader`, Geography, Pricing, Audit and Idempotency
+providers. It exposes the Customer quote request, history, detail and rejection
+routes. The temporary development policy uses a one-year expiry,
+`DEVELOPMENT_HALF_UP` and `NON_TAXABLE` treatment. Production issuance requires
+Finance-approved policy.
 Booking and later status transitions remain separate. Any future non-FK
 reference writer must coordinate with the existing order-row locking protocol;
 related modules must use restrictive foreign keys. See Swagger (/docs in
@@ -96,9 +96,9 @@ new permissions, cross-module dependencies or migrations.
 
 ## Orders-owned QuoteOrderReader — integration handoff
 
-OrdersModule exports OrderQuoteReader. Use readOwned(orderId, identity) for
-authorization and owner identity before idempotency replay; it intentionally
-does not require DRAFT or ready facts. For a new issuance only, call
+OrdersModule exports OrderQuoteReader. Use readOwned(orderId, identity, manager)
+to authorize the owning customer and lock their grant before idempotency replay.
+Replay remains valid after the order leaves DRAFT. For a new issuance only, call
 readIssuable({identity, orderId, expectedVersion}) before external routing,
 then lockIssuable(command, manager) in the Quotes issuance transaction.
 Both issuance reads share the existing locked validation and return the actual
@@ -110,9 +110,8 @@ commercial policy checks remain with their owning modules.
 The Quotes consumer contract now separates readOwned from readIssuable,
 keeping authorized same-key replay independent of the current editable state.
 The real OrderQuoteReader structurally satisfies QuoteOrderSource and is now
-bound via useExisting in QuotesModule. The module also registers the internal
-issuance service and temporary development policy. No public quote endpoint is
-included in this stage.
+bound via useExisting in QuotesModule. The module also registers the issuance
+service and temporary development policy.
 
 
 ## Quote issuance — atomic initial order transition
@@ -127,10 +126,9 @@ quote at the current version; no duplicate status event/version increment is
 written. The legacy draft-edit and draft-only inspection methods are unchanged.
 A same-key replay performs only authorization, not another transition. All
 quote, line, order, history, audit and idempotency writes commit together.
-The transaction path is implemented, but the registered development policy
-returns UNKNOWN tax classification, so it deliberately cannot issue a quote
-until Finance supplies approved per-charge tax treatment. No resource
-reservation, confirmation or public quote endpoint is added here.
+The development fixture allows end-to-end issuance with zero tax. Production
+issuance remains closed pending Finance policy. Resource reservation and
+confirmation are later workflows.
 
 
 ## Quotes ownership boundary

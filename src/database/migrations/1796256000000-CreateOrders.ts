@@ -21,9 +21,14 @@ export class CreateOrders1796256000000 implements MigrationInterface {
           OR to_regtype('public.workflow_actor_type_enum') IS NULL THEN
           RAISE EXCEPTION 'Orders requires the existing Users, Catalog, Warehouse, Geography and Audit migrations';
         END IF;
-        IF (SELECT array_agg(enumlabel::text ORDER BY enumsortorder)
-              FROM pg_enum WHERE enumtypid = 'public.workflow_actor_type_enum'::regtype)
-           IS DISTINCT FROM ARRAY['USER','SYSTEM']::text[] THEN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_enum
+          WHERE enumtypid = 'public.workflow_actor_type_enum'::regtype
+          HAVING array_agg(enumlabel::text ORDER BY enumsortorder) IN (
+            ARRAY['USER','SYSTEM']::text[],
+            ARRAY['USER','SYSTEM','WORKER','BOOTSTRAP']::text[]
+          )
+        ) THEN
           RAISE EXCEPTION 'Unexpected shared workflow actor enum';
         END IF;
       END $$;

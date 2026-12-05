@@ -6,6 +6,7 @@ import type { EntityManager } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuthModule } from '../../auth/auth.module.js';
+import { StaffSessionRevalidator } from '../../auth/staff-session-revalidator.js';
 import { JwtVerificationService } from '../../auth/jwt-verification.service.js';
 import { FilesModule } from '../files/files.module.js';
 import { FilesService } from '../files/services/files.service.js';
@@ -101,8 +102,11 @@ describe('CatalogReader', () => {
     class TestDatabaseModule {}
 
     @Module({
-      providers: [{ provide: JwtVerificationService, useValue: {} }],
-      exports: [JwtVerificationService],
+      providers: [
+        { provide: JwtVerificationService, useValue: {} },
+        { provide: StaffSessionRevalidator, useValue: {} },
+      ],
+      exports: [JwtVerificationService, StaffSessionRevalidator],
     })
     class TestAuthModule {}
 

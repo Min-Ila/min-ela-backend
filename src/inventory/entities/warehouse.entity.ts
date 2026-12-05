@@ -39,6 +39,10 @@ import { Area } from '../../geography/entities/area.entity.js';
   'NOT is_active OR (latitude IS NOT NULL AND longitude IS NOT NULL)',
 )
 @Check('CHK_warehouses_timestamps', 'updated_at >= created_at')
+@Check(
+  'CHK_warehouses_eligibility_coordinates',
+  'NOT is_staff_assignment_eligible OR (latitude IS NOT NULL AND longitude IS NOT NULL)',
+)
 export class WarehouseEntity {
   @PrimaryGeneratedColumn('uuid', {
     primaryKeyConstraintName: 'PK_warehouses',
@@ -104,6 +108,13 @@ export class WarehouseEntity {
     default: false,
   })
   isActive!: boolean;
+
+  @Column({
+    name: 'is_staff_assignment_eligible',
+    type: 'boolean',
+    default: false,
+  })
+  isStaffAssignmentEligible!: boolean;
 
   @CreateDateColumn({
     name: 'created_at',

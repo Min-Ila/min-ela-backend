@@ -1,7 +1,10 @@
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it } from 'vitest';
 
-import { AccessPolicy } from '../../auth/access-policy.js';
+import {
+  AccessPolicy,
+  AuthenticationIntent,
+} from '../../auth/access-policy.js';
 import { PermissionRegistry as P } from '../../permissions/permission-registry.js';
 import { PermissionScope } from '../../roles/permission-scope.enum.js';
 import { OrdersController } from './orders.controller.js';
@@ -23,6 +26,7 @@ describe('Orders controller access policies', () => {
         reflector.get(AccessPolicy, OrdersController.prototype[method]),
       ).toEqual({
         kind: 'permission',
+        intent: AuthenticationIntent.CUSTOMER_PROTECTED,
         code,
         scopes: [PermissionScope.OWN],
       });

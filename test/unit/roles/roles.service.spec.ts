@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { In } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RolesService } from '../../../src/roles/roles.service.js';
@@ -67,12 +68,21 @@ describe('RolesService', () => {
   // ==========================================
 
   describe('findAll', () => {
-    it('should return all roles ordered by id', async () => {
+    it('should select only the five fixed persisted roles ordered by id', async () => {
       roleRepository.find.mockResolvedValue([mockRole]);
 
       expect(await service.findAll()).toEqual([mockRole]);
 
       expect(roleRepository.find).toHaveBeenCalledWith({
+        where: {
+          code: In([
+            RoleCode.ADMIN,
+            RoleCode.CUSTOMER,
+            RoleCode.OPERATIONS,
+            RoleCode.INVENTORY,
+            RoleCode.FIELD_TEAM_LEADER,
+          ]),
+        },
         order: { id: 'ASC' },
       });
     });
@@ -183,6 +193,61 @@ describe('RolesService', () => {
 
       await expect(service.getRolePermissions(999)).rejects.toMatchObject({
         code: 'ROLE_NOT_FOUND',
+      });
+      expect(rolePermissionRepository.find).not.toHaveBeenCalled();
+    });
+
+    it('treats persisted role code drift as absent before reading grants', async () => {
+      roleRepository.findOneBy.mockResolvedValue({
+        ...mockRole,
+        code: 'DRIFT',
+      });
+
+      await expect(service.getRoleWithPermissions(1)).rejects.toMatchObject({
+        code: 'ROLE_NOT_FOUND',
+        status: 404,
+      });
+      expect(rolePermissionRepository.find).not.toHaveBeenCalled();
+    });
+
+    it('reads only stored grants by permission ID and projects their exact scopes', async () => {
+      const secondGrant = {
+        ...mockGrant,
+        permissionId: 20,
+        permission: {
+          id: 20,
+          code: 'tasks.preparation.complete',
+          name: 'Stored name',
+        },
+        scope: PermissionScope.WAREHOUSE,
+      };
+      roleRepository.findOneBy.mockResolvedValue(mockRole);
+      rolePermissionRepository.find.mockResolvedValue([mockGrant, secondGrant]);
+
+      expect(await service.getRoleWithPermissions(1)).toEqual({
+        role: mockRole,
+        permissions: [
+          {
+            permissionId: 10,
+            code: 'users.read',
+            name: mockGrant.permission.name,
+            scope: PermissionScope.ALL,
+          },
+          {
+            permissionId: 20,
+            code: 'tasks.preparation.complete',
+            name: 'Stored name',
+            scope: PermissionScope.WAREHOUSE,
+          },
+        ],
+      });
+      expect(roleRepository.findOneBy).toHaveBeenCalledExactlyOnceWith({
+        id: 1,
+      });
+      expect(rolePermissionRepository.find).toHaveBeenCalledExactlyOnceWith({
+        where: { roleId: 1 },
+        relations: { permission: true },
+        order: { permissionId: 'ASC' },
       });
     });
   });

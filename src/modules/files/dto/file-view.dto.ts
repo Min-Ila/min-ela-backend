@@ -1,17 +1,26 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { CatalogImagePurpose } from '../constants/catalog-image-policy.js';
+import {
+  CATALOG_IMAGE_MIME_TYPES,
+  CatalogImagePurpose,
+} from '../constants/catalog-image-policy.js';
 import { FileStatus } from '../enums/file-status.enum.js';
-import type { FileView } from '../services/files.service.js';
 
-export class FileViewDto implements FileView {
+export enum FileProcessing {
+  PENDING = 'PENDING',
+  RETRY_SCHEDULED = 'RETRY_SCHEDULED',
+  REVIEW_REQUIRED = 'REVIEW_REQUIRED',
+  COMPLETE = 'COMPLETE',
+}
+
+export class FileViewDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
   @ApiProperty({ enum: FileStatus })
   status: FileStatus;
 
-  @ApiProperty()
+  @ApiProperty({ enum: CATALOG_IMAGE_MIME_TYPES })
   mimeType: string;
 
   @ApiProperty({ type: 'integer' })
@@ -25,4 +34,7 @@ export class FileViewDto implements FileView {
     description: 'Authorized link valid for 15 minutes',
   })
   viewUrl?: string;
+
+  @ApiPropertyOptional({ enum: FileProcessing })
+  processing?: FileProcessing;
 }

@@ -63,6 +63,50 @@ describe('Environment Validation', () => {
     expect(() => validateEnv(database)).toThrow(/AUTH0_DOMAIN/);
   });
 
+  const scannerEnv = {
+    CLAMAV_HOST: 'clamd.internal',
+    CLAMAV_SCAN_TIMEOUT_MS: '15000',
+    CLAMAV_MAX_SIGNATURE_AGE_SECONDS: '172800',
+    CLAMAV_SCAN_POLICY_VERSION: 'clamav-catalog-v1',
+  };
+
+  it('accepts an absent scanner or complete scanner settings without adding activation', () => {
+    expect(validateEnv(production)).not.toHaveProperty('CLAMAV_HOST');
+    expect(
+      validateEnv({
+        ...production,
+        ...scannerEnv,
+        CLAMAV_PORT: '65535',
+        CLAMAV_MAX_CONCURRENT_SCANS: '2',
+      }),
+    ).toMatchObject({
+      ...scannerEnv,
+      CLAMAV_PORT: 65535,
+      CLAMAV_MAX_CONCURRENT_SCANS: 2,
+      CLAMAV_SCAN_TIMEOUT_MS: 15000,
+      CLAMAV_MAX_SIGNATURE_AGE_SECONDS: 172800,
+    });
+  });
+
+  it.each([
+    ['CLAMAV_HOST', undefined],
+    ['CLAMAV_HOST', 'https://clamd.internal/'],
+    ['CLAMAV_PORT', '0'],
+    ['CLAMAV_PORT', '65536'],
+    ['CLAMAV_SCAN_TIMEOUT_MS', undefined],
+    ['CLAMAV_SCAN_TIMEOUT_MS', '60001'],
+    ['CLAMAV_MAX_CONCURRENT_SCANS', '0'],
+    ['CLAMAV_MAX_CONCURRENT_SCANS', '9'],
+    ['CLAMAV_MAX_SIGNATURE_AGE_SECONDS', undefined],
+    ['CLAMAV_MAX_SIGNATURE_AGE_SECONDS', '172801'],
+    ['CLAMAV_SCAN_POLICY_VERSION', ' '],
+    ['CLAMAV_SCAN_POLICY_VERSION', 'x'.repeat(51)],
+  ])('rejects invalid or incomplete %s', (key, value) => {
+    expect(() =>
+      validateEnv({ ...validEnv, ...scannerEnv, [key]: value }),
+    ).toThrow(key);
+  });
+
   it('accepts empty Cloudinary placeholders in shared environment validation', () => {
     const placeholders = {
       CLOUDINARY_CLOUD_NAME: '',

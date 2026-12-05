@@ -1,4 +1,6 @@
 import {
+  ConflictException,
+  ForbiddenException,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,11 +10,9 @@ import type { Repository } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CatalogImagePurpose } from '../files/constants/catalog-image-policy.js';
+import { FileEntity } from '../files/entities/file.entity.js';
 import { FilesService } from '../files/services/files.service.js';
-import {
-  CATALOG_IMAGE_AUDIT,
-  CatalogImagesService,
-} from './catalog-images.service.js';
+import { CatalogImagesService } from './catalog-images.service.js';
 import { ServiceComponentCode } from './constants/service-component-code.js';
 import { ServiceSlug } from './constants/service-components-by-slug.js';
 import { Service } from './entities/service.entity.js';
@@ -20,24 +20,44 @@ import { ServiceComponent } from './entities/service-component.entity.js';
 import { ServiceComponentsService } from './service-components.service.js';
 import { ServicesService } from './services.service.js';
 
+import { AuditCorrelation } from '../../audit/audit-event.js';
+import { CATALOG_IMAGE_AUDIT } from './catalog-audit.adapter.js';
+import { CatalogAccessService } from './controllers/admin-catalog.guard.js';
+
+const actorId = '154d4824-bda0-4055-a828-5ad64116c131';
+const context = {
+  authentication: undefined,
+  request: AuditCorrelation.fromResponse({
+    getHeader: () => 'd65534a0-9a29-4321-9a60-df2355aa7870',
+  }),
+};
+
 describe('ServicesService', () => {
-  const requestId = 'c38d2826-ca08-4d94-8b78-43f3630b50eb';
-  const authorizeFileOperation =
-    vi.fn<FilesService['authorizeFileOperation']>();
+  const requireCurrentAdmin = vi.fn().mockResolvedValue(actorId);
   const lockReadyCatalogCover = vi.fn<FilesService['lockReadyCatalogCover']>();
   const getPublishedCoverUrl = vi.fn<FilesService['getPublishedCoverUrl']>();
-  const recordImageAudit = vi.fn();
+  const recordCatalogChange = vi.fn();
   const find = vi.fn<Repository<Service>['find']>();
   const findOne = vi.fn<Repository<Service>['findOne']>();
   const transactionFindOne = vi.fn<Repository<Service>['findOne']>();
+  const findCurrent = vi.fn<Repository<Service>['findOneBy']>();
+  const lockOldFile = vi.fn();
   const update = vi.fn<Repository<Service>['update']>();
   const countBy = vi.fn<Repository<ServiceComponent>['countBy']>();
   const transactionManager = {
-    getRepository: vi.fn(() => ({
-      findOne: transactionFindOne,
-      update,
-      countBy,
-    })),
+    getRepository: vi.fn((entity: unknown) =>
+      entity === FileEntity
+        ? { findOne: lockOldFile }
+        : {
+            get manager() {
+              return transactionManager;
+            },
+            findOne: transactionFindOne,
+            findOneBy: findCurrent,
+            update,
+            countBy,
+          },
+    ),
   };
   const transaction = vi.fn(
     async (work: (manager: typeof transactionManager) => Promise<unknown>) =>
@@ -48,13 +68,15 @@ describe('ServicesService', () => {
   let services: ServicesService;
 
   beforeEach(async () => {
-    authorizeFileOperation.mockReset();
+    requireCurrentAdmin.mockReset().mockResolvedValue(actorId);
     lockReadyCatalogCover.mockReset();
     getPublishedCoverUrl.mockReset();
-    recordImageAudit.mockReset();
+    recordCatalogChange.mockReset();
     find.mockReset();
     findOne.mockReset();
     transactionFindOne.mockReset();
+    findCurrent.mockReset();
+    lockOldFile.mockReset();
     update.mockReset();
     countBy.mockReset();
     transactionManager.getRepository.mockClear();
@@ -66,15 +88,13 @@ describe('ServicesService', () => {
         {
           provide: FilesService,
           useValue: {
-            authorizeFileOperation,
             lockReadyCatalogCover,
+            observeReadyCatalogCover: vi.fn(),
             getPublishedCoverUrl,
           },
         },
-        {
-          provide: CATALOG_IMAGE_AUDIT,
-          useValue: { record: recordImageAudit },
-        },
+        { provide: CatalogAccessService, useValue: { requireCurrentAdmin } },
+        { provide: CATALOG_IMAGE_AUDIT, useValue: { recordCatalogChange } },
         ServicesService,
         {
           provide: getRepositoryToken(Service),
@@ -115,72 +135,142 @@ describe('ServicesService', () => {
     });
   });
 
-  it('delivers an active service cover publicly and requires the catalog grant for admin delivery', async () => {
+  it('uses the service cover purpose in public and administrative projections', async () => {
     const imageFileId = 'c38d2826-ca08-4d94-8b78-43f3630b50ea';
     const imageUrl = 'https://example.invalid/signed-cover';
-    const actor = { userId: 'admin', mfaVerified: true };
     find.mockResolvedValue([{ ...service, imageFileId }]);
     getPublishedCoverUrl.mockResolvedValue(imageUrl);
-
     expect(await services.listActiveServices()).toEqual([
       { ...expected, imageUrl },
     ]);
-    expect(authorizeFileOperation).not.toHaveBeenCalled();
-    const [withoutActor] = await services.listAdminServices();
-    expect(withoutActor).toMatchObject({ imageFileId });
-    expect(withoutActor).not.toHaveProperty('imageUrl');
-    expect(await services.listAdminServices(actor)).toEqual([
-      { ...withoutActor, imageUrl },
+    expect(await services.listAdminServices()).toEqual([
+      { ...expected, displayOrder: 10, isActive: true, imageFileId, imageUrl },
     ]);
-    expect(authorizeFileOperation).toHaveBeenCalledExactlyOnceWith(
-      actor,
-      'catalog.services.read',
-    );
     expect(getPublishedCoverUrl).toHaveBeenLastCalledWith(
       imageFileId,
       CatalogImagePurpose.SERVICE_COVER,
     );
   });
 
-  it('locks the replacement first and audits the image update in the same transaction', async () => {
+  it('preserves public and administrative service projections when a legacy cover is withheld', async () => {
     const imageFileId = 'c38d2826-ca08-4d94-8b78-43f3630b50ea';
-    const actor = { userId: 'admin', mfaVerified: true };
-    transactionFindOne.mockResolvedValue({
-      ...service,
-      imageFileId: 'old-file',
-    });
+    const current = { ...service, imageFileId };
+    find.mockResolvedValue([current]);
+    findOne.mockResolvedValue(current);
+    const components = Object.values(ServiceComponentCode).map(
+      (code, index) => ({
+        id: index + 1,
+        code,
+        nameAr: code,
+        nameEn: code,
+        description: code,
+      }),
+    );
+    listComponents.mockResolvedValue(components);
+    await expect(services.listActiveServices()).resolves.toStrictEqual([
+      expected,
+    ]);
     await expect(
-      services.updateService(service.id, { imageFileId }, actor, undefined, requestId),
-    ).resolves.toMatchObject({ imageFileId });
-    expect(authorizeFileOperation).toHaveBeenCalledExactlyOnceWith(
-      actor,
+      services.getActiveServiceDetail(service.id),
+    ).resolves.toStrictEqual({ ...expected, supportedComponents: components });
+    await expect(services.listAdminServices()).resolves.toStrictEqual([
+      { ...expected, displayOrder: 10, isActive: true, imageFileId },
+    ]);
+  });
+
+  it('authorizes first and locks an eligible target before Catalog while the image-write gate is closed', async () => {
+    const imageFileId = 'c38d2826-ca08-4d94-8b78-43f3630b50ea';
+    findCurrent.mockResolvedValue(service);
+    transactionFindOne.mockResolvedValue(service);
+    await expect(
+      services.updateService(
+        service.id,
+        { imageFileId, nameEn: 'Mixed edit' },
+        context,
+      ),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(requireCurrentAdmin).toHaveBeenCalledExactlyOnceWith(
+      transactionManager,
+      context.authentication,
       'catalog.services.update',
     );
+    expect(requireCurrentAdmin).toHaveBeenCalledBefore(lockReadyCatalogCover);
     expect(lockReadyCatalogCover).toHaveBeenCalledExactlyOnceWith(
       transactionManager,
       imageFileId,
       CatalogImagePurpose.SERVICE_COVER,
     );
     expect(lockReadyCatalogCover).toHaveBeenCalledBefore(transactionFindOne);
-    expect(recordImageAudit).toHaveBeenCalledWith(
-      transactionManager,
-      expect.objectContaining({
-        requestId,
-        actorId: actor.userId,
-        before: { imageFileId: 'old-file' },
-        after: { imageFileId },
-      }),
-    );
-    expect(update).toHaveBeenCalledExactlyOnceWith(service.id, { imageFileId });
+    expect(update).not.toHaveBeenCalled();
+    expect(recordCatalogChange).not.toHaveBeenCalled();
   });
 
-  it('fails closed without the central image audit provider', async () => {
-    const images = new CatalogImagesService(moduleRef.get(FilesService));
-    const actor = { userId: 'admin', mfaVerified: true };
+  it('denies a new legacy READY cover before locking or changing the Catalog row', async () => {
+    const imageFileId = 'c38d2826-ca08-4d94-8b78-43f3630b50ea';
+    findCurrent.mockResolvedValue(service);
+    lockReadyCatalogCover.mockRejectedValueOnce(new ConflictException());
     await expect(
-      images.authorizeEdit(CatalogImagePurpose.SERVICE_COVER, actor),
-    ).rejects.toMatchObject({ status: 503 });
+      services.updateService(service.id, { imageFileId }, context),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(requireCurrentAdmin).toHaveBeenCalledBefore(lockReadyCatalogCover);
+    expect(transactionFindOne).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(recordCatalogChange).not.toHaveBeenCalled();
+  });
+
+  it('takes no domain locks when transaction authorization fails', async () => {
+    requireCurrentAdmin.mockRejectedValueOnce(new ForbiddenException());
+    await expect(
+      services.updateService(service.id, { imageFileId: null }, context),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(transactionManager.getRepository).not.toHaveBeenCalled();
     expect(lockReadyCatalogCover).not.toHaveBeenCalled();
+  });
+
+  it('restarts when an earlier-ranked cover lock is discovered under the Catalog lock', async () => {
+    const imageFileId = 'c38d2826-ca08-4d94-8b78-43f3630b50ea';
+    const current = { ...service, imageFileId };
+    findCurrent.mockResolvedValueOnce(service).mockResolvedValueOnce(current);
+    transactionFindOne.mockResolvedValue(current);
+    await expect(
+      services.updateService(service.id, { imageFileId: null }, context),
+    ).resolves.not.toHaveProperty('imageFileId');
+    expect(transaction).toHaveBeenCalledTimes(2);
+    expect(requireCurrentAdmin).toHaveBeenCalledTimes(2);
+    expect(lockOldFile).toHaveBeenCalledExactlyOnceWith({
+      where: { id: imageFileId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    expect(transactionFindOne.mock.invocationCallOrder[0]).toBeLessThan(
+      lockOldFile.mock.invocationCallOrder[0],
+    );
+    expect(transactionFindOne.mock.invocationCallOrder[1]).toBeGreaterThan(
+      lockOldFile.mock.invocationCallOrder[0],
+    );
+    expect(update).toHaveBeenCalledExactlyOnceWith(service.id, {
+      imageFileId: null,
+    });
+    expect(recordCatalogChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves an unchanged legacy cover without calling the attachment eligibility check', async () => {
+    const current = {
+      ...service,
+      imageFileId: 'c38d2826-ca08-4d94-8b78-43f3630b50ea',
+    };
+    findCurrent.mockResolvedValue(current);
+    transactionFindOne.mockResolvedValue(current);
+    await expect(
+      services.updateService(
+        service.id,
+        { imageFileId: current.imageFileId.toUpperCase() },
+        context,
+      ),
+    ).resolves.toMatchObject({ imageFileId: current.imageFileId });
+    expect(lockReadyCatalogCover).not.toHaveBeenCalled();
+    expect(lockOldFile).toHaveBeenCalledBefore(transactionFindOne);
+    expect(update).not.toHaveBeenCalled();
+    expect(recordCatalogChange).not.toHaveBeenCalled();
   });
 
   it('lists active and inactive services in display order with admin fields', async () => {
@@ -266,34 +356,7 @@ describe('ServicesService', () => {
   });
 
   describe('updateService', () => {
-    it('rejects the transaction and leaves the service untouched if audit fails', async () => {
-      const actor = { userId: 'admin', mfaVerified: true };
-      const failure = new Error('Audit insert failed');
-      const record = vi.fn().mockRejectedValue(failure);
-      transactionFindOne.mockResolvedValue(service);
-
-      await expect(
-        services.updateService(service.id, { nameEn: 'New name' }, actor, {
-          actor,
-          requestId,
-          record,
-        }),
-      ).rejects.toBe(failure);
-      expect(transaction).toHaveBeenCalledOnce();
-      expect(record).toHaveBeenCalledExactlyOnceWith(transactionManager, {
-        entity: 'service',
-        entityId: service.id,
-        actorId: actor.userId,
-        requestId,
-        before: { nameEn: service.nameEn },
-        after: { nameEn: 'New name' },
-      });
-      expect(update).not.toHaveBeenCalled();
-    });
-
     it('audits deactivation and blocks reactivation without Pricing', async () => {
-      const actor = { userId: 'admin', mfaVerified: true };
-      const record = vi.fn();
       transactionFindOne
         .mockResolvedValueOnce(service)
         .mockResolvedValueOnce({ ...service, isActive: false });
@@ -304,27 +367,21 @@ describe('ServicesService', () => {
       });
 
       await expect(
-        services.updateService(service.id, { isActive: false }, actor, {
-          actor,
-          requestId,
-          record,
-        }),
+        services.updateService(service.id, { isActive: false }, context),
       ).resolves.toMatchObject({ isActive: false });
-      expect(record).toHaveBeenCalledWith(transactionManager, {
-        entity: 'service',
-        entityId: service.id,
-        actorId: actor.userId,
-        requestId,
-        before: { isActive: true },
-        after: { isActive: false },
-      });
-      expect(record).toHaveBeenCalledBefore(update);
+      expect(recordCatalogChange).toHaveBeenCalledExactlyOnceWith(
+        transactionManager,
+        { actorId, request: context.request },
+        {
+          action: 'CATALOG_SERVICE_UPDATED',
+          entityType: 'service',
+          entityId: String(service.id),
+          afterValue: { changedFields: ['isActive'], isActive: false },
+        },
+      );
+      expect(update).toHaveBeenCalledBefore(recordCatalogChange);
       await expect(
-        services.updateService(service.id, { isActive: true }, actor, {
-          actor,
-          requestId,
-          record,
-        }),
+        services.updateService(service.id, { isActive: true }, context),
       ).rejects.toMatchObject({ status: 503 });
       expect(update).toHaveBeenCalledExactlyOnceWith(service.id, {
         isActive: false,
@@ -340,7 +397,9 @@ describe('ServicesService', () => {
         slug: 'another-service',
       };
 
-      expect(await services.updateService(service.id, patch)).toStrictEqual({
+      expect(
+        await services.updateService(service.id, patch, context),
+      ).toStrictEqual({
         ...expected,
         description: patch.description,
         displayOrder: 0,
@@ -359,26 +418,62 @@ describe('ServicesService', () => {
         description: patch.description,
         displayOrder: 0,
       });
+      expect(recordCatalogChange).toHaveBeenCalledExactlyOnceWith(
+        transactionManager,
+        { actorId, request: context.request },
+        {
+          action: 'CATALOG_SERVICE_UPDATED',
+          entityType: 'service',
+          entityId: String(service.id),
+          afterValue: { changedFields: ['description', 'displayOrder'] },
+        },
+      );
     });
 
     it('skips the write when values are unchanged', async () => {
       transactionFindOne.mockResolvedValue(service);
 
       expect(
-        await services.updateService(service.id, {
-          displayOrder: service.displayOrder,
-        }),
+        await services.updateService(
+          service.id,
+          {
+            displayOrder: service.displayOrder,
+          },
+          context,
+        ),
       ).toStrictEqual({ ...expected, displayOrder: 10, isActive: true });
       expect(update).not.toHaveBeenCalled();
+      expect(recordCatalogChange).not.toHaveBeenCalled();
+    });
+
+    it('propagates an Audit append failure and a transaction commit failure', async () => {
+      transactionFindOne.mockResolvedValue(service);
+      const patch = { nameEn: 'New name' };
+      const auditFailure = new Error('Audit insert failed');
+      recordCatalogChange.mockRejectedValueOnce(auditFailure);
+      await expect(
+        services.updateService(service.id, patch, context),
+      ).rejects.toBe(auditFailure);
+      const commitFailure = new Error('Commit failed');
+      transaction.mockImplementationOnce(async (work) => {
+        await work(transactionManager);
+        throw commitFailure;
+      });
+      await expect(
+        services.updateService(service.id, patch, context),
+      ).rejects.toBe(commitFailure);
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(recordCatalogChange).toHaveBeenCalledTimes(2);
     });
 
     it('returns 404 without writing when the service is missing', async () => {
       transactionFindOne.mockResolvedValue(null);
 
       await expect(
-        services.updateService(service.id, { description: 'Updated' }),
+        services.updateService(service.id, { description: 'Updated' }, context),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(update).not.toHaveBeenCalled();
+      expect(recordCatalogChange).not.toHaveBeenCalled();
     });
   });
 });

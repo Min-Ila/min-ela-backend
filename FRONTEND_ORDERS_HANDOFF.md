@@ -65,17 +65,16 @@ listing can filter any known status. Maximum limit is 100.
 
 - `POST /v1/orders/:orderId/quotes` body: `{"expectedVersion": <current order version>}`.
   Send a new `Idempotency-Key` for a new quote request and reuse it only for the
-  same retry. The server calculates the amount; never send price, tax, totals,
-  customer ID or quote snapshots.
+  same retry. An authorized replay returns the original quote ID with its
+  current status. The server calculates the amount. Send only the order version.
 - Current automatic issuance is limited to Furniture Moving, Single Trip,
   without add-ons. The other three services and Consultation/Inspection need
   their own completed Orders facts adapters and quote calculations.
-- **Current test-environment blocker:** the development policy deliberately
-  classifies tax as `UNKNOWN`. Therefore issuance returns
-  `QUOTE_TAX_POLICY_REQUIRED` until Finance provides approved per-charge tax
-  treatment and applicable rates. Do not assume zero tax or mark charges
-  non-taxable on the frontend. The development TTL fixture is 525600 minutes
-  (365 days); it is not a production setting.
+- The development fixture applies `NON_TAXABLE`, half-up rounding and a
+  365-day expiry. Use the tax total and expiry from the response. Production
+  issuance returns `503 QUOTE_POLICY_NOT_CONFIGURED` when the calculation
+  reaches the policy check. Production requires Finance-approved tax, expiry
+  and rounding rules.
 - `GET /v1/orders/:orderId/quotes?page=1&limit=20` returns an array of
   `QuoteView` items ordered newest first. The response includes quote totals,
   expiry, status, safe line projections and `allowedActions`. It does not expose
@@ -179,9 +178,9 @@ Errors use the existing response envelope `{error:{code,message,details}}`.
 
 Apply the repository migrations to the intended local/test database, then
 build, typecheck and run the project tests. Start the full app with its normal
-Auth0/PostgreSQL/Redis configuration and verify these six routes in Swagger
+Auth0/PostgreSQL/Redis configuration and verify the Orders and Quotes routes in Swagger
 with an actual active CUSTOMER, active Catalog service and owned covered
 addresses. Confirm the frontend CORS origin is allowed. Do not share .env
 or tokens. Handoff is complete only after this runtime check and team branch
-integration. The quote request success path additionally remains blocked until
-Finance tax policy is configured. A ready local draft is still not a submitted order.
+integration. Production quote issuance requires Finance-approved policy. A
+ready local draft still needs a successful quote request to advance.

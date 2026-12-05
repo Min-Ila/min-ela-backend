@@ -5,10 +5,14 @@ import { isUUID } from 'class-validator';
 import { DataSource, QueryFailedError } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 
+import { AuditCorrelation, userAuditContext } from '../../audit/audit-event.js';
 import { AuditService } from '../../audit/audit.service.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { RoutingService } from '../../geography/services/routing.service.js';
-import { IdempotencyService } from '../../idempotency/idempotency.service.js';
+import {
+  FURNITURE_QUOTE_ISSUE_SCOPE,
+  IdempotencyService,
+} from '../../idempotency/idempotency.service.js';
 import { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import { ServiceSlug } from '../catalog/constants/service-components-by-slug.js';
 import { PricingService } from '../pricing/pricing.service.js';
@@ -28,7 +32,6 @@ import type {
 import { buildFurnitureQuoteLines } from './furniture-quote-lines.js';
 import { QuoteStatus, QuoteType } from './quote.enums.js';
 
-const issueScope = 'quotes.furniture.issue';
 const engineVersion = 'furniture-single-trip-v1';
 const maxInt = 2_147_483_647;
 const noReplay = Symbol('rollback unused idempotency reservation');
@@ -173,7 +176,7 @@ export class FurnitureQuoteIssuance {
       !Number.isInteger(command.expectedVersion) ||
       command.expectedVersion < 1 ||
       command.expectedVersion > maxInt ||
-      !isUUID(command.requestId)
+      !isUUID(command.requestId, '4')
     ) {
       throw new BusinessException(
         'QUOTE_INPUT_INVALID',
@@ -184,31 +187,21 @@ export class FurnitureQuoteIssuance {
     const normalized = { ...command, orderId: command.orderId.toLowerCase() };
     const idempotentRequest = this.idempotency.identify(
       command.identity.auth0Id,
-      issueScope,
+      FURNITURE_QUOTE_ISSUE_SCOPE,
       command.idempotencyKey,
       [normalized.orderId, String(command.expectedVersion)],
     );
-    const owned = await this.orders.readOwned(
-      normalized.orderId,
-      command.identity,
-    );
-    if (owned.orderId !== normalized.orderId || !isUUID(owned.customerId)) {
-      throw new BusinessException(
-        'QUOTE_ORDER_INVALID',
-        'The authorized order identity is invalid',
-        HttpStatus.FORBIDDEN,
-      );
-    }
-
     // Same-key retries can replay even after order changes or a route outage.
     // Roll back a new reservation immediately so no transaction spans routing.
+    let authorizedCustomerId: string | undefined;
     try {
       return await this.source.transaction(async (manager) => {
-        const { replay } = await this.begin(
+        const { replay, customerId } = await this.begin(
           manager,
           idempotentRequest,
-          owned.customerId,
+          normalized,
         );
+        authorizedCustomerId = customerId;
         if (!replay) throw noReplay;
         return replay;
       });
@@ -219,7 +212,7 @@ export class FurnitureQuoteIssuance {
     // A new issuance must validate current facts; a valid replay returned
     // above must not depend on today's editable state, coverage or routing.
     const ready = await this.orders.readIssuable(normalized);
-    if (ready.customerId !== owned.customerId) {
+    if (ready.customerId !== authorizedCustomerId) {
       throw new BusinessException(
         'QUOTE_ORDER_INVALID',
         'The authorized order identity changed',
@@ -237,17 +230,18 @@ export class FurnitureQuoteIssuance {
       return await this.source.transaction(
         'REPEATABLE READ',
         async (manager) => {
-          const { record, replay } = await this.begin(
+          const { record, replay, customerId } = await this.begin(
             manager,
             idempotentRequest,
-            owned.customerId,
+            normalized,
           );
           if (replay) return replay;
 
           const locked = await this.orders.lockIssuable(normalized, manager);
           const snapshot = projectOrder(locked, normalized);
           if (
-            locked.customerId !== owned.customerId ||
+            locked.customerId !== customerId ||
+            locked.customerId !== ready.customerId ||
             locked.status !== ready.status ||
             requestHash(snapshot) !== hash
           ) {
@@ -449,8 +443,20 @@ export class FurnitureQuoteIssuance {
   private async begin(
     manager: EntityManager,
     request: ReturnType<IdempotencyService['identify']>,
-    customerId: string,
+    command: IssueFurnitureQuote,
   ) {
+    const { orderId, customerId } = await this.orders.readOwned(
+      command.orderId,
+      command.identity,
+      manager,
+    );
+    if (orderId !== command.orderId || !isUUID(customerId)) {
+      throw new BusinessException(
+        'QUOTE_ORDER_INVALID',
+        'The authorized order identity is invalid',
+        HttpStatus.FORBIDDEN,
+      );
+    }
     const record = await this.idempotency.begin(manager, request);
     this.idempotency.assertMatchingRequest(record, request);
     const stored = this.idempotency.response<IssuedFurnitureQuote>(record);
@@ -464,7 +470,7 @@ export class FurnitureQuoteIssuance {
         HttpStatus.CONFLICT,
       );
     }
-    return { record, replay: stored?.body };
+    return { record, replay: stored?.body, customerId };
   }
 
   private async persist(
@@ -559,8 +565,11 @@ export class FurnitureQuoteIssuance {
       expiresAt: expiresAt.toISOString(),
     } as const;
     await this.audit.append(manager, {
-      actorId: order.customerId,
-      requestId,
+      ...userAuditContext(
+        order.customerId,
+        AuditCorrelation.fromTrustedRequestId(requestId),
+      ),
+      eventCategory: 'BUSINESS',
       action: 'QUOTE_ISSUED',
       entityType: 'quote',
       entityId: quoteId,

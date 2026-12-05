@@ -64,6 +64,11 @@ const adminPermissions = grant(
   P.STAFF_ROLE_UPDATE,
   P.STAFF_WAREHOUSE_UPDATE,
 
+  // Customer Administration
+  P.CUSTOMERS_CONTACTS_SEARCH,
+  P.CUSTOMERS_CONTACTS_REVEAL,
+  P.CUSTOMERS_ADDRESSES_READ,
+
   // Roles & Permissions
   P.ROLES_READ,
   P.PERMISSIONS_READ,
@@ -78,7 +83,6 @@ const adminPermissions = grant(
   P.DELIVERY_ZONES_UPDATE,
 
   P.AREAS_READ,
-  P.AREAS_CREATE,
   P.AREAS_UPDATE,
 
   // System Settings
@@ -93,12 +97,14 @@ const adminPermissions = grant(
 
   // Audit
   P.AUDIT_READ,
+  P.AUDIT_DETAILS_READ,
 
   // Service Catalog
   P.CATALOG_SERVICES_READ,
   P.CATALOG_SERVICES_UPDATE,
 
   P.CATALOG_COMPONENTS_READ,
+  P.CATALOG_COMPONENTS_UPDATE,
 
   P.CATALOG_PACKAGES_READ,
   P.CATALOG_PACKAGES_UPDATE,
@@ -357,7 +363,7 @@ const fieldTeamLeaderPermissions = grant(
 // ==========================================
 
 export const DeferredPermissionCodes = [
-  P.CATALOG_COMPONENTS_UPDATE.code,
+  P.AREAS_CREATE.code,
   P.PRICING_TAXES_CREATE.code,
   P.PRICING_TAXES_REPLACE.code,
 ] as const satisfies readonly PermissionCode[];

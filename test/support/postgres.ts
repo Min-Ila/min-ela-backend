@@ -21,6 +21,19 @@ import { CreateFilesTable1796160304912 } from '../../src/database/migrations/179
 import { CreateServicesTable1796163669796 } from '../../src/database/migrations/1796163669796-CreateServicesTable.js';
 import { CreatePackagesTable1796163669797 } from '../../src/database/migrations/1796163669797-CreatePackagesTable.js';
 import { CreateWarehouses1796219017809 } from '../../src/database/migrations/1796219017809-CreateWarehouses.js';
+import { ExpandAuditEvents1796219017810 } from '../../src/database/migrations/1796219017810-ExpandAuditEvents.js';
+import { ReconcileAdminPrivacyGrants1796219017811 } from '../../src/database/migrations/1796219017811-ReconcileAdminPrivacyGrants.js';
+import { EnforceAuditWrites1796219017812 } from '../../src/database/migrations/1796219017812-EnforceAuditWrites.js';
+import { GrantAdminCatalogComponentUpdate1796219017813 } from '../../src/database/migrations/1796219017813-GrantAdminCatalogComponentUpdate.js';
+import { ExpandFileEvidence1796219017814 } from '../../src/database/migrations/1796219017814-ExpandFileEvidence.js';
+import { EnforceTrustedFileEvidence1796219017815 } from '../../src/database/migrations/1796219017815-EnforceTrustedFileEvidence.js';
+import { AddWarehouseAssignmentEligibility1796219017816 } from '../../src/database/migrations/1796219017816-AddWarehouseAssignmentEligibility.js';
+import { CreateStaffProfiles1796219017817 } from '../../src/database/migrations/1796219017817-CreateStaffProfiles.js';
+import { CreateStaffOnboardings1796219017818 } from '../../src/database/migrations/1796219017818-CreateStaffOnboardings.js';
+import { CreateAuthAccountSecurity1796219017819 } from '../../src/database/migrations/1796219017819-CreateAuthAccountSecurity.js';
+import { CreateAuthSessions1796219017820 } from '../../src/database/migrations/1796219017820-CreateAuthSessions.js';
+import { CreateAuthMfaFactors1796219017821 } from '../../src/database/migrations/1796219017821-CreateAuthMfaFactors.js';
+import { CreateIdentityProviderOperations1796219017822 } from '../../src/database/migrations/1796219017822-CreateIdentityProviderOperations.js';
 import { CreateOrders1796256000000 } from '../../src/database/migrations/1796256000000-CreateOrders.js';
 import { CreatePricingTables1796256000001 } from '../../src/database/migrations/1796256000001-CreatePricingTables.js';
 import { GrantOrderDraftDelete1796342400000 } from '../../src/database/migrations/1796342400000-GrantOrderDraftDelete.js';
@@ -50,7 +63,14 @@ import { RoleEntity } from '../../src/roles/role.entity.js';
 import { RolePermissionEntity } from '../../src/roles/role-permission.entity.js';
 import { UserEntity } from '../../src/users/user.entity.js';
 
-export const migrations = [
+import { StaffProfileEntity } from '../../src/staff-records/staff-profile.entity.js';
+import { StaffOnboardingEntity } from '../../src/staff-onboarding/staff-onboarding.entity.js';
+import { AuthAccountSecurityEntity } from '../../src/auth/staff-security/auth-account-security.entity.js';
+import { AuthSessionEntity } from '../../src/auth/staff-security/auth-session.entity.js';
+import { AuthMfaFactorEntity } from '../../src/auth/staff-security/auth-mfa-factor.entity.js';
+import { IdentityProviderOperationEntity } from '../../src/auth/provider-operations/identity-provider-operation.entity.js';
+
+export const preAuditExpansionMigrations = [
   CreateRbacTables1796043094837,
   SeedRoles1796044423932,
   CreateServiceComponents1796051399799,
@@ -69,11 +89,59 @@ export const migrations = [
   CreateServicesTable1796163669796,
   CreatePackagesTable1796163669797,
   CreateWarehouses1796219017809,
+];
+
+export const auditExpansionMigrations = [
+  ...preAuditExpansionMigrations,
+  ExpandAuditEvents1796219017810,
+];
+
+export const preAuditEnforcementMigrations = [
+  ...auditExpansionMigrations,
+  ReconcileAdminPrivacyGrants1796219017811,
+];
+
+export const preComponentGrantMigrations = [
+  ...preAuditEnforcementMigrations,
+  EnforceAuditWrites1796219017812,
+];
+
+export const preFileEvidenceMigrations = [
+  ...preComponentGrantMigrations,
+  GrantAdminCatalogComponentUpdate1796219017813,
+];
+
+export const fileEvidenceMigrations = [
+  ...preFileEvidenceMigrations,
+  ExpandFileEvidence1796219017814,
+];
+
+export const batch01Migrations = [
+  EnforceTrustedFileEvidence1796219017815,
+  AddWarehouseAssignmentEligibility1796219017816,
+  CreateStaffProfiles1796219017817,
+  CreateStaffOnboardings1796219017818,
+  CreateAuthAccountSecurity1796219017819,
+  CreateAuthSessions1796219017820,
+  CreateAuthMfaFactors1796219017821,
+  CreateIdentityProviderOperations1796219017822,
+];
+const commerceMigrations = [
   CreateOrders1796256000000,
   CreatePricingTables1796256000001,
   GrantOrderDraftDelete1796342400000,
   CreateQuotes1796342400001,
 ];
+
+export const adminMigrations = [
+  ...fileEvidenceMigrations,
+  ...batch01Migrations,
+];
+export const latestDevelopMigrations = [
+  ...preAuditExpansionMigrations,
+  ...commerceMigrations,
+];
+export const migrations = [...adminMigrations, ...commerceMigrations];
 
 export const authMigrations = [
   CreateRbacTables1796043094837,
@@ -84,23 +152,34 @@ export const authMigrations = [
   CreateAuditLogs1796071285073,
 ];
 
-// Preserve the historical pre-Auth-upgrade schema (before Orders).
-export const developMigrations = migrations.filter(
+export const developMigrations = preAuditExpansionMigrations.filter(
   (migration) =>
     migration !== CreateIdempotencyKeys1796071285072 &&
-    migration !== CreateAuditLogs1796071285073 &&
-    migration !== CreateOrders1796256000000 &&
-    migration !== CreatePricingTables1796256000001 &&
-    migration !== GrantOrderDraftDelete1796342400000 &&
-    migration !== CreateQuotes1796342400001,
+    migration !== CreateAuditLogs1796071285073,
 );
 
 type TestDatabase =
   | 'min_ela_test'
   | 'min_ela_iam_test'
+  | 'min_ela_admin_customer_test'
+  | 'min_ela_admin_customer_http_test'
+  | 'min_ela_admin_audit_test'
+  | 'min_ela_admin_audit_http_test'
+  | 'min_ela_audit_write_policy_test'
+  | 'min_ela_admin_rbac_http_test'
+  | 'min_ela_latest_develop_upgrade_test'
+  | 'min_ela_admin_merge_upgrade_test'
   | 'min_ela_quotes_test'
   | 'min_ela_geography_audit_test'
+  | 'min_ela_admin_geography_http_test'
+  | 'min_ela_catalog_audit_test'
+  | 'min_ela_admin_catalog_http_test'
   | 'min_ela_warehouse_test'
+  | 'min_ela_batch01_security_test'
+  | 'min_ela_batch02_staff_test'
+  | 'min_ela_staff_browser_http_test'
+  | 'min_ela_component_grant_upgrade_test'
+  | 'min_ela_file_evidence_upgrade_test'
   | 'min_ela_auth_upgrade_test'
   | 'min_ela_develop_upgrade_test';
 
@@ -131,6 +210,12 @@ export async function connectEmptyTestDatabase(
       DB_DATABASE: database,
     }),
     entities: [
+      StaffProfileEntity,
+      StaffOnboardingEntity,
+      AuthAccountSecurityEntity,
+      AuthSessionEntity,
+      AuthMfaFactorEntity,
+      IdentityProviderOperationEntity,
       PermissionEntity,
       RoleEntity,
       RolePermissionEntity,

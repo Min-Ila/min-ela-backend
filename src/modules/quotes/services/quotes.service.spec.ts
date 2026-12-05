@@ -267,7 +267,8 @@ describe('QuotesService customer API', () => {
     expect(ctx.audit.append).toHaveBeenCalledWith(
       ctx.manager,
       expect.objectContaining({
-        actorId: CUSTOMER,
+        principal: { type: 'USER', actorId: CUSTOMER },
+        eventCategory: 'BUSINESS',
         action: 'QUOTE_REJECTED',
         entityType: 'quote',
         entityId: QUOTE,

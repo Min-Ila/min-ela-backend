@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ForbiddenException } from "@nestjs/common";
+import type { EntityManager } from "typeorm";
+
+import type { AuthenticationContext } from "../../auth/auth-request.interface.js";
+import { StaffSessionRevalidator } from "../../auth/staff-session-revalidator.js";
+import { UserEntity } from "../../users/user.entity.js";
 import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
 import type { UsersService } from "../../users/users.service.js";
 import type { RolesService } from "../../roles/roles.service.js";
@@ -21,6 +27,7 @@ describe("GeographyAccessService", () => {
 
   const rolesService = {
     getPermissionScope: vi.fn(),
+    lockPermissionScope: vi.fn(),
   };
 
   const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -33,11 +40,26 @@ describe("GeographyAccessService", () => {
     tokenBinding: "fixture-token-binding",
   };
 
+  const revalidator = new StaffSessionRevalidator();
+  const assertCurrent = vi.spyOn(revalidator, "assertCurrent");
+  const builder = {
+    select: vi.fn().mockReturnThis(),
+    innerJoin: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    andWhere: vi.fn().mockReturnThis(),
+    setLock: vi.fn().mockReturnThis(),
+    getOne: vi.fn(),
+  };
+  const manager = {
+    getRepository: vi.fn(() => ({ createQueryBuilder: () => builder })),
+  } as unknown as EntityManager;
+
   function makeUser(roleCode = RoleCode.CUSTOMER, status = UserStatus.ACTIVE) {
     return {
       id: userId,
       roleId: 1,
       role: {
+        id: 1,
         code: roleCode,
       },
       status,
@@ -45,7 +67,10 @@ describe("GeographyAccessService", () => {
   }
 
   beforeEach(() => {
-    vi.resetAllMocks();
+    vi.clearAllMocks();
+    builder.getOne.mockResolvedValue({ id: userId, roleId: 1 });
+    rolesService.lockPermissionScope.mockResolvedValue(PermissionScope.ALL);
+    assertCurrent.mockResolvedValue(undefined);
 
     usersService.findByAuth0Id.mockResolvedValue(makeUser());
 
@@ -54,6 +79,7 @@ describe("GeographyAccessService", () => {
     service = new GeographyAccessService(
       usersService as unknown as UsersService,
       rolesService as unknown as RolesService,
+      revalidator,
     );
   });
 
@@ -128,24 +154,104 @@ describe("GeographyAccessService", () => {
     },
   );
 
-  it("allows an active admin with ALL permission", async () => {
-    usersService.findByAuth0Id.mockResolvedValue(makeUser(RoleCode.ADMIN));
+  const session = {
+    kind: "staff-session",
+    sessionId: "fixture-session",
+    account: makeUser(RoleCode.ADMIN) as UserEntity,
+  } as const;
 
-    rolesService.getPermissionScope.mockResolvedValue(PermissionScope.ALL);
+  it("binds the current ACTIVE ADMIN to the admitted ID and role, then locks the exact grant and revalidates the session", async () => {
+    const permission = P.DELIVERY_ZONES_UPDATE.code;
+    await expect(
+      service.requireCurrentAdmin(manager, session, permission),
+    ).resolves.toBe(userId);
 
-    const result = await service.requireAdmin(
-      identity,
-      P.GOVERNORATES_UPDATE.code,
+    expect(manager.getRepository).toHaveBeenCalledExactlyOnceWith(UserEntity);
+    expect(builder.where).toHaveBeenCalledExactlyOnceWith(
+      "actor.id = :id AND actor.roleId = :roleId",
+      { id: userId, roleId: 1 },
     );
-
-    expect(result).toBe(userId);
+    expect(builder.andWhere).toHaveBeenCalledExactlyOnceWith(
+      "actor.status = :status AND actor_role.code = :role",
+      { status: UserStatus.ACTIVE, role: RoleCode.ADMIN },
+    );
+    expect(builder.setLock).toHaveBeenCalledExactlyOnceWith(
+      "pessimistic_read",
+      undefined,
+      ["actor", "actor_role"],
+    );
+    expect(rolesService.lockPermissionScope).toHaveBeenCalledExactlyOnceWith(
+      manager,
+      1,
+      permission,
+    );
+    expect(assertCurrent).toHaveBeenCalledExactlyOnceWith(manager, session);
+    expect(builder.getOne).toHaveBeenCalledBefore(
+      rolesService.lockPermissionScope,
+    );
+    expect(rolesService.lockPermissionScope).toHaveBeenCalledBefore(
+      assertCurrent,
+    );
   });
 
-  it("rejects a customer from admin operations", async () => {
+  it.each<AuthenticationContext | undefined>([
+    undefined,
+    { kind: "bearer-identity", identity },
+    { kind: "local-account", identity, account: session.account },
+    { ...session, sessionId: "" },
+    { ...session, account: makeUser(RoleCode.OPERATIONS) as UserEntity },
+    {
+      ...session,
+      account: makeUser(RoleCode.ADMIN, UserStatus.SUSPENDED) as UserEntity,
+    },
+  ])(
+    "rejects unsupported or ineligible admission %# before taking authority locks",
+    async (admission) => {
+      await expect(
+        service.requireCurrentAdmin(
+          manager,
+          admission,
+          P.GOVERNORATES_UPDATE.code,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(manager.getRepository).not.toHaveBeenCalled();
+    },
+  );
+
+  it("denies an actor that no longer matches the admitted ACTIVE ADMIN", async () => {
+    builder.getOne.mockResolvedValue(null);
     await expect(
-      service.requireAdmin(identity, P.GOVERNORATES_UPDATE.code),
-    ).rejects.toMatchObject({
-      code: "INSUFFICIENT_PERMISSIONS",
-    });
+      service.requireCurrentAdmin(manager, session, P.AREAS_UPDATE.code),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(rolesService.lockPermissionScope).not.toHaveBeenCalled();
+    expect(assertCurrent).not.toHaveBeenCalled();
+  });
+
+  it.each([null, PermissionScope.OWN, PermissionScope.WAREHOUSE])(
+    "denies the current scope %s before revalidating Staff",
+    async (scope) => {
+      rolesService.lockPermissionScope.mockResolvedValue(scope);
+      await expect(
+        service.requireCurrentAdmin(
+          manager,
+          session,
+          P.DELIVERY_ZONES_CREATE.code,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(assertCurrent).not.toHaveBeenCalled();
+    },
+  );
+
+  it("fails closed with the real shared revalidator", async () => {
+    assertCurrent.mockImplementation(
+      new StaffSessionRevalidator().assertCurrent,
+    );
+    await expect(
+      service.requireCurrentAdmin(
+        manager,
+        session,
+        P.DELIVERY_ZONES_UPDATE.code,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

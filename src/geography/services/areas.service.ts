@@ -3,7 +3,13 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, In, Repository } from "typeorm";
 import type { EntityManager } from "typeorm";
 
-import { AuditService, type AuditContext } from "../../audit/audit.service.js";
+import { userAuditContext } from "../../audit/audit-event.js";
+import { AuditService } from "../../audit/audit.service.js";
+import { PermissionRegistry as P } from "../../permissions/permission-registry.js";
+import {
+  GeographyAccessService,
+  type GeographyMutationContext,
+} from "./geography-access.service.js";
 import { BusinessException } from "../../common/exceptions/business.exception.js";
 
 import { Area } from "../entities/area.entity.js";
@@ -33,6 +39,7 @@ export class AreasService {
     private readonly coverageService: CoverageService,
     private readonly geographicValidator: GeographicValidator,
     private readonly audit: AuditService,
+    private readonly access: GeographyAccessService,
   ) {}
 
   // Get all areas belonging to a governorate.
@@ -84,9 +91,14 @@ export class AreasService {
   // Assign or unassign multiple areas to a delivery zone.
   async assignDeliveryZone(
     dto: AssignAreasToDeliveryZoneDto,
-    context: AuditContext,
+    context: GeographyMutationContext,
   ): Promise<AdminAreaView[]> {
-    return this.dataSource.transaction(async (manager) => {
+    return this.dataSource.transaction("READ COMMITTED", async (manager) => {
+      const actorId = await this.access.requireCurrentAdmin(
+        manager,
+        context.authentication,
+        P.AREAS_UPDATE.code,
+      );
       const areaRepository = manager.getRepository(Area);
       const zoneRepository = manager.getRepository(DeliveryZone);
 
@@ -138,7 +150,8 @@ export class AreasService {
 
         for (const area of changedAreas) {
           await this.audit.append(manager, {
-            ...context,
+            ...userAuditContext(actorId, context.request),
+            eventCategory: "BUSINESS",
             action: "AREA_DELIVERY_ZONE_ASSIGNMENT_CHANGED",
             entityType: "area",
             entityId: area.id,

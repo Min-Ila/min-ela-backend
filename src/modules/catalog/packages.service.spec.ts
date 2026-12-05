@@ -5,11 +5,9 @@ import type { Repository } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CatalogImagePurpose } from '../files/constants/catalog-image-policy.js';
+import { FileEntity } from '../files/entities/file.entity.js';
 import { FilesService } from '../files/services/files.service.js';
-import {
-  CATALOG_IMAGE_AUDIT,
-  CatalogImagesService,
-} from './catalog-images.service.js';
+import { CatalogImagesService } from './catalog-images.service.js';
 import { ServiceSlug } from './constants/service-components-by-slug.js';
 import { Package, PackagePropertyCategory } from './entities/package.entity.js';
 import { Service } from './entities/service.entity.js';
@@ -17,24 +15,43 @@ import { PackagesService } from './packages.service.js';
 import { ServiceComponentsService } from './service-components.service.js';
 import { ServicesService } from './services.service.js';
 
+import { AuditCorrelation } from '../../audit/audit-event.js';
+import { CATALOG_IMAGE_AUDIT } from './catalog-audit.adapter.js';
+import { CatalogAccessService } from './controllers/admin-catalog.guard.js';
+
+const actorId = '154d4824-bda0-4055-a828-5ad64116c131';
+const context = {
+  authentication: undefined,
+  request: AuditCorrelation.fromResponse({
+    getHeader: () => 'd65534a0-9a29-4321-9a60-df2355aa7870',
+  }),
+};
+
 describe('PackagesService', () => {
-  const requestId = 'c38d2826-ca08-4d94-8b78-43f3630b50eb';
-  const authorizeFileOperation =
-    vi.fn<FilesService['authorizeFileOperation']>();
+  const requireCurrentAdmin = vi.fn().mockResolvedValue(actorId);
   const lockReadyCatalogCover = vi.fn<FilesService['lockReadyCatalogCover']>();
   const getPublishedCoverUrl = vi.fn<FilesService['getPublishedCoverUrl']>();
-  const recordImageAudit = vi.fn();
+  const recordCatalogChange = vi.fn();
   const findPackages = vi.fn<Repository<Package>['find']>();
   const findPublicPackage = vi.fn<Repository<Package>['findOneBy']>();
   const findPackageForUpdate = vi.fn<Repository<Package>['findOne']>();
+  const findCurrent = vi.fn<Repository<Package>['findOneBy']>();
+  const lockOldFile = vi.fn();
   const updatePackage = vi.fn<Repository<Package>['update']>();
   const findOwningService = vi.fn<Repository<Service>['findOneBy']>();
   const manager = {
-    getRepository: vi.fn((entity: typeof Package | typeof Service) =>
-      entity === Service
-        ? { findOneBy: findOwningService }
-        : { findOne: findPackageForUpdate, update: updatePackage },
-    ),
+    getRepository: vi.fn((entity: unknown) => {
+      if (entity === Service) return { findOneBy: findOwningService };
+      if (entity === FileEntity) return { findOne: lockOldFile };
+      return {
+        get manager() {
+          return manager;
+        },
+        findOne: findPackageForUpdate,
+        findOneBy: findCurrent,
+        update: updatePackage,
+      };
+    }),
   };
   const transaction = vi.fn(
     async (work: (transactionManager: typeof manager) => Promise<unknown>) =>
@@ -60,13 +77,15 @@ describe('PackagesService', () => {
   let packagesService: PackagesService;
 
   beforeEach(async () => {
-    authorizeFileOperation.mockReset();
+    requireCurrentAdmin.mockReset().mockResolvedValue(actorId);
     lockReadyCatalogCover.mockReset();
     getPublishedCoverUrl.mockReset();
-    recordImageAudit.mockReset();
+    recordCatalogChange.mockReset();
     findPackages.mockReset();
     findPublicPackage.mockReset();
     findPackageForUpdate.mockReset();
+    findCurrent.mockReset();
+    lockOldFile.mockReset();
     updatePackage.mockReset();
     findOwningService.mockReset();
     manager.getRepository.mockClear();
@@ -79,15 +98,13 @@ describe('PackagesService', () => {
         {
           provide: FilesService,
           useValue: {
-            authorizeFileOperation,
             lockReadyCatalogCover,
+            observeReadyCatalogCover: vi.fn(),
             getPublishedCoverUrl,
           },
         },
-        {
-          provide: CATALOG_IMAGE_AUDIT,
-          useValue: { record: recordImageAudit },
-        },
+        { provide: CatalogAccessService, useValue: { requireCurrentAdmin } },
+        { provide: CATALOG_IMAGE_AUDIT, useValue: { recordCatalogChange } },
         PackagesService,
         ServicesService,
         {
@@ -218,6 +235,22 @@ describe('PackagesService', () => {
     expect(getPublishedCoverUrl).not.toHaveBeenCalled();
   });
 
+  it('preserves public and administrative package projections when a legacy cover is withheld', async () => {
+    const imageFileId = 'c38d2826-ca08-4d94-8b78-43f3630b50ea';
+    findService.mockResolvedValue(service);
+    findPackages.mockResolvedValue([{ ...item, imageFileId }]);
+    findPublicPackage.mockResolvedValue({ ...item, imageFileId });
+    await expect(
+      packagesService.listActivePackages(service.id),
+    ).resolves.toStrictEqual([expected]);
+    await expect(
+      packagesService.getActivePackageDetail(item.id),
+    ).resolves.toStrictEqual(expected);
+    await expect(packagesService.listAdminPackages()).resolves.toStrictEqual([
+      { ...expected, imageFileId, displayOrder: 10, isActive: true },
+    ]);
+  });
+
   it('lists all packages in admin order, including packages of an inactive service', async () => {
     const inactiveService = { ...service, id: 9, isActive: false };
     const inactivePackage: Package = {
@@ -264,8 +297,6 @@ describe('PackagesService', () => {
   });
   describe('updatePackage', () => {
     it('blocks activation when the owner is inactive and when Pricing is unavailable', async () => {
-      const actor = { userId: 'admin', mfaVerified: true };
-      const write = { actor, requestId, record: vi.fn() };
       findPackageForUpdate.mockResolvedValue({ ...item, isActive: false });
       findOwningService
         .mockResolvedValueOnce({ ...service, isActive: false })
@@ -273,17 +304,18 @@ describe('PackagesService', () => {
       const patch = { isActive: true, reason: 'Publish package' };
 
       await expect(
-        packagesService.updatePackage(item.id, patch, actor, write),
+        packagesService.updatePackage(item.id, patch, context),
       ).rejects.toMatchObject({ status: 409 });
       await expect(
-        packagesService.updatePackage(item.id, patch, actor, write),
+        packagesService.updatePackage(item.id, patch, context),
       ).rejects.toMatchObject({ status: 503 });
       expect(updatePackage).not.toHaveBeenCalled();
-      expect(write.record).not.toHaveBeenCalled();
+      expect(recordCatalogChange).not.toHaveBeenCalled();
     });
     it('requires a ready PACKAGE_COVER for attachment and audits explicit removal', async () => {
       const imageFileId = 'c38d2826-ca08-4d94-8b78-43f3630b50ea';
-      const actor = { userId: 'admin', mfaVerified: true };
+      const replacementId = '1d425854-ac11-44b3-88d0-51e183c1964e';
+      findCurrent.mockResolvedValue({ ...item, imageFileId });
       findPackageForUpdate.mockResolvedValue({ ...item, imageFileId });
       lockReadyCatalogCover.mockRejectedValueOnce(new NotFoundException());
 
@@ -291,44 +323,71 @@ describe('PackagesService', () => {
         packagesService.updatePackage(
           item.id,
           {
-            imageFileId: 'another-file',
+            imageFileId: replacementId,
             reason: 'Replace cover',
           },
-          actor,
-          undefined,
-          requestId,
+          context,
         ),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(lockReadyCatalogCover).toHaveBeenCalledExactlyOnceWith(
         manager,
-        'another-file',
+        replacementId,
         CatalogImagePurpose.PACKAGE_COVER,
       );
       expect(updatePackage).not.toHaveBeenCalled();
+      expect(recordCatalogChange).not.toHaveBeenCalled();
 
       await packagesService.updatePackage(
         item.id,
         { imageFileId: null, reason: ' Remove cover ' },
-        actor,
-        undefined,
-        requestId,
+        context,
       );
-      expect(authorizeFileOperation).toHaveBeenLastCalledWith(
-        actor,
+      expect(requireCurrentAdmin).toHaveBeenLastCalledWith(
+        manager,
+        context.authentication,
         'catalog.packages.update',
       );
+      expect(lockOldFile).toHaveBeenCalledBefore(findPackageForUpdate);
       expect(updatePackage).toHaveBeenCalledExactlyOnceWith(item.id, {
         imageFileId: null,
       });
-      expect(recordImageAudit).toHaveBeenCalledExactlyOnceWith(
+      expect(recordCatalogChange).toHaveBeenCalledExactlyOnceWith(
         manager,
-        expect.objectContaining({
-          requestId,
-          actorId: actor.userId,
-          before: { imageFileId },
-          after: { imageFileId: null },
-          reason: 'Remove cover',
-        }),
+        { actorId, request: context.request },
+        {
+          action: 'CATALOG_PACKAGE_UPDATED',
+          entityType: 'package',
+          entityId: String(item.id),
+          afterValue: { changedFields: ['imageFileId'], imageFileId: null },
+        },
+      );
+    });
+    it('allows deactivation with equivalent commercial data and omits the reason', async () => {
+      findPackageForUpdate.mockResolvedValue(item);
+      findOwningService.mockResolvedValue(service);
+      await expect(
+        packagesService.updatePackage(
+          item.id,
+          {
+            maxAreaM2: '125',
+            isActive: false,
+            reason: 'Private reason',
+          },
+          context,
+        ),
+      ).resolves.toMatchObject({ isActive: false });
+      expect(updatePackage).toHaveBeenCalledExactlyOnceWith(item.id, {
+        isActive: false,
+      });
+      expect(recordCatalogChange).toHaveBeenCalledExactlyOnceWith(
+        manager,
+        { actorId, request: context.request },
+        {
+          action: 'CATALOG_PACKAGE_UPDATED',
+          entityType: 'package',
+          entityId: String(item.id),
+          afterValue: { changedFields: ['isActive'], isActive: false },
+        },
       );
     });
     it.each([
@@ -340,12 +399,13 @@ describe('PackagesService', () => {
         findPackageForUpdate.mockResolvedValue(item);
 
         await expect(
-          packagesService.updatePackage(item.id, patch),
+          packagesService.updatePackage(item.id, patch, context),
         ).rejects.toMatchObject({
           status: 400,
           message,
         });
         expect(updatePackage).not.toHaveBeenCalled();
+        expect(recordCatalogChange).not.toHaveBeenCalled();
       },
     );
 
@@ -357,7 +417,11 @@ describe('PackagesService', () => {
       });
 
       await expect(
-        packagesService.updatePackage(item.id, { inspectionRequired: false }),
+        packagesService.updatePackage(
+          item.id,
+          { inspectionRequired: false },
+          context,
+        ),
       ).rejects.toMatchObject({
         status: 400,
         message: 'The owning service does not support TRANSPORTATION',
@@ -366,6 +430,7 @@ describe('PackagesService', () => {
         id: item.serviceId,
       });
       expect(updatePackage).not.toHaveBeenCalled();
+      expect(recordCatalogChange).not.toHaveBeenCalled();
     });
 
     it('rejects the entire patch when a valid commercial field changes', async () => {
@@ -373,14 +438,19 @@ describe('PackagesService', () => {
       findOwningService.mockResolvedValue(service);
 
       await expect(
-        packagesService.updatePackage(item.id, {
-          maxAreaM2: null,
-          inspectionRequired: false,
-          includedBoxes: 0,
-          nameEn: 'Updated name',
-        }),
+        packagesService.updatePackage(
+          item.id,
+          {
+            maxAreaM2: null,
+            inspectionRequired: false,
+            includedBoxes: 0,
+            nameEn: 'Updated name',
+          },
+          context,
+        ),
       ).rejects.toMatchObject({ status: 409 });
       expect(updatePackage).not.toHaveBeenCalled();
+      expect(recordCatalogChange).not.toHaveBeenCalled();
     });
 
     it('treats equivalent decimal strings and unchanged commercial fields as a no-op', async () => {
@@ -388,13 +458,18 @@ describe('PackagesService', () => {
       findOwningService.mockResolvedValue(service);
 
       expect(
-        await packagesService.updatePackage(item.id, {
-          maxAreaM2: '125',
-          minRooms: null,
-          includesAssembly: false,
-        }),
+        await packagesService.updatePackage(
+          item.id,
+          {
+            maxAreaM2: '125',
+            minRooms: null,
+            includesAssembly: false,
+          },
+          context,
+        ),
       ).toStrictEqual({ ...expected, displayOrder: 10, isActive: true });
       expect(updatePackage).not.toHaveBeenCalled();
+      expect(recordCatalogChange).not.toHaveBeenCalled();
     });
 
     it('locks the package and writes only changed display fields through the transaction repository', async () => {
@@ -411,14 +486,14 @@ describe('PackagesService', () => {
         code: 'ANOTHER_PACKAGE',
       };
 
-      expect(await packagesService.updatePackage(item.id, patch)).toStrictEqual(
-        {
-          ...expected,
-          description: patch.description,
-          displayOrder: 0,
-          isActive: true,
-        },
-      );
+      expect(
+        await packagesService.updatePackage(item.id, patch, context),
+      ).toStrictEqual({
+        ...expected,
+        description: patch.description,
+        displayOrder: 0,
+        isActive: true,
+      });
       expect(transaction).toHaveBeenCalledTimes(1);
       expect(manager.getRepository).toHaveBeenCalledExactlyOnceWith(Package);
       expect(findPackageForUpdate).toHaveBeenCalledExactlyOnceWith({
@@ -429,26 +504,46 @@ describe('PackagesService', () => {
         description: patch.description,
         displayOrder: 0,
       });
+      expect(recordCatalogChange).toHaveBeenCalledExactlyOnceWith(
+        manager,
+        { actorId, request: context.request },
+        {
+          action: 'CATALOG_PACKAGE_UPDATED',
+          entityType: 'package',
+          entityId: String(item.id),
+          afterValue: { changedFields: ['description', 'displayOrder'] },
+        },
+      );
     });
 
     it('returns the existing response without writing if the patch is unchanged', async () => {
       findPackageForUpdate.mockResolvedValue(item);
 
       expect(
-        await packagesService.updatePackage(item.id, {
-          displayOrder: item.displayOrder,
-        }),
+        await packagesService.updatePackage(
+          item.id,
+          {
+            displayOrder: item.displayOrder,
+          },
+          context,
+        ),
       ).toStrictEqual({ ...expected, displayOrder: 10, isActive: true });
       expect(updatePackage).not.toHaveBeenCalled();
+      expect(recordCatalogChange).not.toHaveBeenCalled();
     });
 
     it('returns 404 without writing if the package is missing', async () => {
       findPackageForUpdate.mockResolvedValue(null);
 
       await expect(
-        packagesService.updatePackage(item.id, { nameEn: 'Updated package' }),
+        packagesService.updatePackage(
+          item.id,
+          { nameEn: 'Updated package' },
+          context,
+        ),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(updatePackage).not.toHaveBeenCalled();
+      expect(recordCatalogChange).not.toHaveBeenCalled();
     });
   });
 });

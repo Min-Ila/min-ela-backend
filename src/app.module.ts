@@ -12,6 +12,8 @@ import { GeographyModule } from './geography/geography.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { FilesModule } from './modules/files/files.module.js';
+import { AdminModule } from './admin/admin.module.js';
+import { StaffOnboardingModule } from './staff-onboarding/bootstrap.service.js';
 import { PricingModule } from './modules/pricing/pricing.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { QuotesModule } from './modules/quotes/quotes.module.js';
@@ -35,6 +37,8 @@ import { QuotesModule } from './modules/quotes/quotes.module.js';
     InventoryModule,
     FilesModule,
     CatalogModule,
+    AdminModule,
+    StaffOnboardingModule,
     OrdersModule,
     PricingModule,
     QuotesModule,

@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Raw, Repository, type EntityManager } from 'typeorm';
 
+import { type AuditRequest, userAuditContext } from '../audit/audit-event.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AccessContext } from '../auth/auth-request.interface.js';
 import { BusinessException } from '../common/exceptions/business.exception.js';
@@ -39,6 +40,7 @@ export class UsersService {
   async findByAuth0Id(
     auth0Id: string,
     manager?: EntityManager,
+    lock: 'pessimistic_read' | 'pessimistic_write' = 'pessimistic_write',
   ): Promise<UserEntity | null> {
     if (!this.isValidAuth0Id(auth0Id)) {
       return null;
@@ -49,7 +51,7 @@ export class UsersService {
         .createQueryBuilder(UserEntity, 'account')
         .innerJoinAndSelect('account.role', 'role')
         .where({ auth0Id })
-        .setLock('pessimistic_write', undefined, ['account'])
+        .setLock(lock, undefined, ['account'])
         .getOne();
     }
     return this.userRepository.findOne({
@@ -215,7 +217,8 @@ export class UsersService {
   async updateOwnProfile(
     access: AccessContext,
     input: Partial<ProfileNames>,
-    requestId: string,
+    request: AuditRequest,
+    revalidate?: (manager: EntityManager) => Promise<void>,
   ): Promise<UserEntity> {
     return this.userRepository.manager.transaction(async (manager) => {
       const target = {
@@ -237,23 +240,26 @@ export class UsersService {
           HttpStatus.FORBIDDEN,
         );
 
+      await revalidate?.(manager);
       const changes: Partial<ProfileNames> = {};
       if (input.firstName !== undefined && input.firstName !== user.firstName)
         changes.firstName = input.firstName;
       if (input.lastName !== undefined && input.lastName !== user.lastName)
         changes.lastName = input.lastName;
 
-      const changedFields = Object.keys(changes);
+      const changedFields = (['firstName', 'lastName'] as const).filter(
+        (field) => changes[field] !== undefined,
+      );
       if (changedFields.length === 0) return user;
 
       const updated = await manager.update(UserEntity, target, changes);
       if (updated.affected !== 1) throw new Error('Profile update failed');
       await this.audit.append(manager, {
-        actorId: user.id,
+        ...userAuditContext(user.id, request),
+        eventCategory: 'BUSINESS',
         action: 'USER_PROFILE_UPDATED',
         entityType: 'user',
         entityId: user.id,
-        requestId,
         afterValue: { changedFields },
       });
       return Object.assign(user, changes);

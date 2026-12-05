@@ -125,6 +125,7 @@ describe('CloudinaryStorageService', () => {
           type: 'authenticated',
           overwrite: false,
           disable_promises: true,
+          timeout: 15_000,
         },
         expect.any(Function),
       );
@@ -183,43 +184,15 @@ describe('CloudinaryStorageService', () => {
       }
     },
   );
-  it('signs the opaque asset ID for 15 minutes without putting the storage key or secret in the URL', async () => {
+  it('provides only the internal original download without an asset-ID delivery fallback', async () => {
     const moduleRef = await createModule(credentials);
-    const storageKey = 'catalog/test-id';
-    const assetId = 'opaqueasset123';
-    resource.mockResolvedValueOnce({
-      public_id: storageKey,
-      resource_type: 'image',
-      type: 'authenticated',
-      format: 'png',
-      asset_id: assetId,
-    });
-    signRequest.mockReturnValueOnce({
-      signature: 'mock-signature',
-      api_key: credentials.CLOUDINARY_API_KEY,
-    });
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
     try {
-      const storage = moduleRef.get(CloudinaryStorageService);
-      const url = new URL(
-        await storage.createAuthenticatedImageUrl(storageKey),
+      expect(moduleRef.get(CloudinaryStorageService)).not.toHaveProperty(
+        'createAuthenticatedImageUrl',
       );
-      expect(url.origin).toBe('https://api.cloudinary.com');
-      expect(url.pathname).toBe('/v1_1/test-cloud/asset/download');
-      expect(Object.fromEntries(url.searchParams)).toStrictEqual({
-        asset_id: assetId,
-        timestamp: '1800000000',
-        expires_at: '1800000900',
-        signature: 'mock-signature',
-        api_key: credentials.CLOUDINARY_API_KEY,
-      });
-      expect(signRequest).toHaveBeenCalledExactlyOnceWith({
-        asset_id: assetId,
-        timestamp: 1_800_000_000,
-        expires_at: 1_800_000_900,
-      });
+      expect(resource).not.toHaveBeenCalled();
+      expect(signRequest).not.toHaveBeenCalled();
     } finally {
-      now.mockRestore();
       await moduleRef.close();
     }
   });
@@ -280,6 +253,36 @@ describe('CloudinaryStorageService', () => {
         redirect: 'error',
         signal: expect.any(AbortSignal),
       });
+    });
+
+    it('pins the provider asset and revision across the bounded original download', async () => {
+      const original = {
+        public_id: storageKey,
+        resource_type: 'image',
+        type: 'authenticated',
+        format: 'png',
+        asset_id: 'asset-123',
+        version_id: 'revision-456',
+      };
+      resource.mockResolvedValue(original);
+      fetchMock.mockResolvedValueOnce(new Response('bytes'));
+      await expect(
+        storage.observeAuthenticatedOriginal(storageKey),
+      ).resolves.toEqual({
+        storageKey,
+        assetId: 'asset-123',
+        revision: 'revision-456',
+        buffer: Buffer.from('bytes'),
+      });
+      expect(resource).toHaveBeenCalledTimes(2);
+
+      resource
+        .mockResolvedValueOnce(original)
+        .mockResolvedValueOnce({ ...original, version_id: 'replaced' });
+      fetchMock.mockResolvedValueOnce(new Response('bytes'));
+      await expect(
+        storage.observeAuthenticatedOriginal(storageKey),
+      ).rejects.toMatchObject({ status: 503 });
     });
 
     it('classifies a missing original separately from a storage outage', async () => {

@@ -1,19 +1,25 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { PermissionRegistry } from '../../permissions/permission-registry.js';
 import { CatalogImagePurpose } from '../files/constants/catalog-image-policy.js';
-import type { VerifiedFileActor } from '../files/services/files.service.js';
 import {
-  auditCatalogChanges,
-  CatalogImagesService,
-} from './catalog-images.service.js';
-import type { CatalogAdminWrite } from './catalog-images.service.js';
+  CATALOG_IMAGE_AUDIT,
+  catalogCoverSnapshot,
+  type CatalogImageAudit,
+} from './catalog-audit.adapter.js';
+import { CatalogImagesService } from './catalog-images.service.js';
+import {
+  CatalogAccessService,
+  type CatalogMutationContext,
+} from './controllers/admin-catalog.guard.js';
 import type { EntityManager, Repository } from 'typeorm';
 
 import { ServiceComponentCode } from './constants/service-component-code.js';
@@ -60,6 +66,8 @@ export class PackagesService {
     private readonly packages: Repository<Package>,
     private readonly services: ServicesService,
     private readonly images: CatalogImagesService,
+    private readonly access: CatalogAccessService,
+    @Inject(CATALOG_IMAGE_AUDIT) private readonly audit: CatalogImageAudit,
   ) {}
 
   async listActivePackages(
@@ -93,10 +101,12 @@ export class PackagesService {
     return this.toPublicWithImage(item);
   }
 
-  async listAdminPackages(
-    { serviceId, isActive }: { serviceId?: number; isActive?: boolean } = {},
-    actor?: VerifiedFileActor,
-  ): Promise<PackageAdminResponseDto[]> {
+  async listAdminPackages({
+    serviceId,
+    isActive,
+  }: { serviceId?: number; isActive?: boolean } = {}): Promise<
+    PackageAdminResponseDto[]
+  > {
     const packages = await this.packages.find({
       where: {
         ...(serviceId !== undefined && { serviceId }),
@@ -107,10 +117,9 @@ export class PackagesService {
 
     return Promise.all(
       packages.map(async (item) => {
-        const imageUrl = await this.images.adminUrl(
+        const imageUrl = await this.images.coverUrl(
           item.imageFileId,
           coverPurpose,
-          actor,
         );
         return { ...this.toAdminResponse(item), ...(imageUrl && { imageUrl }) };
       }),
@@ -120,101 +129,85 @@ export class PackagesService {
   async updatePackage(
     packageId: number,
     patch: UpdatePackageDto,
-    actor?: VerifiedFileActor,
-    adminWrite?: CatalogAdminWrite,
-    imageRequestId?: string,
+    context: CatalogMutationContext,
   ): Promise<PackageAdminResponseDto> {
-    const imageEdit =
-      patch.imageFileId === undefined
-        ? undefined
-        : await this.images.authorizeEdit(
-            coverPurpose,
-            actor,
-            adminWrite?.requestId ?? imageRequestId,
-          );
-    const reason =
-      patch.imageFileId === undefined
-        ? undefined
-        : this.images.requirePackageReason(patch.reason);
-    return this.packages.manager.transaction(async (manager) => {
-      // Take the target file lock before writing the catalog reference.
-      if (imageEdit)
-        await this.images.lockReplacement(
-          manager,
-          patch.imageFileId,
-          coverPurpose,
-        );
-      const repository = manager.getRepository(Package);
-      const item = await repository.findOne({
-        where: { id: packageId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!item) {
-        throw new NotFoundException('Package not found');
-      }
-
-      await this.validateCommercialPatch(manager, item, patch);
-
-      const changes: Omit<UpdatePackageDto, 'reason'> = {};
-      if (patch.isActive !== undefined && patch.isActive !== item.isActive) {
-        if (!adminWrite)
-          throw new ServiceUnavailableException(
-            'Central catalog auditing is unavailable',
-          );
-        if (patch.isActive) {
-          throw new ServiceUnavailableException(
-            'Package activation requires Pricing integration',
-          );
-        }
-        changes.isActive = false;
-      }
-      for (const field of ['nameAr', 'nameEn', 'description'] as const) {
-        const value = patch[field];
-        if (value !== undefined && value !== item[field]) {
-          changes[field] = value;
-        }
-      }
-      if (
-        patch.displayOrder !== undefined &&
-        patch.displayOrder !== item.displayOrder
-      ) {
-        changes.displayOrder = patch.displayOrder;
-      }
-
-      if (
-        imageEdit &&
-        patch.imageFileId !== undefined &&
-        patch.imageFileId !== item.imageFileId
-      ) {
-        changes.imageFileId = patch.imageFileId;
-        if (!adminWrite)
-          await imageEdit.audit.record(manager, {
-            purpose: coverPurpose,
-            entityId: packageId,
-            actorId: imageEdit.actor.userId,
-            requestId: imageEdit.requestId,
-            before: { imageFileId: item.imageFileId },
-            after: { imageFileId: patch.imageFileId },
-            reason,
-          });
-      }
-
-      if (Object.keys(changes).length > 0) {
-        if (adminWrite)
-          await auditCatalogChanges(
-            adminWrite,
+    const requestedCover =
+      patch.imageFileId?.toLowerCase() ?? patch.imageFileId;
+    return this.images.retryCoverChange(
+      (observation) =>
+        this.packages.manager.transaction(async (manager) => {
+          const actorId = await this.access.requireCurrentAdmin(
             manager,
-            'package',
-            packageId,
-            item,
-            changes,
-            patch.reason,
+            context.authentication,
+            PermissionRegistry.CATALOG_PACKAGES_UPDATE.code,
           );
-        await repository.update(packageId, changes);
-      }
+          if (requestedCover !== undefined)
+            this.images.requirePackageReason(patch.reason);
+          const repository = manager.getRepository(Package);
+          const item = await this.images.lockResource(
+            repository,
+            { id: packageId },
+            requestedCover,
+            coverPurpose,
+            observation,
+          );
+          if (!item) {
+            throw new NotFoundException('Package not found');
+          }
 
-      return this.toAdminResponse({ ...item, ...changes });
-    });
+          await this.validateCommercialPatch(manager, item, patch);
+
+          const changes: Omit<UpdatePackageDto, 'reason'> = {};
+          if (
+            patch.isActive !== undefined &&
+            patch.isActive !== item.isActive
+          ) {
+            if (patch.isActive) {
+              throw new ServiceUnavailableException(
+                'Package activation requires Pricing integration',
+              );
+            }
+            changes.isActive = false;
+          }
+          for (const field of ['nameAr', 'nameEn', 'description'] as const) {
+            const value = patch[field];
+            if (value !== undefined && value !== item[field]) {
+              changes[field] = value;
+            }
+          }
+          if (
+            patch.displayOrder !== undefined &&
+            patch.displayOrder !== item.displayOrder
+          ) {
+            changes.displayOrder = patch.displayOrder;
+          }
+
+          const imageFileId = this.images.checkCoverChange(
+            item.imageFileId,
+            requestedCover,
+            observation,
+          );
+          if (imageFileId !== undefined) changes.imageFileId = imageFileId;
+
+          if (Object.keys(changes).length > 0) {
+            await repository.update(packageId, changes);
+            await this.audit.recordCatalogChange(
+              manager,
+              { actorId, request: context.request },
+              {
+                action: 'CATALOG_PACKAGE_UPDATED',
+                entityType: 'package',
+                entityId: String(item.id),
+                afterValue: catalogCoverSnapshot(changes),
+              },
+            );
+          }
+
+          return this.toAdminResponse({ ...item, ...changes });
+        }),
+      requestedCover,
+      coverPurpose,
+    );
   }
 
   private async validateCommercialPatch(
@@ -302,10 +295,7 @@ export class PackagesService {
   private async toPublicWithImage(
     item: Package,
   ): Promise<PackagePublicResponseDto> {
-    const imageUrl = await this.images.publicUrl(
-      item.imageFileId,
-      coverPurpose,
-    );
+    const imageUrl = await this.images.coverUrl(item.imageFileId, coverPurpose);
     return { ...this.toPublicResponse(item), ...(imageUrl && { imageUrl }) };
   }
 

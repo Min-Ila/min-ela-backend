@@ -1,4 +1,4 @@
-﻿# Pricing (M10)
+# Pricing (M10)
 
 Pricing owns the temporal SYP price and tax rate contracts and the four service
 calculators. Import `PricingModule` and inject `PricingService`, its sole Nest
@@ -69,8 +69,4 @@ mutation and audit commit together. Under current policy, standalone
 retirement rejects with a conflict when an alternative cannot be proven. Use
 atomic replacement. Tax administration is read-only.
 
-Live Admin calls remain blocked until IAM supplies verified MFA attestation.
-The Idempotency owner must also add the Pricing scopes to the shared
-expired-key cleanup before operational rollout. Neither limitation blocks
-a trusted backend caller from testing the pre-tax calculation with approved
-development fixtures.
+Pricing uses the Staff session cookie, current TOTP assurance and the exact Admin `ALL` grant for each operation. Send the portal Origin and session `X-CSRF-Token` on writes, along with the existing `Idempotency-Key`. Authorization is rechecked in the operation transaction before reads, writes or replay. Production Pricing admission remains closed. The shared cleanup includes expired Pricing command replays. Trusted backend callers can exercise calculations against the approved development fixtures.

@@ -652,8 +652,9 @@ export class OrdersService {
     identity: JwtIdentity,
     orderId: string,
     permission: CustomerOrderPermission = PermissionRegistry.QUOTES_REQUEST.code,
+    manager?: EntityManager,
   ): Promise<OwnedQuoteOrderReference> {
-    const customer = await this.requireCustomer(identity, permission);
+    const customer = await this.requireCustomer(identity, permission, manager);
     if (!this.isUuid(orderId)) {
       throw new BusinessException(
         'INVALID_ORDER_ID',
@@ -661,10 +662,12 @@ export class OrdersService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    const order = await this.dataSource.getRepository(OrderEntity).findOne({
-      where: { id: orderId.toLowerCase(), customerId: customer.id },
-      select: { id: true, customerId: true },
-    });
+    const order = await (manager ?? this.dataSource)
+      .getRepository(OrderEntity)
+      .findOne({
+        where: { id: orderId.toLowerCase(), customerId: customer.id },
+        select: { id: true, customerId: true },
+      });
     if (!order) {
       throw new BusinessException(
         'ORDER_NOT_FOUND',
@@ -691,6 +694,7 @@ export class OrdersService {
     const customer = await this.requireCustomer(
       identity,
       PermissionRegistry.QUOTES_REJECT.code,
+      manager,
     );
     this.assertMutationInput(orderId, expectedVersion);
     const order = await this.lockOwnedQuoteCandidate(
@@ -744,6 +748,7 @@ export class OrdersService {
     const customer = await this.requireCustomer(
       identity,
       PermissionRegistry.QUOTES_REQUEST.code,
+      manager,
     );
 
     this.assertMutationInput(orderId, expectedVersion);
@@ -896,6 +901,7 @@ export class OrdersService {
     const customer = await this.requireCustomer(
       identity,
       PermissionRegistry.QUOTES_REQUEST.code,
+      manager,
     );
     this.assertMutationInput(orderId, expectedVersion);
     const order = await this.lockOwnedQuoteCandidate(
@@ -946,8 +952,11 @@ export class OrdersService {
         action: 'ORDER_QUOTE_ISSUED',
         actorId: customer.id,
         requestId,
-        before: draftAuditReference(order),
-        after: draftAuditReference(next),
+        before: { ...draftAuditReference(order), status: OrderStatus.DRAFT },
+        after: {
+          ...draftAuditReference(next),
+          status: OrderStatus.AWAITING_APPROVAL,
+        },
       },
       manager,
     );
@@ -1065,6 +1074,7 @@ export class OrdersService {
   private async requireCustomer(
     identity: JwtIdentity,
     permission: CustomerOrderPermission,
+    manager?: EntityManager,
   ): Promise<UserEntity> {
     // The controller will receive this identity ONLY from JwtAuthGuard /
     // CurrentIdentity. Never construct it from body or query parameters.
@@ -1076,7 +1086,13 @@ export class OrdersService {
       );
     }
 
-    const user = await this.usersService.findByAuth0Id(identity.auth0Id);
+    const user = manager
+      ? await this.usersService.findByAuth0Id(
+          identity.auth0Id,
+          manager,
+          'pessimistic_read',
+        )
+      : await this.usersService.findByAuth0Id(identity.auth0Id);
     if (
       !user ||
       user.status !== UserStatus.ACTIVE ||
@@ -1090,18 +1106,18 @@ export class OrdersService {
       );
     }
 
-    await this.assertCustomerPermission(user.roleId, permission);
+    await this.assertCustomerPermission(user.roleId, permission, manager);
     return user;
   }
 
   private async assertCustomerPermission(
     roleId: number,
     permission: CustomerOrderPermission,
+    manager?: EntityManager,
   ): Promise<void> {
-    const scope = await this.rolesService.getPermissionScope(
-      roleId,
-      permission,
-    );
+    const scope = manager
+      ? await this.rolesService.lockPermissionScope(manager, roleId, permission)
+      : await this.rolesService.getPermissionScope(roleId, permission);
     if (scope !== PermissionScope.OWN) {
       throw new BusinessException(
         'ORDER_ACCESS_DENIED',

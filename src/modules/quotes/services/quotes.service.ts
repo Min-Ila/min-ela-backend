@@ -2,6 +2,10 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
 import type { EntityManager, FindOptionsSelect } from 'typeorm';
 
+import {
+  AuditCorrelation,
+  userAuditContext,
+} from '../../../audit/audit-event.js';
 import { AuditService } from '../../../audit/audit.service.js';
 import type { JwtIdentity } from '../../../auth/jwt-identity.interface.js';
 import { BusinessException } from '../../../common/exceptions/business.exception.js';
@@ -197,8 +201,11 @@ export class QuotesService {
 
       quote.status = QuoteStatus.REJECTED;
       await this.audit.append(manager, {
-        actorId: order.customerId,
-        requestId,
+        ...userAuditContext(
+          order.customerId,
+          AuditCorrelation.fromTrustedRequestId(requestId),
+        ),
+        eventCategory: 'BUSINESS',
         action: 'QUOTE_REJECTED',
         entityType: 'quote',
         entityId: quote.id,

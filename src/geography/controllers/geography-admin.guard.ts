@@ -1,37 +1,41 @@
 import {
   type CanActivate,
   type ExecutionContext,
-  HttpStatus,
+  ForbiddenException,
   Injectable,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import {
+  AccessPolicy,
+  AuthenticationIntent,
+} from '../../auth/access-policy.js';
 import type { AuthRequest } from '../../auth/auth-request.interface.js';
-import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { RoleCode } from '../../roles/role-code.enum.js';
+import { PermissionScope } from '../../roles/permission-scope.enum.js';
+import { requireGeographyStaffSession } from '../services/geography-access.service.js';
 
 @Injectable()
 export class GeographyAdminGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest<AuthRequest>();
-    if (request.access?.role !== RoleCode.ADMIN) {
-      throw new BusinessException(
-        'FORBIDDEN',
-        'Access denied',
-        HttpStatus.FORBIDDEN,
-      );
-    }
+  constructor(private readonly reflector: Reflector) {}
 
-    // Only the token verifier can attest MFA. The current verifier supplies no attestation.
-    const { identity } = request;
+  canActivate(context: ExecutionContext): boolean {
+    const policy = this.reflector.get(AccessPolicy, context.getHandler());
+    const { authentication, access } = context
+      .switchToHttp()
+      .getRequest<AuthRequest>();
+    const { account } = requireGeographyStaffSession(authentication);
+
     if (
-      !identity ||
-      !('mfaVerified' in identity) ||
-      identity.mfaVerified !== true
+      policy?.kind !== 'permission' ||
+      policy.intent !== AuthenticationIntent.STAFF_PROTECTED ||
+      access?.role !== RoleCode.ADMIN ||
+      access.userId !== account.id ||
+      access.auth0Id !== account.auth0Id ||
+      access.roleId !== account.roleId ||
+      access.permission !== policy.code ||
+      access.scope !== PermissionScope.ALL
     ) {
-      throw new BusinessException(
-        'MFA_REQUIRED',
-        'Verified MFA is required',
-        HttpStatus.FORBIDDEN,
-      );
+      throw new ForbiddenException();
     }
 
     return true;

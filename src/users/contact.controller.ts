@@ -18,6 +18,7 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { AuditCorrelation } from '../audit/audit-event.js';
 import { RequirePermission } from '../auth/access-policy.js';
 import type { AccessContext } from '../auth/auth-request.interface.js';
 import { CurrentAccess } from '../auth/current-access.decorator.js';
@@ -107,17 +108,17 @@ export class ContactController {
         ],
       );
     }
-    const requestId = String(response.getHeader('x-request-id'));
+    const auditRequest = AuditCorrelation.fromResponse(response);
     if (body?.operationId !== undefined && body.code !== undefined) {
       return this.contacts.confirmEmail(
         { identity, access },
         body.operationId,
         body.code,
         key,
-        requestId,
+        auditRequest,
       );
     }
-    return this.contacts.syncEmail({ identity, access }, requestId);
+    return this.contacts.syncEmail({ identity, access }, auditRequest);
   }
 
   @Post('contacts/email/send-otp')
@@ -254,7 +255,7 @@ export class ContactController {
       { identity, access },
       body.operationId,
       key,
-      String(response.getHeader('x-request-id')),
+      AuditCorrelation.fromResponse(response),
     );
   }
 }

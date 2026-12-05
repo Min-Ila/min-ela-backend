@@ -1,14 +1,15 @@
-﻿import type { EntityManager } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 
 import type { OrderStatus } from '../../orders/enums/order-status.enum.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type { ElevatorType } from '../../geography/constants/address.enums.js';
-import type { AuditContext } from '../../audit/audit.service.js';
 
 export const QUOTE_ORDER_SOURCE = Symbol('QUOTE_ORDER_SOURCE');
 export const QUOTE_ISSUANCE_POLICY = Symbol('QUOTE_ISSUANCE_POLICY');
 
-export interface IssueFurnitureQuote extends Pick<AuditContext, 'requestId'> {
+export interface IssueFurnitureQuote {
+  /** Correlation issued by the trusted command caller. */
+  readonly requestId: string;
   readonly identity: JwtIdentity;
   readonly orderId: string;
   readonly expectedVersion: number;
@@ -49,6 +50,7 @@ export interface QuoteOrderSource {
   readOwned(
     orderId: string,
     identity: JwtIdentity,
+    manager: EntityManager,
   ): Promise<QuoteOrderReference>;
 
   /** Validate current facts only for new issuance, in a short transaction before routing. */

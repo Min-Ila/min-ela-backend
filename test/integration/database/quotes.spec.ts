@@ -123,7 +123,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       orderNo += 1;
       return (
         await db.manager.save(OrderEntity, {
-          orderNumber: 'ORD-QUOTE-' + orderNo,
+          orderNumber: 'ORD-' + orderNo,
           serviceId,
           customerId,
           createdBy: customerId,
@@ -590,7 +590,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
             }),
           } as unknown as UsersService,
           {
-            getPermissionScope: vi.fn().mockResolvedValue(PermissionScope.OWN),
+            lockPermissionScope: vi.fn().mockResolvedValue(PermissionScope.OWN),
           } as unknown as RolesService,
           {
             assertServiceCanStartDraft: vi.fn(),
@@ -846,7 +846,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         ).toMatchObject({ status: QuoteStatus.SUPERSEDED });
       });
 
-      it('blocks stale facts, unsupported flows, absent tax policy and unallocated rounding', async () => {
+      it('blocks stale facts, unsupported flows and absent tax policy and reconciles development rounding', async () => {
         const f = await fixture();
         vi.mocked(f.orders.readIssuable).mockResolvedValueOnce({
           ...f.facts,
@@ -869,18 +869,24 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           taxByChargeKind: {},
         });
         await expect(f.service.issue(f.command)).rejects.toMatchObject({
-          code: 'TAX_CLASSIFICATION_UNKNOWN',
-        });
-        f.route.mockResolvedValueOnce({
-          distanceMeters: 10000.001,
-          durationSeconds: 1000,
-        });
-        await expect(f.service.issue(f.command)).rejects.toMatchObject({
-          code: 'QUOTE_ROUNDING_POLICY_REQUIRED',
+          code: 'QUOTE_TAX_POLICY_REQUIRED',
         });
         expect(
           await db.manager.countBy(QuoteEntity, { orderId: f.orderId }),
         ).toBe(0);
+        f.route.mockResolvedValueOnce({
+          distanceMeters: 10000.001,
+          durationSeconds: 1000,
+        });
+        const allocated = await f.service.issue(f.command);
+        expect(allocated).toMatchObject({
+          subtotal: '3500.0000',
+          taxTotal: '50.0000',
+          grandTotal: '3550.0000',
+        });
+        expect(
+          await db.manager.countBy(QuoteEntity, { orderId: f.orderId }),
+        ).toBe(1);
       });
 
       it('prevents concurrent issuances from duplicating an active quote or a command result', async () => {

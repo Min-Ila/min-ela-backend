@@ -1,56 +1,59 @@
-﻿import { Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import type { z } from 'zod';
 
+import {
+  catalogCoverFields,
+  userAuditContext,
+  type AuditContext,
+  type catalogAuditPayload,
+} from '../../audit/audit-event.js';
 import { AuditService } from '../../audit/audit.service.js';
-import { CatalogImagePurpose } from '../files/constants/catalog-image-policy.js';
-import type { CatalogImageAudit } from './catalog-images.service.js';
 
-const updateActions = {
-  service: 'CATALOG_SERVICE_UPDATED',
-  service_component: 'CATALOG_SERVICE_COMPONENT_UPDATED',
-  package: 'CATALOG_PACKAGE_UPDATED',
-} as const;
+export type CatalogAuditChange = z.input<typeof catalogAuditPayload>;
+
+// Retain the existing Catalog Audit injection seam for all Catalog mutations.
+export const CATALOG_IMAGE_AUDIT = Symbol('CATALOG_IMAGE_AUDIT');
+
+export interface CatalogImageAudit {
+  recordCatalogChange(
+    manager: EntityManager,
+    context: AuditContext,
+    change: CatalogAuditChange,
+  ): Promise<void>;
+}
 
 @Injectable()
 export class CatalogAuditAdapter implements CatalogImageAudit {
   constructor(private readonly audit: AuditService) {}
 
-  record(
-    manager: EntityManager,
-    edit: Parameters<CatalogImageAudit['record']>[1],
-  ): Promise<void> {
-    const isService = edit.purpose === CatalogImagePurpose.SERVICE_COVER;
-    return this.audit.append(manager, {
-      actorId: edit.actorId,
-      requestId: edit.requestId,
-      action: isService
-        ? 'CATALOG_SERVICE_IMAGE_CHANGED'
-        : 'CATALOG_PACKAGE_IMAGE_CHANGED',
-      entityType: isService ? 'service' : 'package',
-      entityId: String(edit.entityId),
-      beforeValue: edit.before,
-      afterValue: {
-        ...edit.after,
-        ...(edit.reason !== undefined && { reason: edit.reason }),
-      },
-    });
-  }
-
   recordCatalogChange(
     manager: EntityManager,
-    change: Parameters<CatalogImageAudit['recordCatalogChange']>[1],
-  ): Promise<void> {
+    context: AuditContext,
+    change: CatalogAuditChange,
+  ) {
     return this.audit.append(manager, {
-      actorId: change.actorId,
-      requestId: change.requestId,
-      action: updateActions[change.entity],
-      entityType: change.entity,
-      entityId: String(change.entityId),
-      beforeValue: change.before,
-      afterValue: {
-        ...change.after,
-        ...(change.reason !== undefined && { reason: change.reason }),
-      },
+      ...change,
+      ...userAuditContext(context.actorId, context.request),
+      eventCategory: 'BUSINESS',
     });
   }
+}
+
+export function catalogCoverSnapshot(changes: {
+  nameAr?: string;
+  nameEn?: string;
+  description?: string;
+  displayOrder?: number;
+  isActive?: boolean;
+  imageFileId?: string | null;
+}) {
+  const { isActive, imageFileId } = changes;
+  return {
+    changedFields: catalogCoverFields.filter(
+      (field) => changes[field] !== undefined,
+    ),
+    ...(isActive !== undefined && { isActive }),
+    ...(imageFileId !== undefined && { imageFileId }),
+  };
 }

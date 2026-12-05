@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { getDataSourceToken } from '@nestjs/typeorm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { AuthModule } from '../auth/auth.module.js';
 import { RolesModule } from '../roles/roles.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AddressesService } from './services/addresses.service.js';
@@ -30,11 +31,12 @@ vi.mock('../redis/redis.service.js', () => ({
   providers: [
     {
       provide: getDataSourceToken(),
-useValue: {
-  options: { type: 'postgres' },
-  entityMetadatas: [],
-  getRepository: vi.fn(() => ({})),
-},    },
+      useValue: {
+        options: { type: 'postgres' },
+        entityMetadatas: [],
+        getRepository: vi.fn(() => ({})),
+      },
+    },
   ],
   exports: [getDataSourceToken()],
 })
@@ -42,6 +44,9 @@ class TestDataSourceModule {}
 
 @Module({})
 class TestUsersModule {}
+
+@Module({})
+class TestAuthModule {}
 
 @Module({})
 class TestRolesModule {}
@@ -66,6 +71,8 @@ describe('GeographyModule public service contracts', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [TestDataSourceModule, PricingModuleProbeModule],
     })
+      .overrideModule(AuthModule)
+      .useModule(TestAuthModule)
       .overrideModule(UsersModule)
       .useModule(TestUsersModule)
       .overrideModule(RolesModule)

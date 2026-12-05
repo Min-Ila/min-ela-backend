@@ -1,9 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 
-import { auditCatalogChanges } from './catalog-images.service.js';
-import type { CatalogAdminWrite } from './catalog-images.service.js';
+import { catalogComponentFields } from '../../audit/audit-event.js';
+import { PermissionRegistry } from '../../permissions/permission-registry.js';
+import {
+  CATALOG_IMAGE_AUDIT,
+  type CatalogImageAudit,
+} from './catalog-audit.adapter.js';
+import {
+  CatalogAccessService,
+  type CatalogMutationContext,
+} from './controllers/admin-catalog.guard.js';
 import type { ServiceComponentResponseDto } from './dto/service-component-response.dto.js';
 import type { UpdateServiceComponentDto } from './dto/update-service-component.dto.js';
 import { ServiceComponent } from './entities/service-component.entity.js';
@@ -13,6 +21,8 @@ export class ServiceComponentsService {
   constructor(
     @InjectRepository(ServiceComponent)
     private readonly serviceComponents: Repository<ServiceComponent>,
+    private readonly access: CatalogAccessService,
+    @Inject(CATALOG_IMAGE_AUDIT) private readonly audit: CatalogImageAudit,
   ) {}
 
   async listComponents(): Promise<ServiceComponentResponseDto[]> {
@@ -26,9 +36,14 @@ export class ServiceComponentsService {
   updateComponent(
     componentId: number,
     patch: UpdateServiceComponentDto,
-    adminWrite?: CatalogAdminWrite,
+    context: CatalogMutationContext,
   ): Promise<ServiceComponentResponseDto> {
     return this.serviceComponents.manager.transaction(async (manager) => {
+      const actorId = await this.access.requireCurrentAdmin(
+        manager,
+        context.authentication,
+        PermissionRegistry.CATALOG_COMPONENTS_UPDATE.code,
+      );
       const repository = manager.getRepository(ServiceComponent);
       const component = await repository.findOne({
         where: { id: componentId },
@@ -39,24 +54,28 @@ export class ServiceComponentsService {
       }
 
       const changes: UpdateServiceComponentDto = {};
-      for (const field of ['nameAr', 'nameEn', 'description'] as const) {
+      for (const field of catalogComponentFields) {
         const value = patch[field];
         if (value !== undefined && value !== component[field]) {
           changes[field] = value;
         }
       }
 
-      if (Object.keys(changes).length > 0) {
-        if (adminWrite)
-          await auditCatalogChanges(
-            adminWrite,
-            manager,
-            'service_component',
-            componentId,
-            component,
-            changes,
-          );
+      const changedFields = catalogComponentFields.filter(
+        (field) => changes[field] !== undefined,
+      );
+      if (changedFields.length > 0) {
         await repository.update(componentId, changes);
+        await this.audit.recordCatalogChange(
+          manager,
+          { actorId, request: context.request },
+          {
+            action: 'CATALOG_COMPONENT_UPDATED',
+            entityType: 'service_component',
+            entityId: String(component.id),
+            afterValue: { changedFields },
+          },
+        );
       }
 
       return this.toResponse({ ...component, ...changes });

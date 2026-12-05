@@ -26,6 +26,7 @@ end
 redis.call('SET', KEYS[3], '1', 'EX', cooldown)
 redis.call('SET', KEYS[4], '1', 'EX', cooldown)
 redis.call('DEL', proof)
+if KEYS[11] then redis.call('DEL', KEYS[11]) end
 redis.call('HSET', challenge, 'phone', phoneTag, 'digest', digest)
 redis.call('EXPIRE', challenge, ttl)
 return 'reserved'
@@ -88,4 +89,27 @@ if allowRetry then
 end
 redis.call('DEL', challenge)
 return 'verified'
+`;
+
+export const VERIFY_STAFF_OTP = `
+local challenge, attempts, subject = KEYS[1], KEYS[2], KEYS[3]
+local ttl = redis.call('PTTL', challenge)
+local expected = redis.call('HGET', challenge, 'digest')
+if ttl <= 0 or not expected or #expected ~= 64 or #ARGV[1] ~= 64 then return 0 end
+if tonumber(redis.call('GET', subject) or '0') >= 10 then return -1 end
+local total = redis.call('INCR', subject)
+if total == 1 then redis.call('PEXPIRE', subject, 900000) end
+local count = redis.call('INCR', attempts)
+if count == 1 then redis.call('PEXPIRE', attempts, ttl) end
+local diff = 0
+for i = 1, 64 do
+  diff = bit.bor(diff, bit.bxor(string.byte(expected, i), string.byte(ARGV[1], i)))
+end
+if diff ~= 0 then
+  if count >= 5 then redis.call('DEL', challenge, attempts); return -1 end
+  return 0
+end
+local now = redis.call('TIME')
+redis.call('DEL', challenge, attempts)
+return tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000) + ttl
 `;

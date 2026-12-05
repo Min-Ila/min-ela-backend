@@ -1,6 +1,7 @@
-﻿import { QueryFailedError, type DataSource, type EntityManager } from 'typeorm';
+import { QueryFailedError, type DataSource, type EntityManager } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
+import { AuditCorrelation } from '../../audit/audit-event.js';
 import type { AuditService } from '../../audit/audit.service.js';
 import type { IdempotencyService } from '../../idempotency/idempotency.service.js';
 import { PriceRate } from './entities/price-rate.entity.js';
@@ -16,8 +17,9 @@ const effectiveAt = new Date('2026-12-04T10:00:00Z');
 const context = {
   actorId: 'actor',
   subject: 'auth0|actor',
-  requestId: 'request',
+  request: AuditCorrelation.fromTrustedRequestId(nextId),
   idempotencyKey: 'key',
+  revalidateAuthorization: async () => undefined,
 };
 const input = {
   rateType: 'BOX_RENTAL_DAILY',
@@ -108,10 +110,10 @@ describe('PricingRateCommands', () => {
       manager,
       expect.objectContaining({
         action: 'PRICE_RATE_CREATED',
-        actorId: 'actor',
-        requestId: 'request',
+        principal: { actorId: 'actor', type: 'USER' },
+        request: context.request,
         entityId: nextId,
-        afterValue: { ...result, reason: 'initial' },
+        afterValue: result,
       }),
     );
     expect(idempotency.begin).toHaveBeenCalledWith(manager, 'identified');
@@ -158,6 +160,21 @@ describe('PricingRateCommands', () => {
     idempotency.response.mockReturnValue({ body, status: 201 });
     await expect(commands.create(input, context)).resolves.toEqual(body);
     expect(compatibility.validate).not.toHaveBeenCalled();
+    expect(db.insert).not.toHaveBeenCalled();
+    expect(audit.append).not.toHaveBeenCalled();
+  });
+
+  it('revalidates in the command transaction before consulting a stored replay', async () => {
+    const { commands, manager, idempotency, db, audit } = setup();
+    idempotency.response.mockReturnValue({ body: { id: nextId }, status: 201 });
+    const revalidateAuthorization = vi
+      .fn()
+      .mockRejectedValue(new Error('Revoked'));
+    await expect(
+      commands.create(input, { ...context, revalidateAuthorization }),
+    ).rejects.toThrow('Revoked');
+    expect(revalidateAuthorization).toHaveBeenCalledExactlyOnceWith(manager);
+    expect(idempotency.begin).not.toHaveBeenCalled();
     expect(db.insert).not.toHaveBeenCalled();
     expect(audit.append).not.toHaveBeenCalled();
   });

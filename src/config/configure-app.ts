@@ -80,8 +80,13 @@ export function configureApp(app: NestExpressApplication): void {
     origin: (origin, callback) =>
       callback(null, origin !== undefined && origins.has(origin)),
     credentials: config.getOrThrow('CORS_ALLOW_CREDENTIALS', { infer: true }),
-    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
-    exposedHeaders: ['X-Request-Id', 'Retry-After'],
+    allowedHeaders: [
+      'Authorization',
+      'Content-Type',
+      'Idempotency-Key',
+      'X-CSRF-Token',
+    ],
+    exposedHeaders: ['X-Request-Id', 'Retry-After', 'Location'],
   });
   app.useBodyParser('json', { limit: bodyLimit });
   app.useBodyParser('urlencoded', { limit: bodyLimit, extended: false });

@@ -243,6 +243,8 @@ describe('Furniture quote issuance — Orders reader integration', () => {
     expect(ctx.orders.getOwnedQuoteOrderReference).toHaveBeenCalledWith(
       identity,
       orderId,
+      undefined,
+      ctx.manager,
     );
     expect(ctx.begin).toHaveBeenCalledTimes(1);
     expect(ctx.orders.getFurnitureMovingQuoteOrderFacts).not.toHaveBeenCalled();

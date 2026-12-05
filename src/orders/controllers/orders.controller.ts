@@ -35,7 +35,10 @@ import type { Response } from 'express';
 import { requireServerRequestId } from '../../common/require-server-request-id.js';
 
 import { CurrentIdentity } from '../../auth/current-identity.decorator.js';
-import { RequirePermission } from '../../auth/access-policy.js';
+import {
+  AuthenticationIntent,
+  RequirePermission,
+} from '../../auth/access-policy.js';
 import { PermissionRegistry as P } from '../../permissions/permission-registry.js';
 import { PermissionScope } from '../../roles/permission-scope.enum.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
@@ -76,7 +79,11 @@ export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
   @Post()
-  @RequirePermission(P.ORDERS_CREATE.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.ORDERS_CREATE.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @ApiHeader({
     name: 'Idempotency-Key',
     required: true,
@@ -130,7 +137,11 @@ export class OrdersController {
   }
 
   @Get()
-  @RequirePermission(P.ORDERS_READ.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.ORDERS_READ.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @ApiOperation({
     summary: 'List my orders',
     description:
@@ -145,7 +156,11 @@ export class OrdersController {
   }
 
   @Get(':orderId')
-  @RequirePermission(P.ORDERS_READ.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.ORDERS_READ.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @ApiOperation({
     summary: 'Get my order details',
     description:
@@ -173,7 +188,11 @@ export class OrdersController {
   }
 
   @Get(':orderId/timeline')
-  @RequirePermission(P.ORDERS_READ.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.ORDERS_READ.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @ApiOperation({
     summary: 'Get my order timeline',
     description:
@@ -193,7 +212,11 @@ export class OrdersController {
   }
 
   @Patch(':orderId')
-  @RequirePermission(P.ORDERS_UPDATE.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.ORDERS_UPDATE.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @ApiHeader({
     name: 'Idempotency-Key',
     required: true,
@@ -237,7 +260,11 @@ export class OrdersController {
   }
 
   @Delete(':orderId')
-  @RequirePermission(P.ORDERS_DRAFT_DELETE.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.ORDERS_DRAFT_DELETE.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @ApiHeader({
     name: 'Idempotency-Key',
     required: true,
@@ -277,7 +304,11 @@ export class OrdersController {
   }
 
   @Post(':orderId/restart')
-  @RequirePermission(P.ORDERS_DRAFT_DELETE.code, [PermissionScope.OWN])
+  @RequirePermission(
+    P.ORDERS_DRAFT_DELETE.code,
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_PROTECTED,
+  )
   @ApiHeader({
     name: 'Idempotency-Key',
     required: true,

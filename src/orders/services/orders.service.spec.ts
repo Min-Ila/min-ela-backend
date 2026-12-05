@@ -75,6 +75,7 @@ function setup() {
   const users = { findByAuth0Id: vi.fn().mockResolvedValue(customer) };
   const roles = {
     getPermissionScope: vi.fn().mockResolvedValue(PermissionScope.OWN),
+    lockPermissionScope: vi.fn().mockResolvedValue(PermissionScope.OWN),
   };
   const catalog = {
     resolveDraftPolicy: vi.fn(),
@@ -409,7 +410,8 @@ describe('OrdersService draft creation and customer reads', () => {
       status: OrderStatus.AWAITING_APPROVAL,
     });
 
-    expect(ctx.roles.getPermissionScope).toHaveBeenCalledWith(
+    expect(ctx.roles.lockPermissionScope).toHaveBeenCalledWith(
+      ctx.manager,
       5,
       P.QUOTES_REJECT.code,
     );

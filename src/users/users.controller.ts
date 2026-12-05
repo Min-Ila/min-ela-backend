@@ -1,9 +1,16 @@
-import { Body, Controller, Get, Header, Patch, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, Patch, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
-import { RequirePermission } from '../auth/access-policy.js';
-import type { AccessContext } from '../auth/auth-request.interface.js';
+import { AuditCorrelation } from '../audit/audit-event.js';
+import {
+  AuthenticationIntent,
+  RequirePermission,
+} from '../auth/access-policy.js';
+import type {
+  AccessContext,
+  AuthRequest,
+} from '../auth/auth-request.interface.js';
 import {
   CurrentAccess,
   CurrentAccount,
@@ -31,7 +38,11 @@ export class UsersController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  @RequirePermission('account.read', [PermissionScope.OWN])
+  @RequirePermission(
+    'account.read',
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_OR_STAFF_PROTECTED,
+  )
   @ApiIamOperation(
     'Read the current local account',
     200,
@@ -45,7 +56,11 @@ export class UsersController {
 
   @Patch()
   @Header('Cache-Control', 'no-store')
-  @RequirePermission('account.update', [PermissionScope.OWN])
+  @RequirePermission(
+    'account.update',
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_OR_STAFF_PROTECTED,
+  )
   @ApiIamOperation(
     'Update the current account profile names',
     200,
@@ -59,19 +74,25 @@ export class UsersController {
   async updateProfile(
     @CurrentAccess() access: AccessContext,
     @Body() body: UpdateProfileDto,
+    @Req() request: AuthRequest,
     @Res({ passthrough: true }) response: Response,
   ) {
     const user = await this.users.updateOwnProfile(
       access,
       body,
-      String(response.getHeader('x-request-id')),
+      AuditCorrelation.fromResponse(response),
+      request.revalidateStaffWrite,
     );
     return toMeView(user);
   }
 
   @Get('permissions')
   @Header('Cache-Control', 'no-store')
-  @RequirePermission('account.permissions.read', [PermissionScope.OWN])
+  @RequirePermission(
+    'account.permissions.read',
+    [PermissionScope.OWN],
+    AuthenticationIntent.CUSTOMER_OR_STAFF_PROTECTED,
+  )
   @ApiIamOperation(
     'List the current account role grants',
     200,

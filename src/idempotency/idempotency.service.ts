@@ -13,10 +13,48 @@ import {
 export const CUSTOMER_PROVISION_SCOPE = 'customer.provision';
 export const PHONE_CHANGE_SCOPE = 'account.phone.change';
 export const EMAIL_SYNC_SCOPE = 'account.email.sync';
+export const DELIVERY_ZONE_RENAME_SCOPE = 'geography.delivery-zone.rename';
+export const FILE_UPLOAD_SCOPE = 'files.upload';
+export const WAREHOUSE_CREATE_SCOPE = 'warehouse.create';
+export const WAREHOUSE_EDIT_SCOPE = 'warehouse.edit';
+export const WAREHOUSE_ELIGIBILITY_SCOPE = 'warehouse.eligibility';
+export const STAFF_INVITATION_ISSUE_SCOPE = 'staff.invitation.issue';
+export const STAFF_INVITATION_REVOKE_SCOPE = 'staff.invitation.revoke';
+export const STAFF_INVITATION_REISSUE_SCOPE = 'staff.invitation.reissue';
+export const STAFF_ROLE_SCOPE = 'staff.role';
+export const STAFF_WAREHOUSE_SCOPE = 'staff.warehouse';
+export const STAFF_SUSPEND_SCOPE = 'staff.suspend';
+export const STAFF_DEACTIVATE_SCOPE = 'staff.deactivate';
+export const STAFF_REACTIVATE_SCOPE = 'staff.reactivate';
+export const CUSTOMER_SUSPEND_SCOPE = 'customer.suspend';
+export const CUSTOMER_DEACTIVATE_SCOPE = 'customer.deactivate';
+
+const userRequestScopes = [
+  DELIVERY_ZONE_RENAME_SCOPE,
+  FILE_UPLOAD_SCOPE,
+  WAREHOUSE_CREATE_SCOPE,
+  WAREHOUSE_EDIT_SCOPE,
+  WAREHOUSE_ELIGIBILITY_SCOPE,
+  STAFF_INVITATION_ISSUE_SCOPE,
+  STAFF_INVITATION_REVOKE_SCOPE,
+  STAFF_INVITATION_REISSUE_SCOPE,
+  STAFF_ROLE_SCOPE,
+  STAFF_WAREHOUSE_SCOPE,
+  STAFF_SUSPEND_SCOPE,
+  STAFF_DEACTIVATE_SCOPE,
+  STAFF_REACTIVATE_SCOPE,
+  CUSTOMER_SUSPEND_SCOPE,
+  CUSTOMER_DEACTIVATE_SCOPE,
+] as const;
+type UserRequestScope = (typeof userRequestScopes)[number];
 export const ORDER_DRAFT_CREATE_SCOPE = 'orders.draft.create';
 export const ORDER_DRAFT_UPDATE_SCOPE = 'orders.draft.update';
 export const ORDER_DRAFT_DELETE_SCOPE = 'orders.draft.delete';
 export const ORDER_DRAFT_RESTART_SCOPE = 'orders.draft.restart';
+export const PRICE_RATE_CREATE_SCOPE = 'pricing.rates.create';
+export const PRICE_RATE_REPLACE_SCOPE = 'pricing.rates.replace';
+export const PRICE_RATE_RETIRE_SCOPE = 'pricing.rates.retire';
+export const FURNITURE_QUOTE_ISSUE_SCOPE = 'quotes.furniture.issue';
 
 // The original pair is shared across every OTP purpose so existing proof IDs
 // keep the same durable uniqueness guarantee after deployment.
@@ -50,6 +88,25 @@ export class IdempotencyService {
     key: string | undefined,
     canonicalValues: readonly string[],
   ): IdempotentRequest {
+    return this.identifyRequest('auth0', subject, scope, key, canonicalValues);
+  }
+
+  identifyForUser(
+    userId: string,
+    scope: UserRequestScope,
+    key: string | undefined,
+    canonicalValues: readonly string[],
+  ): IdempotentRequest {
+    return this.identifyRequest('user', userId, scope, key, canonicalValues);
+  }
+
+  private identifyRequest(
+    actorKind: 'auth0' | 'user',
+    actorId: string,
+    scope: string,
+    key: string | undefined,
+    canonicalValues: readonly string[],
+  ): IdempotentRequest {
     if (!/^[a-z][a-z0-9.-]{0,99}$/.test(scope) || scope.startsWith('internal.'))
       throw new Error('Invalid request idempotency scope');
     if (
@@ -64,7 +121,7 @@ export class IdempotencyService {
       );
     }
     return {
-      actorKey: `auth0:${digest(subject)}`,
+      actorKey: `${actorKind}:${digest(actorId)}`,
       scope,
       requestKey: digest(key),
       requestHash: digest(JSON.stringify(canonicalValues)),
@@ -73,6 +130,7 @@ export class IdempotencyService {
 
   async begin(manager: EntityManager, request: IdempotentRequest) {
     this.requireTransaction(manager);
+    this.requirePublicRequest(request);
     const { actorKey, scope, requestKey, requestHash } = request;
 
     // The conflicting row remains locked even when the WHERE disallows replacement.
@@ -109,11 +167,44 @@ export class IdempotencyService {
   }
 
   response<T extends object>(record: IdempotencyKeyEntity) {
+    if (record.scope?.startsWith('internal.'))
+      throw new Error('Internal receipts do not contain public responses');
     if (record.status !== IdempotencyStatus.COMPLETED) return null;
     if (!record.userId || !record.responseStatus || !record.responseBody)
       throw new Error('Incomplete idempotency response');
     // The server-owned operation scope defines the stored response shape.
     return { status: record.responseStatus, body: record.responseBody as T };
+  }
+
+  fileReservation(record: IdempotencyKeyEntity): string | undefined {
+    if (record.scope !== FILE_UPLOAD_SCOPE)
+      throw new Error('Invalid file receipt scope');
+    if (record.responseBody === null) return;
+    const { fileId } = record.responseBody as { fileId?: unknown };
+    if (typeof fileId !== 'string' || !/^[0-9a-f-]{36}$/.test(fileId))
+      throw new Error('Invalid file reservation receipt');
+    return fileId;
+  }
+
+  async bindFileReservation(
+    manager: EntityManager,
+    id: string,
+    userId: string,
+    fileId: string,
+  ) {
+    this.requireTransaction(manager);
+    const result = await manager.update(
+      IdempotencyKeyEntity,
+      {
+        id,
+        scope: FILE_UPLOAD_SCOPE,
+        status: IdempotencyStatus.IN_PROGRESS,
+        responseBody: Raw((column) => `${column} IS NULL`),
+      },
+      { userId, responseBody: { fileId } },
+    );
+    if (result.affected !== 1)
+      throw new Error('File reservation could not be bound');
   }
 
   async complete(
@@ -126,7 +217,11 @@ export class IdempotencyService {
     this.requireTransaction(manager);
     const result = await manager.update(
       IdempotencyKeyEntity,
-      { id, status: IdempotencyStatus.IN_PROGRESS },
+      {
+        id,
+        status: IdempotencyStatus.IN_PROGRESS,
+        scope: Raw((column) => `${column} NOT LIKE 'internal.%'`),
+      },
       {
         userId,
         status: IdempotencyStatus.COMPLETED,
@@ -191,6 +286,7 @@ export class IdempotencyService {
   }
 
   findCompletedRequest(manager: EntityManager, request: IdempotentRequest) {
+    this.requirePublicRequest(request);
     const { actorKey, scope, requestKey } = request;
     return manager.findOneBy(IdempotencyKeyEntity, {
       actorKey,
@@ -199,6 +295,11 @@ export class IdempotencyService {
       status: IdempotencyStatus.COMPLETED,
       expiresAt: Raw((column) => `${column} > clock_timestamp()`),
     });
+  }
+
+  private requirePublicRequest(request: IdempotentRequest) {
+    if (request.scope.startsWith('internal.'))
+      throw new Error('Internal receipts require their own persistence path');
   }
 
   async cleanupExpiredRequests(
@@ -211,9 +312,13 @@ export class IdempotencyService {
     const [batch]: { count: number }[] = await manager.query(
       `WITH expired AS (
         SELECT id FROM idempotency_keys
-      WHERE actor_key LIKE 'auth0:%' AND scope = ANY($1::varchar[])
-          AND status = 'COMPLETED' AND expires_at <= clock_timestamp()
-        ORDER BY expires_at, id LIMIT $2 FOR UPDATE SKIP LOCKED
+        WHERE expires_at <= clock_timestamp()
+          AND ((status = 'COMPLETED' AND (
+                 (actor_key LIKE 'auth0:%' AND scope = ANY($1::text[]))
+                 OR (actor_key LIKE 'user:%' AND scope = ANY($2::text[]))
+               ))
+               OR (status = 'IN_PROGRESS' AND actor_key LIKE 'user:%' AND scope = $3))
+        ORDER BY expires_at, id LIMIT $4 FOR UPDATE SKIP LOCKED
       ), removed AS (
         DELETE FROM idempotency_keys WHERE id IN (SELECT id FROM expired) RETURNING id
       ) SELECT count(*)::int AS count FROM removed`,
@@ -226,7 +331,13 @@ export class IdempotencyService {
           ORDER_DRAFT_UPDATE_SCOPE,
           ORDER_DRAFT_DELETE_SCOPE,
           ORDER_DRAFT_RESTART_SCOPE,
+          PRICE_RATE_CREATE_SCOPE,
+          PRICE_RATE_REPLACE_SCOPE,
+          PRICE_RATE_RETIRE_SCOPE,
+          FURNITURE_QUOTE_ISSUE_SCOPE,
         ],
+        userRequestScopes,
+        FILE_UPLOAD_SCOPE,
         limit,
       ],
     );

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { isUUID } from 'class-validator';
+import { AuditCorrelation, userAuditContext } from '../../audit/audit-event.js';
 import type { EntityManager } from 'typeorm';
 import { AuditService } from '../../audit/audit.service.js';
 import { draftAuditReference } from '../services/order-audit.port.js';
@@ -16,20 +16,32 @@ export class OrdersAuditAdapter implements OrderAuditPort {
     event: DraftAuditEvent,
     manager: EntityManager,
   ): Promise<void> {
-    if (!isUUID(event.requestId, '4'))
-      throw new Error('Invalid server request ID for order audit');
+    const request = AuditCorrelation.fromTrustedRequestId(event.requestId);
+    const context = {
+      ...userAuditContext(event.actorId, request),
+      eventCategory: 'BUSINESS',
+      entityType: 'order',
+    } as const;
+    if (event.action === 'ORDER_QUOTE_ISSUED') {
+      await this.audit.append(manager, {
+        ...context,
+        action: event.action,
+        entityId: event.after.id,
+        beforeValue: event.before,
+        afterValue: event.after,
+      });
+      return;
+    }
     // Restart is one event, anchored to the discarded order, with the replacement in afterValue.
     const reference = event.before ?? event.after;
     await this.audit.append(manager, {
-      actorId: event.actorId,
-      requestId: event.requestId,
+      ...context,
       action: event.action,
-      entityType: 'order',
       entityId: reference.id,
       ...(event.before
         ? { beforeValue: draftAuditReference(event.before) }
         : {}),
-      ...(event.after ? { afterValue: draftAuditReference(event.after) } : {}),
+      afterValue: event.after ? draftAuditReference(event.after) : null,
     });
   }
 }
