@@ -5,6 +5,11 @@ request/read/reject/accept routes. There is no separate order submission or
 real resource reservation API in this handoff. Development customer-flow
 assessment and quote acceptance are described below.
 Use Swagger at `/docs` on the running development backend for the DTO schemas.
+For the isolated four-service customer demonstration, see the dedicated
+[setup and screen flow](docs/frontend/customer-demo/README.md),
+[customer OpenAPI](docs/frontend/customer-demo/openapi.json) and
+[customer Postman](docs/frontend/customer-demo/postman_collection.json).
+The default root OpenAPI and Admin contract files remain separate.
 
 ## Authentication and write safety
 
@@ -28,7 +33,8 @@ Use Swagger at `/docs` on the running development backend for the DTO schemas.
 |---|---|---|
 | POST /v1/orders | JSON `{"serviceId":1}` (use actual catalog ID) | 201 new or 200 existing: `{created, order}` |
 | GET /v1/orders | Optional query `status=DRAFT&serviceId=1&page=1&limit=20` | 200: `{items,total,page,limit,totalPages}` |
-| GET /v1/orders/:orderId | UUID | 200: draft details |
+| GET /v1/orders/:orderId | UUID | 200: draft or progressed order details |
+| GET /v1/orders/:orderId/timeline | UUID | 200: chronological timeline |
 | PATCH /v1/orders/:orderId | JSON `{expectedVersion, ...changedFields}` | 200: `{changed,order,requirements,temporaryStorage}` |
 | DELETE /v1/orders/:orderId?expectedVersion=1 | No body | 204, no response body |
 | POST /v1/orders/:orderId/restart | JSON `{"expectedVersion":1}` | 201: new order summary |
@@ -37,6 +43,9 @@ Use Swagger at `/docs` on the running development backend for the DTO schemas.
 | GET /v1/orders/:orderId/quotes/:quoteId | Quote UUID | 200: `QuoteView` |
 | POST /v1/orders/:orderId/quotes/:quoteId/accept | JSON `{expectedVersion,requestHash,consent:true}` + Idempotency-Key | 200: confirmed order (opt-in) |
 | POST /v1/orders/:orderId/quotes/:quoteId/reject | JSON `{"expectedVersion":6,"reason":"..."}` | 200: rejected `QuoteView` |
+| GET /v1/availability/windows | Query serviceId, areaId, date, phase | 200: candidate windows (opt-in) |
+| POST /v1/box-calculator/estimate | JSON serviceId, propertyType, roomsCount, density | 200: estimate (opt-in) |
+| POST /v1/orders/:orderId/assessment-request | JSON expectedVersion, preferredWindow? | 200: AWAITING_INSPECTION (opt-in) |
 
 An order summary has `id, orderNumber, serviceId, packageId, status, version,
 createdAt, updatedAt`. The UUID is used for subsequent calls. Restart returns
@@ -309,8 +318,8 @@ storage dates in the draft update, never a price or duration. End date is
 exclusive. The application derives the number of calendar days, adds a
 `Temporary storage` BASE line at the provisional 200 SYP/day rate and includes
 it in the subtotal before tax. The quote saves the selected period and agreement
-terms; acceptance rechecks the period, pricing and tax. No actual storage
-capacity, warehouse assignment, completion or extension is implemented.
+terms; acceptance rechecks the period, pricing and tax. Actual storage capacity, warehouse assignment and extension are not implemented.
+Storage completion in the isolated execution flow is simulated, not a staff action.
 
 For local frontend setup, set `NODE_ENV=development` and
 `DEMO_CUSTOMER_FLOW=true` in .env, build, then run the existing local pricing
