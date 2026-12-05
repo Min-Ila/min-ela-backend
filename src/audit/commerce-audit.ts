@@ -101,3 +101,25 @@ export const quoteRejectedAudit = z.strictObject({
     reason: z.string().min(1).max(500).nullable(),
   }),
 });
+
+export const orderConfirmedAudit = z.strictObject({
+  action: z.literal('ORDER_CONFIRMED'),
+  entityType: z.literal('order'),
+  entityId: uuid,
+  beforeValue: draft.extend({
+    status: z.literal(OrderStatus.AWAITING_APPROVAL),
+  }),
+  afterValue: draft.extend({ status: z.literal(OrderStatus.CONFIRMED) }),
+});
+
+export const quoteAcceptedAudit = z.strictObject({
+  action: z.literal('QUOTE_ACCEPTED'),
+  entityType: z.literal('quote'),
+  entityId: uuid,
+  beforeValue: z.strictObject({ status: z.literal(QuoteStatus.ACTIVE) }),
+  afterValue: z.strictObject({
+    status: z.literal(QuoteStatus.ACCEPTED),
+    quoteNo: intId,
+    resourceConfirmation: z.literal('DEVELOPMENT_SIMULATED'),
+  }),
+});

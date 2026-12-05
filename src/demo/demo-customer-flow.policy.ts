@@ -16,13 +16,17 @@ export function isDemoCustomerFlowEnabled(env: NodeJS.ProcessEnv): boolean {
 export class DemoCustomerFlowPolicy {
   constructor(private readonly config: ConfigService<Environment, true>) {}
 
+  isEnabled(): boolean {
+    const environment = this.config.getOrThrow('NODE_ENV', { infer: true });
+    return (
+      (environment === 'development' || environment === 'test') &&
+      this.config.getOrThrow('DEMO_CUSTOMER_FLOW', { infer: true }) === true
+    );
+  }
+
   /** Runtime fence in addition to conditional HTTP registration. */
   assertEnabled(): void {
-    const environment = this.config.getOrThrow('NODE_ENV', { infer: true });
-    if (
-      (environment !== 'development' && environment !== 'test') ||
-      this.config.getOrThrow('DEMO_CUSTOMER_FLOW', { infer: true }) !== true
-    ) {
+    if (!this.isEnabled()) {
       throw new BusinessException(
         'DEMO_CUSTOMER_FLOW_DISABLED',
         'The development customer flow is disabled.',

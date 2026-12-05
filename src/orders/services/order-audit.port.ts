@@ -39,6 +39,11 @@ export type DraftAuditEvent = DraftAuditContext &
         after: DraftAuditReference & { status: OrderStatus.AWAITING_APPROVAL };
       }
     | {
+        action: 'ORDER_CONFIRMED';
+        before: DraftAuditReference & { status: OrderStatus.AWAITING_APPROVAL };
+        after: DraftAuditReference & { status: OrderStatus.CONFIRMED };
+      }
+    | {
         action: 'DRAFT_RESTARTED';
         before: DraftAuditReference;
         after: DraftAuditReference;

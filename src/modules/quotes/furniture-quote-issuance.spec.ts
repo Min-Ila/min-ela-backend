@@ -26,6 +26,8 @@ import type {
 import { QuoteEntity } from './entities/quote.entity.js';
 import { QuoteLineEntity } from './entities/quote-line.entity.js';
 import { FurnitureQuoteIssuance } from './furniture-quote-issuance.js';
+import { QuotesService } from './services/quotes.service.js';
+import { QuoteStatus, QuoteType } from './quote.enums.js';
 
 const customerId = '00000000-0000-4000-8000-000000000001';
 const orderId = '00000000-0000-4000-8000-000000000002';
@@ -335,6 +337,188 @@ describe('Furniture quote issuance — Orders reader integration', () => {
     ).toBeGreaterThan(ctx.quotes.insert.mock.invocationCallOrder[0]);
     expect(ctx.complete.mock.invocationCallOrder[0]).toBeGreaterThan(
       ctx.orders.markFurnitureQuoteIssued.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('revalidates the issued request and recalculates the exact saved commercial terms before accepting', async () => {
+    const ctx = setup();
+    enableSuccessfulPricing(ctx);
+    const issued = await ctx.service.issue(command);
+    const saved = ctx.quotes.insert.mock.calls[0][0] as QuoteEntity;
+    const savedQuote = {
+      ...saved,
+      status: QuoteStatus.ACTIVE,
+      quoteType: QuoteType.FINAL,
+      expiresAt: new Date(issued.expiresAt),
+    };
+    const savedLines = vi
+      .mocked(ctx.manager.insert)
+      .mock.calls.find(
+        ([entity]) => entity === QuoteLineEntity,
+      )?.[1] as QuoteLineEntity[];
+    expect(savedLines.length).toBeGreaterThan(0);
+    const quoteRepository = {
+      findOne: vi.fn().mockResolvedValue(savedQuote),
+      update: vi.fn().mockResolvedValue({ affected: 1 }),
+    };
+    const lineRepository = { find: vi.fn().mockResolvedValue(savedLines) };
+    const manager = {
+      ...ctx.manager,
+      getRepository: (entity: unknown) =>
+        entity === QuoteEntity ? quoteRepository : lineRepository,
+    } as unknown as EntityManager;
+    const quotes = new QuotesService(
+      ctx.dataSource as unknown as DataSource,
+      ctx.service,
+      {} as OrderQuoteReader,
+      new AuditService(),
+    );
+    const acceptCommand = { ...command, expectedVersion: 6 };
+    const locked = {
+      ...facts,
+      version: 6,
+      status: OrderStatus.AWAITING_APPROVAL as const,
+    };
+    const route = { distanceMeters: 1000, durationSeconds: 100 };
+    const quote = await quotes.lockFinalForAcceptance(
+      manager,
+      acceptCommand,
+      locked,
+      issued.quoteId,
+      issued.requestHash,
+    );
+    await expect(
+      quotes.verifyAcceptancePrice(
+        manager,
+        acceptCommand,
+        locked,
+        quote,
+        route,
+      ),
+    ).resolves.toBeUndefined();
+
+    // New line UUIDs are ignored; changed saved amounts or tariff provenance are not.
+    lineRepository.find.mockResolvedValueOnce([
+      { ...savedLines[0], unitPrice: '999.0000' },
+    ]);
+    await expect(
+      quotes.verifyAcceptancePrice(
+        manager,
+        acceptCommand,
+        locked,
+        quote,
+        route,
+      ),
+    ).rejects.toMatchObject({ code: 'QUOTE_PRICE_CHANGED' });
+    lineRepository.find.mockResolvedValueOnce([
+      { ...savedLines[0], priceRateId: 'changed-rate' },
+    ]);
+    await expect(
+      quotes.verifyAcceptancePrice(
+        manager,
+        acceptCommand,
+        locked,
+        quote,
+        route,
+      ),
+    ).rejects.toMatchObject({ code: 'QUOTE_PRICE_CHANGED' });
+    await expect(
+      quotes.lockFinalForAcceptance(
+        manager,
+        acceptCommand,
+        locked,
+        issued.quoteId,
+        'b'.repeat(64),
+      ),
+    ).rejects.toMatchObject({ code: 'QUOTE_REQUEST_CHANGED' });
+    await expect(
+      quotes.lockFinalForAcceptance(
+        manager,
+        acceptCommand,
+        { ...locked, origin: { ...locked.origin, floorNo: 10 } },
+        issued.quoteId,
+        issued.requestHash,
+      ),
+    ).rejects.toMatchObject({ code: 'QUOTE_REQUEST_CHANGED' });
+    quoteRepository.findOne.mockResolvedValueOnce({
+      ...savedQuote,
+      status: QuoteStatus.REJECTED,
+    });
+    await expect(
+      quotes.lockFinalForAcceptance(
+        manager,
+        acceptCommand,
+        locked,
+        issued.quoteId,
+        issued.requestHash,
+      ),
+    ).rejects.toMatchObject({ code: 'QUOTE_NOT_ACCEPTABLE' });
+    quoteRepository.findOne.mockResolvedValueOnce({
+      ...savedQuote,
+      quoteType: QuoteType.ESTIMATE,
+    });
+    await expect(
+      quotes.lockFinalForAcceptance(
+        manager,
+        acceptCommand,
+        locked,
+        issued.quoteId,
+        issued.requestHash,
+      ),
+    ).rejects.toMatchObject({ code: 'QUOTE_NOT_ACCEPTABLE' });
+    quoteRepository.findOne.mockResolvedValueOnce({
+      ...savedQuote,
+      expiresAt: ctx.asOf,
+    });
+    await expect(
+      quotes.lockFinalForAcceptance(
+        manager,
+        acceptCommand,
+        locked,
+        issued.quoteId,
+        issued.requestHash,
+      ),
+    ).rejects.toMatchObject({ code: 'QUOTE_EXPIRED' });
+    quoteRepository.findOne.mockResolvedValueOnce(null);
+    await expect(
+      quotes.lockFinalForAcceptance(
+        manager,
+        acceptCommand,
+        locked,
+        issued.quoteId,
+        issued.requestHash,
+      ),
+    ).rejects.toMatchObject({ code: 'QUOTE_NOT_FOUND' });
+
+    const accepted = await quotes.markAccepted(
+      manager,
+      quote,
+      customerId,
+      requestId,
+      'DEVELOPMENT_SIMULATED',
+    );
+    expect(quoteRepository.update).toHaveBeenCalledWith(
+      {
+        id: issued.quoteId,
+        orderId,
+        status: QuoteStatus.ACTIVE,
+        quoteType: QuoteType.FINAL,
+      },
+      expect.objectContaining({
+        status: QuoteStatus.ACCEPTED,
+        acceptedBy: customerId,
+        acceptanceSnapshot: expect.objectContaining({
+          consent: true,
+          resource_confirmation: 'DEVELOPMENT_SIMULATED',
+        }),
+      }),
+    );
+    expect(accepted.agreementSummary).toMatchObject({
+      grandTotal: '1000.0000',
+      currencyCode: 'SYP',
+    });
+    expect(accepted.agreementSummary).not.toHaveProperty(
+      'resource_confirmation',
     );
   });
 

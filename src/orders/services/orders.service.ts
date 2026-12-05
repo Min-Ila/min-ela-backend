@@ -91,6 +91,7 @@ type CustomerOrderPermission =
   | typeof PermissionRegistry.QUOTES_REQUEST.code
   | typeof PermissionRegistry.QUOTES_READ.code
   | typeof PermissionRegistry.QUOTES_REJECT.code
+  | typeof PermissionRegistry.QUOTES_ACCEPT.code
   | typeof ORDER_DRAFT_DELETE_PERMISSION;
 
 @Injectable()
@@ -651,7 +652,8 @@ export class OrdersService {
   async getOwnedQuoteOrderReference(
     identity: JwtIdentity,
     orderId: string,
-    permission: CustomerOrderPermission = PermissionRegistry.QUOTES_REQUEST.code,
+    permission: CustomerOrderPermission = PermissionRegistry.QUOTES_REQUEST
+      .code,
     manager?: EntityManager,
   ): Promise<OwnedQuoteOrderReference> {
     const customer = await this.requireCustomer(identity, permission, manager);
@@ -740,16 +742,16 @@ export class OrdersService {
     expectedVersion: number,
     manager: EntityManager,
     allowAwaitingApproval = false,
+    permission:
+      | typeof PermissionRegistry.QUOTES_REQUEST.code
+      | typeof PermissionRegistry.QUOTES_ACCEPT.code = PermissionRegistry
+      .QUOTES_REQUEST.code,
   ): Promise<{ order: OrderEntity; details: DraftDetailsResponseDto }> {
     if (!manager.queryRunner?.isTransactionActive) {
       throw new Error('An active transaction is required');
     }
 
-    const customer = await this.requireCustomer(
-      identity,
-      PermissionRegistry.QUOTES_REQUEST.code,
-      manager,
-    );
+    const customer = await this.requireCustomer(identity, permission, manager);
 
     this.assertMutationInput(orderId, expectedVersion);
 
@@ -825,6 +827,10 @@ export class OrdersService {
     orderId: string,
     expectedVersion: number,
     manager: EntityManager,
+    permission:
+      | typeof PermissionRegistry.QUOTES_REQUEST.code
+      | typeof PermissionRegistry.QUOTES_ACCEPT.code = PermissionRegistry
+      .QUOTES_REQUEST.code,
   ): Promise<FurnitureQuoteOrderFacts> {
     const { order, details } = await this.prepareFurnitureMovingDraftForQuote(
       identity,
@@ -832,6 +838,7 @@ export class OrdersService {
       expectedVersion,
       manager,
       true,
+      permission,
     );
     const facts = toFurnitureMovingSingleTripFacts(details);
     if (details.extraComponentCodes.length !== 0 || order.packageId !== null) {
@@ -925,17 +932,15 @@ export class OrdersService {
       status: OrderStatus.AWAITING_APPROVAL,
       version: order.version + 1,
     };
-    const updated = await manager
-      .getRepository(OrderEntity)
-      .update(
-        {
-          id: order.id,
-          customerId: customer.id,
-          status: OrderStatus.DRAFT,
-          version: order.version,
-        },
-        { status: next.status, version: next.version },
-      );
+    const updated = await manager.getRepository(OrderEntity).update(
+      {
+        id: order.id,
+        customerId: customer.id,
+        status: OrderStatus.DRAFT,
+        version: order.version,
+      },
+      { status: next.status, version: next.version },
+    );
     if (updated.affected !== 1) throw versionConflict();
     await manager.getRepository(OrderStatusHistoryEntity).insert({
       orderId: order.id,
@@ -961,6 +966,95 @@ export class OrdersService {
       manager,
     );
     return next.version;
+  }
+
+  /** Booking owns orchestration; Orders owns the versioned status/history mutation. */
+  async markQuoteConfirmed(
+    identity: JwtIdentity,
+    orderId: string,
+    expectedVersion: number,
+    quoteId: string,
+    confirmedAt: Date,
+    requestId: string,
+    manager: EntityManager,
+  ) {
+    if (!manager.queryRunner?.isTransactionActive) {
+      throw new Error('An active transaction is required');
+    }
+    const customer = await this.requireCustomer(
+      identity,
+      PermissionRegistry.QUOTES_ACCEPT.code,
+      manager,
+    );
+    this.assertMutationInput(orderId, expectedVersion);
+    const order = await this.lockOwnedQuoteCandidate(
+      manager,
+      customer.id,
+      orderId,
+      expectedVersion,
+    );
+    if (
+      order.status !== OrderStatus.AWAITING_APPROVAL ||
+      order.version >= MAX_INT
+    ) {
+      throw new BusinessException(
+        'ORDER_CONFIRMATION_CONFLICT',
+        'The order cannot be confirmed in its current state',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const next = {
+      ...draftAuditReference(order),
+      version: order.version + 1,
+      status: OrderStatus.CONFIRMED as const,
+      acceptedQuoteId: quoteId,
+      confirmedAt,
+    };
+    const updated = await manager.getRepository(OrderEntity).update(
+      {
+        id: order.id,
+        customerId: customer.id,
+        version: order.version,
+        status: OrderStatus.AWAITING_APPROVAL,
+      },
+      {
+        status: next.status,
+        version: next.version,
+        acceptedQuoteId: quoteId,
+        confirmedAt,
+      },
+    );
+    if (updated.affected !== 1) throw versionConflict();
+    await manager.getRepository(OrderStatusHistoryEntity).insert({
+      orderId: order.id,
+      fromStatus: OrderStatus.AWAITING_APPROVAL,
+      toStatus: OrderStatus.CONFIRMED,
+      orderVersion: next.version,
+      actorType: WorkflowActorType.USER,
+      changedBy: customer.id,
+      actionCode: 'QUOTE_ACCEPTED',
+      reason: null,
+    });
+    await this.audit.appendDraftAudit(
+      {
+        action: 'ORDER_CONFIRMED',
+        actorId: customer.id,
+        requestId,
+        before: {
+          ...draftAuditReference(order),
+          status: OrderStatus.AWAITING_APPROVAL,
+        },
+        after: { ...draftAuditReference(next), status: OrderStatus.CONFIRMED },
+      },
+      manager,
+    );
+    return {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: next.status,
+      version: next.version,
+      acceptedQuoteId: quoteId,
+    };
   }
 
   private async lockOwnedQuoteCandidate(

@@ -985,7 +985,9 @@ describe('Furniture Moving routing and pricing contract', () => {
 
     expect(f.fetchMock).toHaveBeenCalledTimes(1);
     const [url] = f.fetchMock.mock.calls[0]!;
-    expect(url instanceof URL ? url.href : url).toContain('36.3,33.5;36.3,33.6');
+    expect(url instanceof URL ? url.href : url).toContain(
+      '36.3,33.5;36.3,33.6',
+    );
     expect(f.ctx.dataSource.transaction).toHaveBeenCalledTimes(2);
     expect(f.ctx.geography.resolveOwnedCoveredAddress).toHaveBeenCalledTimes(4);
     expect(f.calculate).toHaveBeenCalledTimes(1);
@@ -1280,11 +1282,15 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
     const ctx = readerFixture();
     const manager = ctx.manager as unknown as EntityManager;
     ctx.orders.findOne.mockResolvedValueOnce(null);
-    await expect(ctx.reader.readOwned(ORDER, identity, manager)).rejects.toMatchObject({
+    await expect(
+      ctx.reader.readOwned(ORDER, identity, manager),
+    ).rejects.toMatchObject({
       code: 'ORDER_NOT_FOUND',
     });
     ctx.roles.lockPermissionScope.mockResolvedValueOnce(null);
-    await expect(ctx.reader.readOwned(ORDER, identity, manager)).rejects.toMatchObject({
+    await expect(
+      ctx.reader.readOwned(ORDER, identity, manager),
+    ).rejects.toMatchObject({
       code: 'ORDER_ACCESS_DENIED',
     });
     expect(ctx.orders.findOne).toHaveBeenCalledTimes(1);
@@ -1326,6 +1332,94 @@ describe('Orders-owned QuoteOrderReader boundary', () => {
       version: 5,
       status: OrderStatus.AWAITING_APPROVAL,
     });
+  });
+
+  it('confirms only the pending customer order and appends one versioned history and audit event', async () => {
+    const ctx = readerFixture();
+    const manager = ctx.manager as unknown as EntityManager;
+    const quoteId = '00000000-0000-4000-8000-000000000090';
+    const requestId = '00000000-0000-4000-8000-000000000099';
+    const confirmedAt = new Date('2026-12-01T10:00:00Z');
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.AWAITING_APPROVAL,
+      acceptedQuoteId: null,
+    });
+    await expect(
+      ctx.service.markQuoteConfirmed(
+        identity,
+        ORDER,
+        5,
+        quoteId,
+        confirmedAt,
+        requestId,
+        manager,
+      ),
+    ).resolves.toMatchObject({
+      orderId: ORDER,
+      status: OrderStatus.CONFIRMED,
+      version: 6,
+      acceptedQuoteId: quoteId,
+    });
+    expect(ctx.roles.lockPermissionScope).toHaveBeenCalledWith(
+      ctx.manager,
+      5,
+      'quotes.accept',
+    );
+    expect(ctx.orders.update).toHaveBeenCalledWith(
+      {
+        id: ORDER,
+        customerId: CUSTOMER,
+        version: 5,
+        status: OrderStatus.AWAITING_APPROVAL,
+      },
+      {
+        status: OrderStatus.CONFIRMED,
+        version: 6,
+        acceptedQuoteId: quoteId,
+        confirmedAt,
+      },
+    );
+    expect(ctx.history.insert).toHaveBeenCalledWith({
+      orderId: ORDER,
+      fromStatus: OrderStatus.AWAITING_APPROVAL,
+      toStatus: OrderStatus.CONFIRMED,
+      orderVersion: 6,
+      actorType: 'USER',
+      changedBy: CUSTOMER,
+      actionCode: 'QUOTE_ACCEPTED',
+      reason: null,
+    });
+    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ORDER_CONFIRMED',
+        actorId: CUSTOMER,
+        requestId,
+        after: expect.objectContaining({
+          status: OrderStatus.CONFIRMED,
+          version: 6,
+        }),
+      }),
+      manager,
+    );
+    ctx.orders.findOne.mockResolvedValue({
+      ...ctx.order,
+      status: OrderStatus.CONFIRMED,
+      acceptedQuoteId: quoteId,
+      version: 6,
+    });
+    await expect(
+      ctx.service.markQuoteConfirmed(
+        identity,
+        ORDER,
+        6,
+        quoteId,
+        confirmedAt,
+        requestId,
+        manager,
+      ),
+    ).rejects.toMatchObject({ code: 'ORDER_NOT_QUOTABLE' });
+    expect(ctx.history.insert).toHaveBeenCalledTimes(1);
   });
 
   it('records the initial transition with CAS, history and audit using the issuance manager', async () => {

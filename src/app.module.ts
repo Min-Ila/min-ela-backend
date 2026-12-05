@@ -18,6 +18,7 @@ import { PricingModule } from './modules/pricing/pricing.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { QuotesModule } from './modules/quotes/quotes.module.js';
 import { isDemoCustomerFlowEnabled } from './demo/demo-customer-flow.policy.js';
+import { BookingModule } from './modules/booking/booking.module.js';
 import { SchedulingModule } from './modules/scheduling/scheduling.module.js';
 
 const rootConfig = ConfigModule.forRoot({
@@ -49,6 +50,9 @@ const rootConfig = ConfigModule.forRoot({
     // Wait for validated .env loading before deciding whether to mount CUS-023.
     rootConfig.then(() =>
       SchedulingModule.forDemo(isDemoCustomerFlowEnabled(process.env)),
+    ),
+    rootConfig.then(() =>
+      BookingModule.forDemo(isDemoCustomerFlowEnabled(process.env)),
     ),
   ],
   controllers: [AppController],

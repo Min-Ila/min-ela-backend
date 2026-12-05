@@ -32,6 +32,16 @@ export class OrdersAuditAdapter implements OrderAuditPort {
       });
       return;
     }
+    if (event.action === 'ORDER_CONFIRMED') {
+      await this.audit.append(manager, {
+        ...context,
+        action: event.action,
+        entityId: event.after.id,
+        beforeValue: event.before,
+        afterValue: event.after,
+      });
+      return;
+    }
     // Restart is one event, anchored to the discarded order, with the replacement in afterValue.
     const reference = event.before ?? event.after;
     await this.audit.append(manager, {

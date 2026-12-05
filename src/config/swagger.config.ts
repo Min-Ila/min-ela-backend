@@ -223,6 +223,13 @@ export function createApiDocument(app: INestApplication) {
       }
     }
   }
+  // The existing published default contract does not advertise a gated action.
+  if (!document.paths['/v1/orders/{orderId}/quotes/{quoteId}/accept']) {
+    const actions = document.components?.schemas?.QuoteAllowedAction;
+    if (actions && 'enum' in actions) {
+      actions.enum = actions.enum?.filter((value) => value !== 'ACCEPT');
+    }
+  }
   return document;
 }
 

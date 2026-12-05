@@ -16,10 +16,12 @@ import { WorkflowActorType, type AuditLogEntity } from './audit-log.entity.js';
 import {
   draftAudit,
   orderQuoteIssuedAudit,
+  orderConfirmedAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
   quoteRejectedAudit,
+  quoteAcceptedAudit,
 } from './commerce-audit.js';
 import type {
   AuditChange,
@@ -698,10 +700,12 @@ const legacyCatalogChange = z.discriminatedUnion('action', [
 const commerceAudit = z.discriminatedUnion('action', [
   draftAudit,
   orderQuoteIssuedAudit,
+  orderConfirmedAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
   quoteRejectedAudit,
+  quoteAcceptedAudit,
 ]);
 
 function commerceChanges(row: DetailRow): AuditChange[] | undefined {
@@ -723,7 +727,7 @@ function commerceChanges(row: DetailRow): AuditChange[] | undefined {
         data.afterValue?.status ?? null,
       ),
     ];
-  if (data.action === 'QUOTE_REJECTED')
+  if (data.action === 'QUOTE_REJECTED' || data.action === 'QUOTE_ACCEPTED')
     return [change('status', 'ACTIVE', data.afterValue.status)];
   if (data.action === 'QUOTE_ISSUED')
     return [change('status', data.beforeValue?.status ?? null, 'ACTIVE')];

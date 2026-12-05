@@ -8,6 +8,7 @@ import type { EntityManager } from 'typeorm';
 import { AuditCorrelation, userAuditContext } from '../../audit/audit-event.js';
 import { AuditService } from '../../audit/audit.service.js';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
+import type { RouteResult } from '../../geography/services/routing.service.js';
 import { RoutingService } from '../../geography/services/routing.service.js';
 import {
   FURNITURE_QUOTE_ISSUE_SCOPE,
@@ -32,7 +33,7 @@ import type {
 import { buildFurnitureQuoteLines } from './furniture-quote-lines.js';
 import { QuoteStatus, QuoteType } from './quote.enums.js';
 
-const engineVersion = 'furniture-single-trip-v1';
+export const FURNITURE_QUOTE_ENGINE_VERSION = 'furniture-single-trip-v1';
 const maxInt = 2_147_483_647;
 const noReplay = Symbol('rollback unused idempotency reservation');
 
@@ -75,7 +76,10 @@ function canonicalJson(value: Json): string {
   );
 }
 
-function projectOrder(order: QuoteOrderFacts, command: IssueFurnitureQuote) {
+export function projectFurnitureQuoteOrder(
+  order: QuoteOrderFacts,
+  command: IssueFurnitureQuote,
+) {
   if (
     order.orderId !== command.orderId ||
     typeof order.customerId !== 'string' ||
@@ -152,7 +156,9 @@ function projectOrder(order: QuoteOrderFacts, command: IssueFurnitureQuote) {
   };
 }
 
-function requestHash(snapshot: ReturnType<typeof projectOrder>): string {
+export function furnitureRequestHash(
+  snapshot: ReturnType<typeof projectFurnitureQuoteOrder>,
+): string {
   return createHash('sha256')
     .update(canonicalJson(snapshot), 'utf8')
     .digest('hex');
@@ -219,8 +225,8 @@ export class FurnitureQuoteIssuance {
         HttpStatus.FORBIDDEN,
       );
     }
-    const orderSnapshot = projectOrder(ready, normalized);
-    const hash = requestHash(orderSnapshot);
+    const orderSnapshot = projectFurnitureQuoteOrder(ready, normalized);
+    const hash = furnitureRequestHash(orderSnapshot);
     const route = await this.routing.getRoute(
       orderSnapshot.origin,
       orderSnapshot.destination,
@@ -238,12 +244,12 @@ export class FurnitureQuoteIssuance {
           if (replay) return replay;
 
           const locked = await this.orders.lockIssuable(normalized, manager);
-          const snapshot = projectOrder(locked, normalized);
+          const snapshot = projectFurnitureQuoteOrder(locked, normalized);
           if (
             locked.customerId !== customerId ||
             locked.customerId !== ready.customerId ||
             locked.status !== ready.status ||
-            requestHash(snapshot) !== hash
+            furnitureRequestHash(snapshot) !== hash
           ) {
             throw new BusinessException(
               'ORDER_VERSION_CONFLICT',
@@ -255,115 +261,13 @@ export class FurnitureQuoteIssuance {
           const [{ asOf }]: { asOf: Date }[] = await manager.query(
             'SELECT clock_timestamp() AS "asOf"',
           );
-          const priced = await this.pricing.calculate(
-            {
-              asOf,
-              serviceSlug: ServiceSlug.FURNITURE_MOVING,
-              serviceId: snapshot.service_id,
-              facts: {
-                trips: { flow: 'SINGLE_TRIP', count: 1 },
-                route,
-                origin: snapshot.origin,
-                destination: snapshot.destination,
-              },
-            },
+          const { priced, targets, tax, expiresAt } = await this.calculateOffer(
+            snapshot,
+            route,
+            asOf,
             manager,
           );
-          if (priced.serviceSlug !== ServiceSlug.FURNITURE_MOVING) {
-            throw new BusinessException(
-              'QUOTE_PRICING_MISMATCH',
-              'Unexpected Pricing calculation result',
-              HttpStatus.UNPROCESSABLE_ENTITY,
-            );
-          }
 
-          const targets = priced.breakdown.charges.map((charge) => ({
-            id: randomUUID(),
-            charge,
-          }));
-          const policy = await this.policy.resolve(
-            {
-              serviceId: snapshot.service_id,
-              asOf,
-              chargeKinds: targets.map(({ charge }) => charge.kind),
-            },
-            manager,
-          );
-          if (
-            policy?.rounding !== 'DEVELOPMENT_HALF_UP' ||
-            !(policy.expiresAt instanceof Date) ||
-            !Number.isFinite(policy.expiresAt.getTime()) ||
-            policy.expiresAt <= asOf
-          ) {
-            throw new BusinessException(
-              'QUOTE_POLICY_REQUIRED',
-              'Approved quote expiry and rounding policy are required',
-              HttpStatus.UNPROCESSABLE_ENTITY,
-            );
-          }
-
-          const taxLines = targets.map(
-            ({ id, charge }): TaxCalculationInput['lines'][number] => {
-              const treatment = policy.taxByChargeKind?.[charge.kind];
-
-              if (
-                !treatment ||
-                treatment.classification === 'UNKNOWN'
-              ) {
-                throw new BusinessException(
-                  'QUOTE_TAX_POLICY_REQUIRED',
-                  'Finance-approved tax treatment is required for charge ' +
-                    charge.kind,
-                  HttpStatus.UNPROCESSABLE_ENTITY,
-                  [{ chargeKind: charge.kind }],
-                );
-              }
-
-              if (treatment.classification === 'TAXABLE') {
-                if (
-                  typeof treatment.taxCode !== 'string' ||
-                  !treatment.taxCode.trim() ||
-                  treatment.taxCode.length > 50
-                ) {
-                  throw new BusinessException(
-                    'QUOTE_TAX_POLICY_INVALID',
-                    'A valid approved tax code is required for charge ' +
-                      charge.kind,
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    [{ chargeKind: charge.kind }],
-                  );
-                }
-
-                return {
-                  targetLineId: id,
-                  kind: 'SERVICE',
-                  classification: 'TAXABLE',
-                  taxCode: treatment.taxCode,
-                  adjustedTaxableBase: charge.exactAmount,
-                };
-              }
-
-              if (treatment.classification === 'NON_TAXABLE') {
-                return {
-                  targetLineId: id,
-                  kind: 'SERVICE',
-                  classification: 'NON_TAXABLE',
-                };
-              }
-
-              throw new BusinessException(
-                'QUOTE_TAX_POLICY_INVALID',
-                'The tax treatment is not recognized for charge ' +
-                  charge.kind,
-                HttpStatus.UNPROCESSABLE_ENTITY,
-                [{ chargeKind: charge.kind }],
-              );
-            },
-          );
-          const tax = await this.pricing.calculateTax(
-            { currencyCode: 'SYP', asOf, lines: taxLines },
-            manager,
-          );
           // The status transition increments the order version but does not
           // change the verified request. Bind the offer to the version the
           // customer will actually see after this transaction commits.
@@ -382,14 +286,14 @@ export class FurnitureQuoteIssuance {
             ...snapshot,
             base_order_version: issuedVersion,
           };
-          const issuedHash = requestHash(issuedSnapshot);
+          const issuedHash = furnitureRequestHash(issuedSnapshot);
           const result = await this.persist(
             manager,
             { ...locked, version: issuedVersion },
             issuedSnapshot,
             issuedHash,
             asOf,
-            policy.expiresAt,
+            expiresAt,
             priced,
             targets,
             tax,
@@ -440,6 +344,125 @@ export class FurnitureQuoteIssuance {
     }
   }
 
+  /** Shared authoritative calculation for issuance and acceptance; no network I/O. */
+  async calculateOffer(
+    snapshot: ReturnType<typeof projectFurnitureQuoteOrder>,
+    route: RouteResult,
+    asOf: Date,
+    manager: EntityManager,
+  ): Promise<{
+    priced: Parameters<typeof buildFurnitureQuoteLines>[1];
+    targets: Parameters<typeof buildFurnitureQuoteLines>[2];
+    tax: Parameters<typeof buildFurnitureQuoteLines>[3];
+    expiresAt: Date;
+  }> {
+    const priced = await this.pricing.calculate(
+      {
+        asOf,
+        serviceSlug: ServiceSlug.FURNITURE_MOVING,
+        serviceId: snapshot.service_id,
+        facts: {
+          trips: { flow: 'SINGLE_TRIP', count: 1 },
+          route,
+          origin: snapshot.origin,
+          destination: snapshot.destination,
+        },
+      },
+      manager,
+    );
+    if (priced.serviceSlug !== ServiceSlug.FURNITURE_MOVING) {
+      throw new BusinessException(
+        'QUOTE_PRICING_MISMATCH',
+        'Unexpected Pricing calculation result',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+
+    const targets = priced.breakdown.charges.map((charge) => ({
+      id: randomUUID(),
+      charge,
+    }));
+    const policy = await this.policy.resolve(
+      {
+        serviceId: snapshot.service_id,
+        asOf,
+        chargeKinds: targets.map(({ charge }) => charge.kind),
+      },
+      manager,
+    );
+    if (
+      policy?.rounding !== 'DEVELOPMENT_HALF_UP' ||
+      !(policy.expiresAt instanceof Date) ||
+      !Number.isFinite(policy.expiresAt.getTime()) ||
+      policy.expiresAt <= asOf
+    ) {
+      throw new BusinessException(
+        'QUOTE_POLICY_REQUIRED',
+        'Approved quote expiry and rounding policy are required',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+
+    const taxLines = targets.map(
+      ({ id, charge }): TaxCalculationInput['lines'][number] => {
+        const treatment = policy.taxByChargeKind?.[charge.kind];
+
+        if (!treatment || treatment.classification === 'UNKNOWN') {
+          throw new BusinessException(
+            'QUOTE_TAX_POLICY_REQUIRED',
+            'Finance-approved tax treatment is required for charge ' +
+              charge.kind,
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            [{ chargeKind: charge.kind }],
+          );
+        }
+
+        if (treatment.classification === 'TAXABLE') {
+          if (
+            typeof treatment.taxCode !== 'string' ||
+            !treatment.taxCode.trim() ||
+            treatment.taxCode.length > 50
+          ) {
+            throw new BusinessException(
+              'QUOTE_TAX_POLICY_INVALID',
+              'A valid approved tax code is required for charge ' + charge.kind,
+              HttpStatus.UNPROCESSABLE_ENTITY,
+              [{ chargeKind: charge.kind }],
+            );
+          }
+
+          return {
+            targetLineId: id,
+            kind: 'SERVICE',
+            classification: 'TAXABLE',
+            taxCode: treatment.taxCode,
+            adjustedTaxableBase: charge.exactAmount,
+          };
+        }
+
+        if (treatment.classification === 'NON_TAXABLE') {
+          return {
+            targetLineId: id,
+            kind: 'SERVICE',
+            classification: 'NON_TAXABLE',
+          };
+        }
+
+        throw new BusinessException(
+          'QUOTE_TAX_POLICY_INVALID',
+          'The tax treatment is not recognized for charge ' + charge.kind,
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          [{ chargeKind: charge.kind }],
+        );
+      },
+    );
+    const tax = await this.pricing.calculateTax(
+      { currencyCode: 'SYP', asOf, lines: taxLines },
+      manager,
+    );
+    return { priced, targets, tax, expiresAt: policy.expiresAt };
+  }
+
   private async begin(
     manager: EntityManager,
     request: ReturnType<IdempotencyService['identify']>,
@@ -476,7 +499,7 @@ export class FurnitureQuoteIssuance {
   private async persist(
     manager: EntityManager,
     order: QuoteOrderFacts,
-    snapshot: ReturnType<typeof projectOrder>,
+    snapshot: ReturnType<typeof projectFurnitureQuoteOrder>,
     hash: string,
     asOf: Date,
     expiresAt: Date,
@@ -537,7 +560,7 @@ export class FurnitureQuoteIssuance {
       requestHash: hash,
       packageSnapshot: null,
       componentsSnapshot: { schema_version: 1, selections: [] },
-      pricingEngineVersion: engineVersion,
+      pricingEngineVersion: FURNITURE_QUOTE_ENGINE_VERSION,
       currencyCode: 'SYP',
       subtotal,
       surchargeTotal: '0.0000',

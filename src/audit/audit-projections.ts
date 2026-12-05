@@ -7,10 +7,12 @@ import { CatalogImagePurpose } from '../modules/files/constants/catalog-image-po
 import {
   draftAudit,
   orderQuoteIssuedAudit,
+  orderConfirmedAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
   quoteRejectedAudit,
+  quoteAcceptedAudit,
 } from './commerce-audit.js';
 import {
   auditDisclosurePurposes,
@@ -144,10 +146,12 @@ const auditEventSchema = z
   .discriminatedUnion('action', [
     draftAudit.extend(businessEvent),
     orderQuoteIssuedAudit.extend(businessEvent),
+    orderConfirmedAudit.extend(businessEvent),
     priceRateCreatedAudit.extend(businessEvent),
     priceRateReplacedAudit.extend(businessEvent),
     quoteIssuedAudit.extend(businessEvent),
     quoteRejectedAudit.extend(businessEvent),
+    quoteAcceptedAudit.extend(businessEvent),
     z.strictObject({
       ...securityEvent,
       ...userTarget,
