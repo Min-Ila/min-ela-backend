@@ -926,6 +926,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
 
       const orders = await db.manager.count(OrderEntity);
       const prices = await db.manager.count(PriceRate);
+      await db.undoLastMigration(); // Package display-name migration
       await db.undoLastMigration();
       expect(
         await db.query(`
@@ -942,6 +943,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       expect(await db.manager.count(PriceRate)).toBe(prices);
       expect((await db.runMigrations()).map(({ name }) => name)).toEqual([
         'CreateQuotes1796342400001',
+        'RenameDefaultPackageDisplayNames1796342400002',
       ]);
       expect((await db.driver.createSchemaBuilder().log()).upQueries).toEqual(
         [],
