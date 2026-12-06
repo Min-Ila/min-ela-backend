@@ -1,5 +1,7 @@
 # Geography Audit Validation Report
 
+> Historical verification record. Relative links point to the current repository where applicable. Paths to local evidence describe the original run.
+
 **READY FOR MERGE REVIEW** (2026-12-02)
 
 All four administrative Geography mutations commit with their central audit records and now require a server-generated UUID v4 before invoking the write service. The final regression run passed 801 tests across 42 files, preserving all 785 tests from the independent review baseline and adding 16 request ID cases. The compiled TypeORM schema check returned zero changes on the fresh database and both upgrade paths. Production Geography administration remains gated by Staff IAM and trusted Admin MFA.
@@ -59,7 +61,7 @@ The final Vitest JSON reports match every baseline case by file, full test name 
 | Real OSRM smoke | The existing `osrm-smoke.mjs` passed all four scenarios using the running loopback OSRM container. The Damascus route returned 4321.6 m and 362.3 s. The invalid-coordinate, no-segment and connection-refused cases returned their expected business errors. |
 | Auth0 Management and JWT live smoke | Compiled with the smoke build. Live execution requires a designated test tenant user ID and a fresh test access token. These inputs were unavailable. The Auth0 and JWT automated tests ran in the full suites. |
 
-Final local evidence includes the [unit tests](.tmp/geography-audit-final-review/unit.json), [integration tests](.tmp/geography-audit-final-review/integration.json), [E2E tests](.tmp/geography-audit-final-review/e2e.json), [Redis smoke](.tmp/geography-audit-final-review/redis-smoke.log) and [real OSRM smoke](.tmp/geography-audit-final-review/osrm.log).
+Final local evidence includes the unit tests (`.tmp/geography-audit-final-review/unit.json`, historical local output), integration tests (`.tmp/geography-audit-final-review/integration.json`, historical local output), E2E tests (`.tmp/geography-audit-final-review/e2e.json`, historical local output), Redis smoke (`.tmp/geography-audit-final-review/redis-smoke.log`, historical local output) and real OSRM smoke (`.tmp/geography-audit-final-review/osrm.log`, historical local output).
 
 ## Database impact and files
 

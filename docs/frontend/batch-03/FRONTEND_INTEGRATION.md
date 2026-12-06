@@ -35,7 +35,7 @@ Staff and Customer suspension and deactivation return the committed local status
 
 ## Orders, Pricing and Quotes
 
-Orders exposes seven Customer operations, including order detail and timeline. Quotes exposes request, history, detail and rejection. Both use the Customer bearer and exact OWN grants. Production quote issuance requires Finance-approved expiry, rounding and tax policy. The [Orders and Quotes handoff](../../../FRONTEND_ORDERS_HANDOFF.md) defines versioning and replay.
+Orders exposes seven Customer operations, including order detail and timeline. Quotes exposes request, history, detail and rejection. Both use the Customer bearer and exact OWN grants. Production quote issuance requires Finance-approved expiry, rounding and tax policy. The [Orders and Quotes handoff](../FRONTEND_ORDERS_HANDOFF.md) defines versioning and replay.
 
 For all five Pricing operations, replace the old Staff `Authorization: Bearer` header with the Staff browser session. Complete Staff sign-in and TOTP on the configured Staff portal origin, then send the server-issued `__Host-staff_session` cookie through the browser or Postman cookie jar. Create, replace and retire require the portal `Origin`, `X-CSRF-Token` from the session response and `Idempotency-Key`. Each operation requires its exact Admin `ALL` grant and current TOTP assurance. The API rechecks authorization in the operation's database transaction, including before a replay. Production Pricing admission stays closed.
 

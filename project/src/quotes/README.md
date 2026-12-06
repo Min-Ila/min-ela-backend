@@ -3,7 +3,7 @@
 `QuotesModule` is registered by `AppModule`. It imports the owning Orders,
 Geography, Pricing, Audit and Idempotency modules, registers the quote entities,
 and mounts four Customer operations under `/v1/orders/{orderId}/quotes`.
-Customers can request, list, read or reject their own quotes. The [Orders handoff](../../../FRONTEND_ORDERS_HANDOFF.md) describes the HTTP contracts.
+Customers can request, list, read or reject their own quotes. The [Orders handoff](../../../docs/frontend/FRONTEND_ORDERS_HANDOFF.md) describes the HTTP contracts.
 
 Default development issuance supports Furniture Moving Single Trip without add-ons. Customer Demo enables Box Rental, Box Rental + Moving, Full Moving and Furniture Moving consultation, plus acceptance of eligible FINAL quotes. Consultation goes through the assessment command. Customer Demo uses fixture pricing assumptions and simulated resource confirmation. Production quote issuance requires a Finance-approved policy.
 

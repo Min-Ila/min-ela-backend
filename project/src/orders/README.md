@@ -143,7 +143,7 @@ becomes EXPIRED or SUPERSEDED (never deleted), and status history
 (`APPOINTMENT_EXPIRED_RECOVERY`), typed Audit and the idempotency receipt commit
 in the same transaction. Accepted, confirmed, cancelled, completed and other
 statuses are refused with `ORDER_RECOVERY_NOT_ELIGIBLE`; no financial record is
-changed. See [FRONTEND_ORDERS_HANDOFF.md](../../../FRONTEND_ORDERS_HANDOFF.md).
+changed. See [FRONTEND_ORDERS_HANDOFF.md](../../../docs/frontend/FRONTEND_ORDERS_HANDOFF.md).
 The development fixture allows end-to-end issuance with the seeded illustrative
 service tax when opted in, otherwise zero tax. Production
 issuance remains closed pending Finance policy. Resource reservation and

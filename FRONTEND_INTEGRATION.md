@@ -1,5 +1,7 @@
 # Min-Ela Frontend Integration
 
+> Compatibility entry point referenced by the saved Postman collections. The older operation counts and feature descriptions below describe the earlier handoff. Use the [current OpenAPI](openapi.json), [Customer Demo guide](docs/frontend/customer-demo/README.md), [Orders and Quotes handoff](docs/frontend/FRONTEND_ORDERS_HANDOFF.md), and [Staff handoff](docs/frontend/batch-03/FRONTEND_INTEGRATION.md) for current behavior.
+
 The Batch 03 handoff provides the current Staff and Admin guidance, full target inventory and Postman environment. The original repository handoff is archived with its OpenAPI and Postman snapshots. The guidance below covers Customer and public routes. [Batch 03 handoff](docs/frontend/batch-03/FRONTEND_INTEGRATION.md) · [Original repository handoff](docs/frontend/batch-03/baseline/FRONTEND_INTEGRATION.md)
 
 يعرض التطبيق بالإعدادات الافتراضية **64 عملية HTTP**، منها 30 مساراً إدارياً يخضع لقيود الإصدار. يصف عقد Batch 03 المستهدف 101 عملية، منها 51 إدارية. شغّل الخادم محلياً على `http://localhost:3000` أو استخدم أصل API المخصّص لبيئة الاختبار. تبدأ مسارات التطبيق بـ`/v1`. [الإعداد والتشغيل](README.md#local-setup) · [دليل Auth0 وتدفقات الحساب](AUTH_FLOW.md)
@@ -13,9 +15,9 @@ The Batch 03 handoff provides the current Staff and Admin guidance, full target 
 
 ## Orders — مسودات الزبون
 
-تتوفر ست عمليات لإنشاء المسودة واسترجاعها وحفظها وحذفها وإعادة البدء. يتطلب كل أمر كتابة مفتاح Idempotency-Key وتستخدم التعديلات أحدث expectedVersion. راجع [عقد Orders للفرونت](FRONTEND_ORDERS_HANDOFF.md). لا تتوفر عملية الإرسال النهائي أو التسعير ضمن هذه المرحلة.
+تتوفر ست عمليات لإنشاء المسودة واسترجاعها وحفظها وحذفها وإعادة البدء. يتطلب كل أمر كتابة مفتاح Idempotency-Key وتستخدم التعديلات أحدث expectedVersion. راجع [عقد Orders للفرونت](docs/frontend/FRONTEND_ORDERS_HANDOFF.md). لا تتوفر عملية الإرسال النهائي أو التسعير ضمن هذه المرحلة.
 
-Pricing requires the browser-issued `__Host-staff_session` cookie on the configured Staff portal origin. Complete Staff sign-in and TOTP, then send the cookie on all five operations. Create, replace and retire also require the portal `Origin`, the session's `X-CSRF-Token` and an `Idempotency-Key`. Each operation requires its exact Admin `ALL` grant. The Pricing production gate stays closed. Customer Orders and Quotes require Customer bearer authentication. The order quote request is public API for eligible customer orders. Production issuance requires an approved Finance policy. [Orders and Quotes handoff](FRONTEND_ORDERS_HANDOFF.md)
+Pricing requires the browser-issued `__Host-staff_session` cookie on the configured Staff portal origin. Complete Staff sign-in and TOTP, then send the cookie on all five operations. Create, replace and retire also require the portal `Origin`, the session's `X-CSRF-Token` and an `Idempotency-Key`. Each operation requires its exact Admin `ALL` grant. The Pricing production gate stays closed. Customer Orders and Quotes require Customer bearer authentication. The order quote request is public API for eligible customer orders. Production issuance requires an approved Finance policy. [Orders and Quotes handoff](docs/frontend/FRONTEND_ORDERS_HANDOFF.md)
 
 ## Geography وCatalog وFiles
 
@@ -82,6 +84,8 @@ Pricing requires the browser-issued `__Host-staff_session` cookie on the configu
 ```
 
 استجابة الصلاحيات قائمة منح الدور المحلي الحالي مثل `{"permissionCode":"account.update","scope":"OWN"}`. استخدمها لعرض الأزرار. يقرر الخادم السماح في كل طلب. استخدم `role.code` عند الحاجة إلى النوع، فالقيم الرقمية في المثال توضيحية.
+
+<a id="identifiers-and-retries"></a>
 
 ## المعرّفات وإعادة المحاولة
 

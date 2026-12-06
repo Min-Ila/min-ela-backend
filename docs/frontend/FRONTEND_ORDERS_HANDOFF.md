@@ -6,9 +6,9 @@ real resource reservation API in this handoff. Development customer-flow
 assessment and quote acceptance are described below.
 Use Swagger at `/docs` on the running development backend for the DTO schemas.
 For the isolated four-service customer demonstration, see the dedicated
-[setup and screen flow](docs/frontend/customer-demo/README.md),
-[customer OpenAPI](docs/frontend/customer-demo/openapi.json) and
-[customer Postman](docs/frontend/customer-demo/postman_collection.json).
+[setup and screen flow](customer-demo/README.md),
+[customer OpenAPI](customer-demo/openapi.json) and
+[customer Postman](customer-demo/postman_collection.json).
 The default root OpenAPI and Admin contract files remain separate.
 
 ## Authentication and write safety
@@ -147,7 +147,7 @@ being processed. Offer an explicit "choose a new time" action that calls:
   has an accepted quote (`ORDER_RECOVERY_NOT_ELIGIBLE`), or when another draft
   of the same service exists (`ORDER_RECOVERY_DRAFT_EXISTS`). Confirmed,
   cancelled, completed and closed orders are never recoverable. See the
-  [error registry](API_ERROR_CODES.md#quoted-order-recovery-ord-01).
+  [error registry](../../API_ERROR_CODES.md#quoted-order-recovery-ord-01).
 
 ## Tracking after confirmation (T08–T09)
 
@@ -309,7 +309,7 @@ Historical v1 snapshots remain readable but are not accepted as new inputs.
 A quantity-only PATCH retains the estimate; `boxCalculator: null` clears
 the estimate. Existing manual quantity requests remain compatible.
 The estimator requires the opt-in non-production customer flow and does not
-check or reserve stock or calculate prices. See project/src/orders/box-calculator/README.md.
+check or reserve stock or calculate prices. See the [box calculator notes](../../project/src/orders/box-calculator/README.md).
 
 
 ## Box services: quote and confirmation (T06a)
