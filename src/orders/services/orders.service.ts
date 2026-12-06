@@ -1378,7 +1378,7 @@ export class OrdersService {
         updatedAt: LessThanOrEqual(new Date(Date.now() - 10_000)),
         requestConfig: Raw(
           (alias) =>
-            `${alias}->'demoAssessment'->>'status' = 'REQUESTED' AND ${alias}->'demoAssessment'->>'source' = 'DEVELOPMENT_SIMULATED'`,
+            `${alias} -> 'demoAssessment' ->> 'status' = 'REQUESTED' AND ${alias} -> 'demoAssessment' ->> 'source' = 'DEVELOPMENT_SIMULATED'`,
         ),
         ...(afterOrderId ? { id: MoreThan(afterOrderId) } : {}),
       },

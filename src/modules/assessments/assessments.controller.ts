@@ -63,7 +63,10 @@ export class AssessmentsController {
   @ApiNotFoundResponse({ type: OrderApiErrorResponseDto })
   @ApiConflictResponse({ type: OrderApiErrorResponseDto })
   @ApiUnprocessableEntityResponse({ type: OrderApiErrorResponseDto })
-  @ApiServiceUnavailableResponse({ type: OrderApiErrorResponseDto })
+  @ApiServiceUnavailableResponse({
+    type: OrderApiErrorResponseDto,
+    description: 'ASSESSMENT_UNAVAILABLE or AREA_BOUNDARY_UNAVAILABLE',
+  })
   request(
     @CurrentIdentity() identity: JwtIdentity,
     @Param('orderId', ParseUUIDPipe) orderId: string,

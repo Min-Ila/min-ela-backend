@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { X509Certificate } from 'node:crypto';
 
 import { z } from 'zod';
 
@@ -55,6 +56,9 @@ export const clamAvSettings = z
 const boolean = z
   .enum(['true', 'false'])
   .transform((value) => value === 'true');
+const nodeEnvironment = z
+  .enum(['development', 'test', 'production'])
+  .default('development');
 const csv = (value: string) =>
   value
     .split(',')
@@ -87,13 +91,78 @@ const customerClientConnections = z
   .pipe(z.record(z.string(), z.array(auth0ConnectionName).min(1)))
   .default({});
 
+function loopbackHost(host: string) {
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '::1' ||
+    host === '[::1]'
+  );
+}
+
+const caBundle = z
+  .string()
+  .trim()
+  .max(64 * 1024)
+  .refine((value) => {
+    const certificates = value.match(
+      /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g,
+    );
+    if (
+      !certificates ||
+      certificates.join('').replace(/\s/g, '') !== value.replace(/\s/g, '')
+    )
+      return false;
+    try {
+      return certificates.every((pem) => new X509Certificate(pem).ca);
+    } catch {
+      return false;
+    }
+  });
+
 const databaseSchema = z.object({
-  DB_HOST: z.string().trim().min(1),
+  DB_HOST: z
+    .string()
+    .trim()
+    .max(253)
+    .refine(
+      (host) =>
+        isIP(host) !== 0 ||
+        host
+          .split('.')
+          .every((label) =>
+            /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label),
+          ),
+    ),
   DB_PORT: port,
   DB_USERNAME: z.string().trim().min(1),
   DB_PASSWORD: z.string().min(1),
   DB_DATABASE: z.string().trim().min(1),
+  DB_TLS: boolean.optional(),
+  DB_TLS_CA_PEM: caBundle.optional(),
 });
+
+function validateDatabaseTransport(
+  config: z.infer<typeof databaseSchema> & { NODE_ENV?: string },
+  context: z.RefinementCtx,
+) {
+  if (config.DB_TLS_CA_PEM && !config.DB_TLS)
+    context.addIssue({
+      code: 'custom',
+      path: ['DB_TLS_CA_PEM'],
+      message: 'Requires DB_TLS=true',
+    });
+  if (
+    config.NODE_ENV === 'production' &&
+    !loopbackHost(config.DB_HOST) &&
+    !config.DB_TLS
+  )
+    context.addIssue({
+      code: 'custom',
+      path: ['DB_TLS'],
+      message: 'Remote PostgreSQL requires TLS in production',
+    });
+}
 
 export function isHttpOrigin(value: string): boolean {
   try {
@@ -109,9 +178,7 @@ export function isHttpOrigin(value: string): boolean {
 
 const envSchema = databaseSchema
   .extend({
-    NODE_ENV: z
-      .enum(['development', 'test', 'production'])
-      .default('development'),
+    NODE_ENV: nodeEnvironment,
     PORT: port.default(3000),
     DEMO_CUSTOMER_FLOW: boolean.default(false),
 
@@ -190,7 +257,29 @@ const envSchema = databaseSchema
     SOCIAL_CONTACT_STEP_UP_ENABLED: boolean.default(false),
     GOOGLE_EMAIL_SYNC_ENABLED: boolean.default(false),
 
-    REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /.+/ }),
+    REDIS_URL: z
+      .url({ protocol: /^rediss?$/, hostname: /.+/ })
+      .refine((value) => {
+        const url = URL.parse(value);
+        if (
+          !url ||
+          !/^rediss?:\/\//.test(value) ||
+          url.search ||
+          url.hash ||
+          !/^(?:\/?|\/(?:0|[1-9]\d*))$/.test(url.pathname) ||
+          (url.port && Number(url.port) === 0)
+        )
+          return false;
+        try {
+          decodeURIComponent(url.username);
+          decodeURIComponent(url.password);
+          return true;
+        } catch {
+          return false;
+        }
+      }),
+    REDIS_TLS_CA_PEM: caBundle.optional(),
+    NODE_TLS_REJECT_UNAUTHORIZED: z.literal('1').optional(),
     MSGPLUS_BASE_URL: z.literal('https://sms.msgplus.tech/api/v1'),
     MSGPLUS_API_KEY: z.string().trim().min(1),
     MSGPLUS_SENDER_NAME: z.string().trim().min(1),
@@ -315,7 +404,27 @@ const envSchema = databaseSchema
           'Staff requires distinct connections, client IDs, and a trusted claim namespace',
       });
     }
+    validateDatabaseTransport(config, context);
+    const redis = URL.parse(config.REDIS_URL);
+    if (config.REDIS_TLS_CA_PEM && redis?.protocol !== 'rediss:')
+      context.addIssue({
+        code: 'custom',
+        path: ['REDIS_TLS_CA_PEM'],
+        message: 'Requires a rediss URL',
+      });
     if (config.NODE_ENV !== 'production') return;
+    const osrm = URL.parse(config.OSRM_BASE_URL);
+    for (const [field, url, secureProtocol] of [
+      ['REDIS_URL', redis, 'rediss:'],
+      ['OSRM_BASE_URL', osrm, 'https:'],
+    ] as const) {
+      if (url && url.protocol !== secureProtocol && !loopbackHost(url.hostname))
+        context.addIssue({
+          code: 'custom',
+          path: [field],
+          message: 'Remote connections require TLS in production',
+        });
+    }
     if (config.DEMO_CUSTOMER_FLOW) {
       context.addIssue({
         code: 'custom',
@@ -381,5 +490,11 @@ export function validateEnv(config: Record<string, unknown>): Environment {
 export function validateDatabaseEnv(
   config: Record<string, unknown>,
 ): DatabaseEnvironment {
-  return validate(databaseSchema, config);
+  const { NODE_ENV: _environment, ...database } = validate(
+    databaseSchema
+      .extend({ NODE_ENV: nodeEnvironment })
+      .superRefine(validateDatabaseTransport),
+    config,
+  );
+  return database;
 }

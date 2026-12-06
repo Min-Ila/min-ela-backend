@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { Public } from './auth/access-policy.js';
 import { BusinessException } from './common/exceptions/business.exception.js';
 import { ApiIamOperation } from './config/swagger-iam.js';
+import { hasCompatibleSchema } from './database/schema-readiness.js';
 import { RedisService } from './redis/redis.service.js';
 
 const READINESS_TIMEOUT_MS = 1000;
@@ -37,7 +38,7 @@ export class AppController {
   @Get('ready')
   @Header('Cache-Control', 'no-store')
   @ApiIamOperation(
-    'Check PostgreSQL and Redis readiness',
+    'Check PostgreSQL schema and Redis readiness',
     200,
     HealthView,
     [503],
@@ -46,11 +47,7 @@ export class AppController {
     // Keep at most one probe per dependency in flight even if the HTTP timeout
     // expires before a connection or query finishes.
     this.databaseProbe ??= Promise.resolve()
-      .then(async () => {
-        if (!this.database.isInitialized) return false;
-        await this.database.query('SELECT 1');
-        return true;
-      })
+      .then(() => hasCompatibleSchema(this.database))
       .catch(() => false)
       .finally(() => {
         this.databaseProbe = undefined;

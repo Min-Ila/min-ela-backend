@@ -79,7 +79,7 @@ export class QuotesController {
   @ApiOperation({
     summary: 'Request a server-calculated quote for my order',
     description:
-      'CUS-016. Requires quotes.request OWN. The backend calculates and persists the quote; the client supplies only expectedVersion. Current automatic issuance supports Furniture Moving Single Trip without add-ons.',
+      'CUS-016. Requires quotes.request OWN. The client supplies only expectedVersion. The development policy supports Furniture Moving Single Trip without add-ons. Customer Demo also supports Box Rental, Box Rental + Moving, and Full Moving packages. Furniture consultation starts with assessment. Production issuance requires an approved policy.',
   })
   @ApiParam({ name: 'orderId', type: String, format: 'uuid' })
   @ApiCreatedResponse({ type: QuoteViewDto })
@@ -98,8 +98,7 @@ export class QuotesController {
   })
   @ApiServiceUnavailableResponse({
     type: OrderApiErrorResponseDto,
-    description:
-      'Production quote policy is not configured or a required dependency is unavailable',
+    description: 'QUOTE_POLICY_NOT_CONFIGURED or ROUTING_UNAVAILABLE',
   })
   async issue(
     @CurrentIdentity() identity: JwtIdentity,

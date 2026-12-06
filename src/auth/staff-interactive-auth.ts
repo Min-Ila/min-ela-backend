@@ -26,6 +26,7 @@ import {
   staffTransaction,
 } from './staff-security/staff-transaction.js';
 import {
+  InvalidStaffFlow,
   StaffBrowserFlows,
   type BoundStaffFlow,
   type StaffFlowState,
@@ -69,14 +70,17 @@ export async function lockOpenStaffOnboarding(
   if (
     !row?.acceptedAt ||
     row.expiresAt <= now ||
-    now.getTime() >= flow.expiresAt ||
-    (requireProof &&
-      (!flow.proven ||
-        flow.proven.account ||
-        now.getTime() >= flow.proven.startedAt + staffLoginLifetimeMs ||
-        flow.proven.subject !== row.providerSubject ||
-        flow.proven.clientId !== row.providerClientId ||
-        flow.proven.connection !== row.providerConnection))
+    now.getTime() >= flow.expiresAt
+  )
+    throw new InvalidStaffFlow('Staff onboarding is unavailable');
+  if (
+    requireProof &&
+    (!flow.proven ||
+      flow.proven.account ||
+      now.getTime() >= flow.proven.startedAt + staffLoginLifetimeMs ||
+      flow.proven.subject !== row.providerSubject ||
+      flow.proven.clientId !== row.providerClientId ||
+      flow.proven.connection !== row.providerConnection)
   )
     throw new UnauthorizedException('Staff onboarding is unavailable');
   return { row, now };

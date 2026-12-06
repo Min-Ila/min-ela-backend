@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 
 import { Redis } from 'ioredis';
+import { isIP } from 'node:net';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
@@ -17,8 +18,18 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   constructor(private readonly configService: ConfigService) {
     const redisUrl = this.configService.getOrThrow<string>('REDIS_URL');
+    const url = new URL(redisUrl);
+    const hostname = url.hostname.replace(/^\[|\]$/g, '');
 
     this.client = new Redis(redisUrl, {
+      tls:
+        url.protocol === 'rediss:'
+          ? {
+              rejectUnauthorized: true,
+              ca: this.configService.get<string>('REDIS_TLS_CA_PEM'),
+              servername: isIP(hostname) ? undefined : hostname,
+            }
+          : undefined,
       lazyConnect: true,
 
       enableReadyCheck: true,

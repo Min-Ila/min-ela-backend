@@ -52,7 +52,10 @@ describe('QuotesModule', () => {
   });
 
   it('binds Orders and the development policy to the quote contracts', () => {
-    const providers = Reflect.getMetadata('providers', QuotesModule) as unknown[];
+    const providers = Reflect.getMetadata(
+      'providers',
+      QuotesModule,
+    ) as unknown[];
 
     expect(providers).toContain(FurnitureQuoteIssuance);
     expect(providers).toContainEqual({
@@ -69,7 +72,10 @@ describe('QuotesModule', () => {
     expect(Reflect.getMetadata('controllers', QuotesModule)).toEqual([
       QuotesController,
     ]);
-    const providers = Reflect.getMetadata('providers', QuotesModule) as unknown[];
+    const providers = Reflect.getMetadata(
+      'providers',
+      QuotesModule,
+    ) as unknown[];
     expect(providers).toContain(QuotesService);
   });
 

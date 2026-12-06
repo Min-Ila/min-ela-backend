@@ -23866,6 +23866,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "BOX_CALCULATOR_UNAVAILABLE or AREA_BOUNDARY_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -25541,7 +25551,7 @@
     },
     "/v1/orders/{orderId}/quotes": {
       "post": {
-        "description": "CUS-016. Requires quotes.request OWN. The backend calculates and persists the quote; the client supplies only expectedVersion. Current automatic issuance supports Furniture Moving Single Trip without add-ons.",
+        "description": "CUS-016. Requires quotes.request OWN. The client supplies only expectedVersion. The development policy supports Furniture Moving Single Trip without add-ons. Customer Demo also supports Box Rental, Box Rental + Moving, and Full Moving packages. Furniture consultation starts with assessment. Production issuance requires an approved policy.",
         "operationId": "QuotesController_issue_v1",
         "parameters": [
           {
@@ -25645,7 +25655,7 @@
             }
           },
           "503": {
-            "description": "Production quote policy is not configured or a required dependency is unavailable",
+            "description": "QUOTE_POLICY_NOT_CONFIGURED or ROUTING_UNAVAILABLE",
             "content": {
               "application/json": {
                 "schema": {

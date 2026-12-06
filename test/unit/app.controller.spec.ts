@@ -8,7 +8,17 @@ describe('Health controller', () => {
   function health() {
     const database = {
       isInitialized: true,
-      query: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
+      migrations: [{ name: 'Current1796342400003' }],
+      query: vi.fn((sql: string) =>
+        Promise.resolve(
+          sql.includes('public.migrations')
+            ? [{ name: 'Current1796342400003', timestamp: '1796342400003' }]
+            : [{ served: true }],
+        ),
+      ),
+      transaction: (
+        work: (manager: { query: (sql: string) => unknown }) => unknown,
+      ) => work(database),
     };
     const redis = { ping: vi.fn().mockResolvedValue(true) };
     const controller = new AppController(
@@ -31,6 +41,35 @@ describe('Health controller', () => {
       status: 503,
       code: 'NOT_READY',
     });
+  });
+
+  it('refuses missing, mismatched and advanced histories until the schema is compatible', async () => {
+    const { controller, database } = health();
+    for (const ledger of [
+      [],
+      [{ name: 'Current1796342400003', timestamp: '1796342400002' }],
+      [
+        { name: 'Current1796342400003', timestamp: '1796342400003' },
+        { name: 'Future1796342400004', timestamp: '1796342400004' },
+      ],
+    ]) {
+      database.query
+        .mockImplementationOnce(async () => [])
+        .mockImplementationOnce(async () => [])
+        .mockImplementationOnce(async () => [{ served: true }])
+        .mockImplementationOnce(async () => ledger);
+      await expect(controller.ready()).rejects.toMatchObject({
+        code: 'NOT_READY',
+      });
+    }
+    database.query
+      .mockImplementationOnce(async () => [])
+      .mockImplementationOnce(async () => [])
+      .mockImplementationOnce(async () => [{ served: false }]);
+    await expect(controller.ready()).rejects.toMatchObject({
+      code: 'NOT_READY',
+    });
+    await expect(controller.ready()).resolves.toEqual({ status: 'ok' });
   });
 
   it('returns 503 within its budget and reuses an in-flight database probe', async () => {

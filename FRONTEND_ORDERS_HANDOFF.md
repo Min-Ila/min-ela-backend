@@ -244,7 +244,7 @@ Errors use the existing response envelope `{error:{code,message,details}}`.
 - 409: version conflict, state conflict, disabled service, protected references
   or same idempotency key with different payload.
 - 422: supplied business-rule-invalid draft data; no partial save.
-- Re-read on conflict; correct invalid inputs and retry as a new command.
+- Re-read on conflict and use the latest order version and quote status. Expired appointments can prevent acceptance after a quote is issued. Draft restart applies to drafts. Recovery of an unconfirmed quoted order into an editable state requires a lifecycle decision.
 - DELETE failure never means the user must lose their draft. Audit is retained
   on deletion/restart. Never automatically delete/restart without confirmation.
 

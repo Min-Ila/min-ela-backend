@@ -1,16 +1,16 @@
-import { HttpStatus, Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import { HttpStatus, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
-import { readFile } from "node:fs/promises";
-import { booleanPointInPolygon } from "@turf/boolean-point-in-polygon";
+import { readFile } from 'node:fs/promises';
+import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon';
 
 import type {
   Feature,
   FeatureCollection,
   Polygon,
   MultiPolygon,
-} from "geojson";
+} from 'geojson';
 
-import { BusinessException } from "../../common/exceptions/business.exception.js";
+import { BusinessException } from '../../common/exceptions/business.exception.js';
 
 interface AreaBoundaryProperties {
   areaId: string;
@@ -26,9 +26,9 @@ export class GeographicValidator implements OnModuleInit {
   private boundaries = new Map<string, AreaBoundary>();
 
   async onModuleInit(): Promise<void> {
-    const file = new URL("../data/areas.geojson", import.meta.url);
+    const file = new URL('../data/areas.geojson', import.meta.url);
 
-    const content = await readFile(file, "utf8");
+    const content = await readFile(file, 'utf8');
 
     const collection = JSON.parse(content) as FeatureCollection<
       Polygon | MultiPolygon,
@@ -36,11 +36,11 @@ export class GeographicValidator implements OnModuleInit {
     >;
 
     if (
-      collection.type !== "FeatureCollection" ||
+      collection.type !== 'FeatureCollection' ||
       !Array.isArray(collection.features) ||
       collection.features.length === 0
     ) {
-      throw new Error("Invalid area boundaries GeoJSON file");
+      throw new Error('Invalid area boundaries GeoJSON file');
     }
 
     const boundaries = new Map<string, AreaBoundary>();
@@ -49,16 +49,16 @@ export class GeographicValidator implements OnModuleInit {
       const areaId = feature.properties?.areaId;
 
       if (
-        typeof areaId !== "string" ||
+        typeof areaId !== 'string' ||
         !/^[1-9]\d*$/.test(areaId) ||
         feature.id !== areaId
       ) {
-        throw new Error("Invalid area ID in GeoJSON");
+        throw new Error('Invalid area ID in GeoJSON');
       }
 
       if (
         !feature.geometry ||
-        !["Polygon", "MultiPolygon"].includes(feature.geometry.type) ||
+        !['Polygon', 'MultiPolygon'].includes(feature.geometry.type) ||
         !Array.isArray(feature.geometry.coordinates) ||
         feature.geometry.coordinates.length === 0
       ) {
@@ -87,8 +87,8 @@ export class GeographicValidator implements OnModuleInit {
       longitude > 180
     ) {
       throw new BusinessException(
-        "INVALID_COORDINATES",
-        "Invalid latitude or longitude",
+        'INVALID_COORDINATES',
+        'Invalid latitude or longitude',
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -99,8 +99,8 @@ export class GeographicValidator implements OnModuleInit {
       this.logger.error(`Missing boundary for area ${areaId}`);
 
       throw new BusinessException(
-        "AREA_BOUNDARY_UNAVAILABLE",
-        "Area boundary is unavailable",
+        'AREA_BOUNDARY_UNAVAILABLE',
+        'Area boundary is unavailable',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -111,8 +111,8 @@ export class GeographicValidator implements OnModuleInit {
 
     if (!isInside) {
       throw new BusinessException(
-        "LOCATION_OUTSIDE_AREA",
-        "The coordinates are outside the selected area",
+        'LOCATION_OUTSIDE_AREA',
+        'The coordinates are outside the selected area',
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
@@ -127,8 +127,8 @@ export class GeographicValidator implements OnModuleInit {
       longitude > 180
     ) {
       throw new BusinessException(
-        "INVALID_COORDINATES",
-        "Invalid coordinates",
+        'INVALID_COORDINATES',
+        'Invalid coordinates',
         HttpStatus.BAD_REQUEST,
       );
     }

@@ -14,6 +14,7 @@ import {
 import { AuthAccountSecurityEntity } from '../../src/auth/staff-security/auth-account-security.entity.js';
 import { AuthMfaFactorEntity } from '../../src/auth/staff-security/auth-mfa-factor.entity.js';
 import { AuthSessionEntity } from '../../src/auth/staff-security/auth-session.entity.js';
+import * as staffTransactionClock from '../../src/auth/staff-security/staff-transaction.js';
 import { Area } from '../../src/geography/entities/area.entity.js';
 import { WarehouseEntity } from '../../src/inventory/entities/warehouse.entity.js';
 import { PermissionEntity } from '../../src/permissions/permission.entity.js';
@@ -24,6 +25,7 @@ import { RoleCode } from '../../src/roles/role-code.enum.js';
 import { RolePermissionEntity } from '../../src/roles/role-permission.entity.js';
 import { RoleEntity } from '../../src/roles/role.entity.js';
 import { RolesService } from '../../src/roles/roles.service.js';
+import { InvitationCredentials } from '../../src/staff-onboarding/invitation-credentials.js';
 import { StaffOnboardingEntity } from '../../src/staff-onboarding/staff-onboarding.entity.js';
 import { StaffProfileEntity } from '../../src/staff-records/staff-profile.entity.js';
 import { UserEntity } from '../../src/users/user.entity.js';
@@ -47,7 +49,7 @@ const taxRates = '/v1/admin/tax-rates';
 function cookie(response: Response, name: string) {
   const headers: unknown = response.headers['set-cookie'];
   const header = Array.isArray(headers)
-    ? (headers.find(
+    ? (headers.findLast(
         (value: unknown) =>
           typeof value === 'string' && value.startsWith(name + '='),
       ) as string | undefined)
@@ -175,6 +177,78 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       });
       return matching[0];
     }
+
+    it('validates canonical HTTPS authority, exact origin, and CSRF at the HTTP boundary', async () => {
+      const browser = freshBrowser();
+      await browser.send('get', session).expect(401);
+      const opened = await browser
+        .send('get', context)
+        .set('Host', new URL(portalOrigin).host + ':443')
+        .expect(200);
+      browser.flow(opened, 'START');
+      for (const [header, value] of [
+        ['Host', 'staff.fixture.example:444'],
+        ['Host', 'other.fixture.example'],
+        ['Host', 'staff.fixture.example:99999'],
+        ['X-Forwarded-Host', new URL(portalOrigin).host + ', invalid.example'],
+        ['X-Forwarded-Proto', 'https, http'],
+        ['X-Forwarded-Proto', 'http'],
+        ['Origin', 'https://other.fixture.example'],
+      ]) {
+        await freshBrowser()
+          .send('get', context)
+          .set(header, value)
+          .expect(403);
+      }
+      await browser.send('post', login, { csrf: false }).send({}).expect(403);
+      await browser.send('post', login).send({}).expect(200);
+    });
+
+    it('restarts stale flows independently and preserves fail-closed Redis errors', async () => {
+      const browser = freshBrowser();
+      const opened = await browser.open();
+      const stale = browser.credential!;
+      const redis = fixture.app.get(RedisService).getClient();
+      const key =
+        'min-ila:staff:flow:v1:' +
+        stale.slice(staffFlowCookie.length + 1).split('.')[0];
+      expect(await redis.del(key)).toBe(1);
+      const recovered = await Promise.all([
+        freshBrowser().send('get', context, { credential: stale }).expect(200),
+        freshBrowser().send('get', context, { credential: stale }).expect(200),
+      ]);
+      const credentials = recovered.map((response) =>
+        cookie(response, staffFlowCookie),
+      );
+      expect(new Set([stale, ...credentials]).size).toBe(3);
+      expect(
+        new Set([
+          opened.body.csrfToken,
+          ...recovered.map(({ body }) => body.csrfToken),
+        ]).size,
+      ).toBe(3);
+      for (const response of recovered) {
+        expect(response.body).toMatchObject({ step: 'START' });
+        expect(response.headers['set-cookie'][0]).toMatch(
+          /Expires=Thu, 01 Jan 1970/,
+        );
+      }
+      await browser.send('post', login).send({}).expect(401);
+      await freshBrowser()
+        .send('get', context, {
+          credential: staffFlowCookie + '=invalid',
+        })
+        .expect(200);
+      const unavailable = vi
+        .spyOn(redis, 'get')
+        .mockRejectedValueOnce(new Error('fixture outage'));
+      try {
+        const response = await browser.send('get', context).expect(503);
+        expect(response.headers['set-cookie']).toBeUndefined();
+      } finally {
+        unavailable.mockRestore();
+      }
+    });
 
     async function providerOutcome(operation: IdentityProviderOperationEntity) {
       expect(operation.status).toBe('SUCCEEDED');
@@ -806,6 +880,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         token,
       });
       const staffSession = await signIn(staff);
+      const activeSessionContext = await staffSession.browser
+        .send('get', context)
+        .expect(401);
+      expect(activeSessionContext.headers['set-cookie']).toBeUndefined();
+      await staffSession.browser.send('get', session).expect(200);
       await staffSession.browser
         .send('get', invitations + '/' + invitationId)
         .expect(403);
@@ -816,6 +895,60 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         .expect(403);
 
       await exercisePricing(adminSession.browser, staffSession.browser, bearer);
+
+      for (const invalidation of ['reissued', 'expired'] as const) {
+        const fresh = await adminSession.browser
+          .send('post', invitations)
+          .set('Idempotency-Key', randomUUID())
+          .send({
+            ...invitation,
+            email: `${invalidation}@example.test`,
+            phone:
+              invalidation === 'expired' ? '+963941234893' : '+963941234894',
+          })
+          .expect(201);
+        const id = (fresh.body as { id: string }).id;
+        const row = await db.manager.findOneByOrFail(StaffOnboardingEntity, {
+          id,
+        });
+        const token = fixture.app
+          .get(InvitationCredentials)
+          .recover(
+            { id, generation: row.generation },
+            row.verifierKeyVersion!,
+            row.verifierDigest!,
+          );
+        const browser = freshBrowser();
+        await browser.open();
+        const accepted = await browser
+          .send('post', onboarding + '/accept')
+          .send({ token })
+          .expect(200);
+        browser.flow(accepted, 'PROVIDER_PENDING');
+        const stale = browser.credential;
+        if (invalidation === 'reissued') {
+          await adminSession.browser
+            .send('post', `${invitations}/${id}/reissue`)
+            .set('Idempotency-Key', randomUUID())
+            .send({ reason: 'OPERATIONS' })
+            .expect(200);
+          await browser.open();
+        } else {
+          const clock = vi
+            .spyOn(staffTransactionClock, 'staffDatabaseTime')
+            .mockResolvedValueOnce(row.expiresAt);
+          try {
+            await browser.open();
+          } finally {
+            clock.mockRestore();
+          }
+        }
+        expect(browser.credential).not.toBe(stale);
+        await browser
+          .send('post', onboarding + '/accept')
+          .send({ token })
+          .expect(401);
+      }
 
       const replay = await openOperationalAttempt(staff.subject);
       const replayChallenge = await replay
@@ -873,6 +1006,8 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       expect(await redis.pexpireat(flowKey, Date.now() - 1)).toBe(1);
       await expired.send('get', callback).query(expires).expect(401);
       expect(fixture.exchanged).not.toContain(expires.code);
+      await expired.open();
+      expect(expired.credential).not.toContain(flowId);
     }, 60_000);
   },
 );

@@ -29,3 +29,14 @@ Historical Catalog action labels remain visible in Audit metadata. Authorized Au
 | Warehouses and Staff assignment                                                         | Phase 9 and the existing Inventory rule check paired coordinates before enabling assignment eligibility. Operational activation is a separate flag. Both flags remain false on create.                                                                           |
 
 The [target](openapi.target.json) and [current](openapi.current.json) documents have separate route inventories. Batch 03 compares HTTP method, path, operation ID, declared success status and design grant against both Nest compositions, checks schema references, and verifies Postman operation parity. The controlled Swagger snapshot also shows which body and response declarations originate from controllers. Runtime payload and error verification is tracked by the [live verification plan](LIVE_VERIFICATION.md).
+# Audit remediation contract changes
+
+| Surface | Change |
+| --- | --- |
+| `GET /v1/staff-auth/context` | A definitively invalid flow cookie can be replaced with a fresh, anonymous `START` flow and CSRF token. Staff requests through a trusted proxy accept an explicit HTTPS port 443. Origin matching remains exact. |
+| Service unavailability | Six approved service codes now reach the HTTP client in the existing sanitized 503 envelope. See the [public error registry](../../../API_ERROR_CODES.md). |
+| `GET /v1/health/ready` | Readiness includes build-compatible PostgreSQL migration history and schema checks. Incompatible state returns the existing `503 NOT_READY` response. |
+| Availability | An appointment starting at the current instant is excluded from returned windows, matching booking eligibility. |
+| Customer Demo | Quote issuance, assessment, acceptance and timeline are described using the enabled composition. Four demo-only operations are marked as nonproduction in the combined target. The Staff release configuration is unchanged. |
+
+The [combined OpenAPI target](../customer-demo/openapi.target.json) and [combined Postman collection](../customer-demo/postman.target.json) are for controlled local integration.

@@ -293,7 +293,7 @@ describe('Admin module composition', () => {
       },
     ]);
     expect(tables.flatMap(({ foreignKeys }) => foreignKeys)).toHaveLength(53);
-    expect(db.migrations).toHaveLength(36);
+    expect(db.migrations).toHaveLength(37);
     const { paths } = JSON.parse(
       readFileSync(new URL('../../../openapi.json', import.meta.url), 'utf8'),
     );

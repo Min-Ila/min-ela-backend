@@ -3922,11 +3922,12 @@
         "403",
         "404",
         "409",
-        "422"
+        "422",
+        "503"
       ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
-      "targetOperationSha256": "2fe20e557d7b3841f57b93d79f6e82af2773bcfe2a7be36e21b126b08df167e1",
+      "targetOperationSha256": "7984b741b4954ba3cb9c5ac26b2ac666895f45eccc8140e2b4affd2a21286875",
       "postmanRequests": [
         "Save box rental draft step"
       ]
@@ -4019,7 +4020,7 @@
       ],
       "controlledOnlyStatusCodes": [],
       "targetOnlyStatusCodes": [],
-      "targetOperationSha256": "f14475a32608d77634fb35f0414cd7a6848ee527accc31c139489fbe2afd9b7c",
+      "targetOperationSha256": "7254195fd8483fdbfd7149e28fedb2b13df152fdc60c8293765552a745c49262",
       "postmanRequests": [
         "Request Furniture Moving quote"
       ]

@@ -52,7 +52,10 @@ import { OrderStatus } from '../../../src/orders/enums/order-status.enum.js';
 import { RoleCode } from '../../../src/roles/role-code.enum.js';
 import { RoleEntity } from '../../../src/roles/role.entity.js';
 import { UserEntity } from '../../../src/users/user.entity.js';
-import { migrateTestDatabase } from '../../support/postgres.js';
+import {
+  migrateTestDatabase,
+  removeExpirationIndexFromFixture,
+} from '../../support/postgres.js';
 
 type QuoteInsert = QueryDeepPartialEntity<QuoteEntity>;
 type QuoteLineInsert = QueryDeepPartialEntity<QuoteLineEntity> &
@@ -926,6 +929,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
 
       const orders = await db.manager.count(OrderEntity);
       const prices = await db.manager.count(PriceRate);
+      await removeExpirationIndexFromFixture(db);
       await db.undoLastMigration(); // Package display-name migration
       await db.undoLastMigration();
       expect(
@@ -944,6 +948,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       expect((await db.runMigrations()).map(({ name }) => name)).toEqual([
         'CreateQuotes1796342400001',
         'RenameDefaultPackageDisplayNames1796342400002',
+        'IndexIdempotencyExpiration1796342400003',
       ]);
       expect((await db.driver.createSchemaBuilder().log()).upQueries).toEqual(
         [],

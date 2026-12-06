@@ -5,6 +5,7 @@ import { generateKeyPair, SignJWT, type JWTPayload } from 'jose';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   assertStaffCsrf,
+  assertStaffHost,
   assertStaffOrigin,
   inspectStaffCookies,
   parseStaffCredential,
@@ -307,11 +308,21 @@ describe('Staff Auth0 Management boundary', () => {
   });
 });
 
-function req(headers: Request['headers']) {
-  return { headers, protocol: 'https', host: 'staff.example.test' } as Request;
+function req(headers: Request['headers'], host = 'staff.example.test') {
+  return { headers, protocol: 'https', host } as Request;
 }
 
 describe('Staff browser and delivery boundaries', () => {
+  it('accepts only the configured nondefault authority and its exact origin', () => {
+    const origin = 'https://staff.example.test:8443';
+    const request = req({ origin }, 'STAFF.example.test:8443');
+    expect(() => assertStaffHost(request, origin)).not.toThrow();
+    expect(() => assertStaffOrigin(request, origin, true)).not.toThrow();
+    expect(() => assertStaffHost(req({ origin }), origin)).toThrow();
+    expect(() =>
+      assertStaffHost(req({ origin }, 'staff.example.test:8444'), origin),
+    ).toThrow();
+  });
   it.each([
     ['missing origin', { csrfKey: Buffer.alloc(32) }],
     ['null origin', { portalOrigin: null, csrfKey: Buffer.alloc(32) }],
@@ -324,7 +335,10 @@ describe('Staff browser and delivery boundaries', () => {
       'HTTP origin',
       { portalOrigin: 'http://staff.example.test', csrfKey: Buffer.alloc(32) },
     ],
-    ['malformed HTTPS URL', { portalOrigin: 'https://', csrfKey: Buffer.alloc(32) }],
+    [
+      'malformed HTTPS URL',
+      { portalOrigin: 'https://', csrfKey: Buffer.alloc(32) },
+    ],
     [
       'noncanonical origin',
       { portalOrigin: `${portalOrigin}/`, csrfKey: Buffer.alloc(32) },

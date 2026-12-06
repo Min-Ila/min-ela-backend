@@ -1,0 +1,299 @@
+# Min-Ila backend audit remediation
+
+The work started from a clean `develop` at `36cf5fedaab2a1acb0e1d53ef87f8ecfc44a0fb6`. The checked-out branch and the audit baseline were the same commit. PostgreSQL verification used newly created disposable PostgreSQL 18 databases. Redis used a separate disposable instance. Live OSRM smoke used the existing local routing service with read-only requests.
+
+## Remediation matrix
+
+| Finding | Severity | Root cause and changes | Regression evidence | Status and remaining dependency |
+| --- | --- | --- | --- | --- |
+| AUTH-01 | Medium | Staff compared Express's raw authority with the configured canonical host. `src/auth/staff-browser.ts` now validates a single, strict HTTPS authority and normalizes port 443. Express retains responsibility for trusted-proxy selection. | Staff HTTP suite covers port 443, malformed or ambiguous headers, HTTP, Origin and CSRF. The browser unit suite covers exact nondefault ports. | **VERIFIED**. The deployed proxy must supply a single HTTPS authority and protocol. |
+| AUTH-02 | Medium | Invalid Redis or invitation metadata led the context endpoint back to the same unusable cookie. `staff-browser-flows.ts`, `staff-auth.controller.ts` and `staff-interactive-auth.ts` distinguish definitively invalid state from infrastructure failures. Recovery clears and replaces the flow with fresh anonymous state. Bound invitation invalidation checks the Redis version before removing it. | Staff HTTP cases cover deleted, expired and invalid credentials, concurrent initialization, rotation, stale replay, invitation reissue and expiry, Redis errors and admitted sessions. | **VERIFIED**. The actual Staff portal and provider configuration remain unverified. |
+| ORD-01 | Medium | Quote issuance leaves the order in `AWAITING_APPROVAL`. Existing restart requires `DRAFT` and deletes and replaces the aggregate. Quote replacement reuses existing order facts. | Inspected Orders locking, Booking consent checks, Quote immutability and the approved draft restart contract. | **BLOCKED** pending lifecycle approval. Proposed contract below. |
+| SCH-01 | Low | Scheduling included the exact start instant while Booking excluded it. Both use `src/common/time/bookable-window.ts` and require `now < start < end`. | Scheduling tests cover one millisecond before, exactly at, and one millisecond after start with the UTC+03 fixture. HTTP tests race confirmation against competing consent. | **VERIFIED**. Windows remain demo candidates. |
+| API-01 | Medium | The global exception filter's server-error allowlist omitted approved service codes. `src/common/filters/global-exception.filter.ts` now maps them to fixed HTTP 503 messages. | Customer Demo HTTP tests trigger all six through actual services with fixture failure inputs and assert exact response bodies and request IDs. | **VERIFIED**. The allowlist continues to require a matching `BusinessException` and status. |
+| OPS-01 | Medium | Connectivity could succeed before migrations were current. `app.controller.ts` and `schema-readiness.ts` now compare migration identities and check schema objects within the readiness probe. | Unit and disposable PostgreSQL checks cover empty schema, current ledger, mismatches and recovery. HTTP and unit checks cover unavailable dependencies and the response budget. | **VERIFIED**. TypeORM schema diff is a deployment check in addition to the lightweight readiness probe. |
+| API-02 | Low | The controlled Staff and default contracts predated the latest demo flow descriptions. Regenerated the contracts and added the combined local Staff and demo target. | Contract tests compare runtime composition, operation IDs, permissions, authentication, statuses, schemas and matching Postman coverage. | **VERIFIED**. The combined target is for controlled local integration. |
+| DB-01 | High | M06 rejected pre-M05 READY records without evidence. `prepare-file-evidence.ts` stages M05 where needed, applies audited quarantine in existing File lifecycle and invokes strict M06 on the same connection and transaction. | Historical upgrade fixtures preserve service and package references, test interrupted remediation and safe replay, and confirm strict constraints. | **VERIFIED**. Remaining incompatible historical metadata requires review against real records. Provider and scanner approval still governs publication. |
+| DB-02 | Low | Cleanup ordered by expiration and ID with no supporting index. `1796342400003-IndexIdempotencyExpiration.ts` adds the pair. A statement-stable cutoff allows PostgreSQL to use it as an index condition. | Integration covers bounded cleanup, concurrent workers, locked records, repeated cleanup, preservation of live requests and proof consumption, and migration and schema drift checks. | **VERIFIED**. Measure index build and write impact on the intended database before scheduling maintenance. |
+| CFG-01 | Medium | Production accepted plaintext database, Redis and routing endpoints regardless of location. Environment validation now admits plaintext loopback and requires verified TLS for remote production endpoints. PostgreSQL and Redis accept explicit PEM trust. OSRM uses Node startup trust. | Environment tests cover public and private CA configuration, malformed URLs and insecure production configurations. | **VERIFIED** locally. Production remains conditional on topology and certificate validation. The owner must select loopback or remote TLS for each dependency. |
+| ARC-01 | Low | AccessGuard and Geography both locked an exact grant and then revalidated the same Staff session. `revalidateStaffGrant` shares that sequence while callers retain their actor checks and ordering. | The authorization, Staff browser, Geography Audit, Catalog, and Orders tests exercise the modified paths. Import checks cover module dependencies. | **VERIFIED**. |
+| REL-01 | Informational | Default gates represent intentional release policy. Browser admission remains controlled and demo workers are composition-gated. | Admin composition, default and controlled contracts, File policy, Provider Operations and Staff HTTP suites cover the existing gates. | **VERIFIED**. Operational approval, provider configuration, scanner and recovery rehearsals remain prerequisites. |
+
+Two additional defects were discovered in the authorized HTTP business verification. TypeORM left the mixed-case entity alias unquoted when it touched a JSON operator in the demo assessment and execution queue filters. PostgreSQL rejected both reads. Separating the alias from the operators lets TypeORM quote it correctly. The demo HTTP suite verifies assessment issuance and runs the existing simulation through `CLOSED` for all four services.
+
+## Owner decision for ORD-01
+
+Approve a Customer-owned command `POST /v1/orders/{orderId}/recover-for-rescheduling` with existing Customer bearer authentication, a specific approved OWN permission, `expectedVersion` and `Idempotency-Key`. A successful response would return the same order ID, `DRAFT` and the next version. The proposed eligibility is an unconfirmed `AWAITING_APPROVAL` order with an expired appointment, an expired quote, or a rejected current quote. An unexpired active quote and future appointment would return a conflict. An order with an accepted quote would be ineligible.
+
+The order lock must serialize recovery with acceptance and issuance. Preserve all issued quote snapshots and terminal history. Move a still-active offer made unbookable by the expired appointment to an approved terminal status, expire an already expired active offer, and leave rejected history intact. Clear obsolete windows and consent eligibility, append explicit Order and Quote Audit and history as applicable, and commit the idempotency receipt in the same transaction. New dates require recalculation, a new FINAL quote and fresh consent. Confirm whether a Furniture Moving consultation must be repeated after a scheduling change and whether to use the proposed dedicated permission. Existing draft restart and historical quote behavior continue to apply until approval.
+
+## Staff frontend incident
+
+Use the exact configured Staff HTTPS origin and a same-origin API mount. A trusted proxy must supply a single authority and protocol and strip client-controlled forwarding values before supplying its own. Staff fetches must include browser credentials and omit bearer authorization. Keep `__Host-staff_flow` and `__Host-staff_session` in their host-only browser cookie scope. Unsafe requests require the exact Origin and the latest flow- or session-bound `X-CSRF-Token`. Serialize context initialization and discard cached CSRF after cookie replacement. An anonymous restart begins at `START`. An admitted browser reads `GET /v1/staff-auth/session`.
+
+In the controlled runtime, anonymous Session returned `401 AUTH_REQUIRED`, allowed Context returned 200, and invalid authority and Origin returned `403 FORBIDDEN`. R0 routes remain unmounted in default production. The real frontend and proxy were outside the disposable test environment. The original deployed 403 and reported 502 remain unverified. For 502, the deployment team needs to match the proxy upstream and logs against a readiness probe, using response correlation IDs when the application produced the response.
+
+The [Staff handoff](frontend/batch-03/FRONTEND_INTEGRATION.md), [contract changelog](frontend/batch-03/CONTRACT_CHANGELOG.md), [public error registry](../API_ERROR_CODES.md) and [File upgrade procedure](file-evidence-rollout.md) contain the integration and deployment entry points.
+
+## Measured results
+
+| Metric | Audited commit, verified locally | Remediated workspace |
+| --- | ---: | ---: |
+| Unit tests passed | 2,242 | 2,256 |
+| Integration tests passed | 217 | 218 |
+| HTTP/E2E tests passed | 133 | 140 |
+| Total passed | 2,592 | 2,614 |
+| Skipped integration cases | 8 | 8 |
+| Failed tests in completed suite runs | 0 | 0 |
+| V8 unit coverage, statements / branches / functions / lines | 76.08% / 70.02% / 74.98% / 77.13% | 75.98% / 70.00% / 75.02% / 77.03% |
+| Lint errors / warnings | 0 / 157 | 0 / 156 |
+| Required Prettier check | 91 failures on this checkout | 0 within formatter scope. 13 immutable historical files excluded explicitly. |
+| App tables / columns / foreign keys / indexes | 31 / 356 / 53 / 116 | 31 / 356 / 53 / 117 |
+| Migrations / unique timestamps | 36 / 36 | 37 / 37 |
+| Unexpected TypeORM schema changes | 0 | 0 |
+| Source method and path declarations / duplicates | 110 / 0 | 110 / 0 |
+
+The initial concurrent baseline attempt hit test and setup timeouts. A fresh archive of the audited commit passed the unit suite with bounded worker parallelism and the foundation HTTP suite passed on a separate rerun, completing the baseline totals. No test skips or coverage thresholds were changed. The 8 external cases are the configured SMTP adapter case and seven ClamAV cases across the ready, unavailable, stream limit and refresh profiles. Configured Auth0, MsgPlus, Cloudinary, SMTP and private scanner production readiness remains unverified.
+
+TypeScript, production build, smoke compilation, Redis smoke, local OSRM smoke, migration CLI application and listing, and checked-in contract comparison passed. PostgreSQL, Redis and an HTTPS routing fixture each accepted a trusted private-CA endpoint and rejected an untrusted issuer and a mismatched server identity. The runtime import scan checked 417 non-test source files and found zero multi-file static import cycles. No `forwardRef()` appeared in the source.
+
+The compiled File preparation command also ran against the 22-migration baseline and quarantined one synthetic historical READY record. An immediate retry reported the completed stage. The ordinary migration CLI applied the remaining entries and `schema:log` reported zero changes.
+
+### API coverage
+
+| Composition or artifact | Before | After | OpenAPI schema count after | Postman coverage after |
+| --- | ---: | ---: | ---: | --- |
+| Default runtime, root OpenAPI and Swagger | 69 | 69 | 102 | 69 routes, 70 requests |
+| Customer Demo runtime | 73 | 73 | See customer-only projection below | Customer handoff omits Staff and Admin paths |
+| Customer-only Demo handoff | 43 | 43 | 90 | 43 routes, 52 requests |
+| Controlled Staff runtime | 106 | 106 | 109 | Covered by the Staff target collection |
+| Batch 03 Staff design target | 106 | 106 | 153 | 106 routes, 107 requests |
+| Combined local target | Absent | 110 | 121 | 110 routes, 119 requests |
+
+The controlled Staff runtime mounts 37 more operations than default. Customer Demo adds 4 more routes and its handoff filters out the 30 default Admin operations. The combined local target covers the union. Some Postman methods and paths have multiple examples, and the Batch 03 design includes additional reference schemas. The live controlled document uses only schema metadata produced by the Nest composition. Existing Postman collections with identical generated content remained byte-for-byte unchanged.
+
+### Cleanup query plan
+
+PostgreSQL 18 ran the bounded delete with 250,000 synthetic rows, about 50,000 expired timestamps and regularly interleaved excluded internal scopes. The original CTE used `Seq Scan -> Sort -> LockRows -> Limit` and found 45,458 qualifying rows before taking the batch. One run took 44.348 ms. The revised query used `Index Scan -> LockRows -> Limit` with `Index Cond: expires_at <= statement_timestamp()` and no sort. One run took 0.887 ms. Both used primary-key lookups for the delete and the same scope policy. These timings describe the local benchmark.
+
+## Readiness assessment
+
+| Area | Classification | Evidence and remaining conditions |
+| --- | --- | --- |
+| Source Code Readiness | CONDITIONAL PASS | TypeScript, build, formatting scope and automated regressions pass. The 156 carried-forward lint diagnostics are enumerated below. |
+| Database Integrity Readiness | PASS | Disposable fresh and historical migrations, trusted File stage, strict constraints and zero TypeORM drift. Rehearse on an isolated copy of the destination before upgrading business data. |
+| Security Readiness | CONDITIONAL PASS | Local regression evidence covers Staff Host, Origin, CSRF, OTP replay, session and MFA fences, ownership, permissions, File evidence, Provider Operations and Audit. Provider settings and deployment remain prerequisites. |
+| API Contract Readiness | CONDITIONAL PASS | Current and controlled artifacts reconcile. Expired appointment recovery still requires an approved public contract. |
+| Frontend Integration Readiness | UNVERIFIED | Controlled backend HTTP passed. The reported frontend proxy and runtime configuration were unavailable. |
+| Development Readiness | PASS | All four demo journeys exercised real PostgreSQL and HTTP. Routing and Auth0 used fixture boundaries for the journeys. Assessment, resources and order closure are simulated. |
+| Production Readiness | UNVERIFIED | Release approvals, transport topology, live provider and private scanner checks, Finance pricing policy and the operational recovery rehearsal are outstanding. |
+
+## Code quality review
+
+The formatter-only inventory below lists files whose final content matches Prettier output from the audited source. The 13 historical migrations omitted from formatter scope retain their original bytes. No lint rules, blanket suppressions or type assertions were introduced to silence the quality checks.
+
+The remaining diagnostics cover intentional plain-object projections and snapshots in runtime code, with the balance in automated fixtures. Passing controller handlers as values preserves identity for Nest metadata checks. Mock method references are read by assertion or configuration utilities. The three stateless fixture adapters close over their dependencies and have no receiver requirement. The following entries list each diagnostic location.
+
+### Runtime data projections and snapshots (31)
+
+- `src/geography/dto/address-view.dto.ts` — 73:7
+- `src/geography/dto/admin-area-view.dto.ts` — 29:7
+- `src/geography/services/addresses.service.ts` — 93:7
+- `src/geography/services/admin-address-reader.ts` — 102:11
+- `src/geography/services/areas.service.ts` — 339:35
+- `src/geography/services/delivery-zones.service.ts` — 196:11
+- `src/modules/catalog/packages.service.ts` — 124:18, 206:41, 224:24, 299:14, 304:7
+- `src/modules/catalog/service-components.service.ts` — 81:32, 81:46
+- `src/modules/catalog/services.service.ts` — 72:11, 163:41, 163:53, 203:14, 213:14, 218:7
+- `src/modules/files/services/file-workflow.service.ts` — 408:15, 443:14, 460:14, 496:14
+- `src/modules/files/services/files.service.ts` — 259:7
+- `src/orders/services/orders.service.ts` — 365:18, 1075:18, 1284:23, 1325:7
+- `src/staff-onboarding/admin-invitations.service.ts` — 370:15, 411:15
+- `test/e2e/admin-geography.e2e-spec.ts` — 114:8
+
+### Test fixture data copies (69)
+
+- `src/geography/controllers/geography-controllers-access.spec.ts` — 230:22, 235:13, 236:21
+- `src/geography/services/addresses.service.spec.ts` — 91:7, 227:7
+- `src/geography/services/delivery-zones.service.spec.ts` — 55:57, 391:9, 461:24
+- `src/modules/catalog/controllers/admin-catalog.controller.spec.ts` — 178:7, 178:27, 179:7
+- `src/modules/catalog/packages.service.spec.ts` — 191:37, 207:43, 241:39, 242:43, 255:31, 257:7, 300:48, 302:34, 318:39, 319:48, 415:9
+- `src/modules/catalog/services.service.spec.ts` — 141:31, 157:23, 232:23, 258:7, 285:7, 302:33, 341:33, 362:34
+- `src/modules/files/services/file-publication-policy.spec.ts` — 46:11, 116:29, 133:31, 165:7, 175:29
+- `src/modules/files/services/file-workflow.service.spec.ts` — 97:67, 102:12, 103:13, 107:14, 119:28, 189:12
+- `src/modules/files/services/files.service.spec.ts` — 199:32, 200:32, 202:9, 228:38, 238:7, 273:9, 301:9, 312:38, 339:32
+- `src/modules/quotes/furniture-quote-issuance.spec.ts` — 906:9, 923:9, 982:15, 1011:11, 1023:11
+- `test/unit/audit/admin-audit.spec.ts` — 371:38, 604:7, 630:7
+- `test/unit/audit/audit-projections.spec.ts` — 109:55, 543:9, 566:7, 594:29, 912:7
+- `test/unit/auth/access-policy.spec.ts` — 69:3, 293:50, 318:7
+- `test/unit/auth/staff-invitations.spec.ts` — 109:53
+- `test/unit/auth/staff-security-persistence.spec.ts` — 96:8, 103:8
+
+### Decorator metadata references (30)
+
+- `src/geography/controllers/geography-controllers-access.spec.ts` — 147:54, 152:54, 157:50, 162:50, 167:50, 172:47, 177:47, 182:50
+- `src/inventory/admin-warehouses.controller.spec.ts` — 61:42, 65:42, 69:42, 73:42, 77:52
+- `test/unit/auth/access-policy.spec.ts` — 75:53, 156:70, 168:37, 184:36, 249:65, 351:37, 393:38, 471:36, 472:36, 562:38, 584:52
+- `test/unit/customer/admin-customers.spec.ts` — 215:42, 216:42
+- `test/unit/roles/rbac-inspection-policy.spec.ts` — 50:55, 54:37, 59:31, 290:51
+
+### Stateless fixture adapters (3)
+
+- `src/modules/catalog/controllers/admin-catalog.controller.spec.ts` — 89:36
+- `src/modules/files/services/file-publication-policy.spec.ts` — 114:48
+- `test/e2e/admin-catalog.e2e-spec.ts` — 53:62
+
+### Mock inspection and setup (23)
+
+- `src/geography/services/delivery-zones.service.spec.ts` — 184:31
+- `src/geography/services/geography-access.service.spec.ts` — 169:20, 217:22
+- `src/modules/quotes/furniture-quote-issuance.spec.ts` — 777:24, 883:28, 912:29, 1153:24
+- `src/orders/adapters/catalog.adapter.spec.ts` — 123:25
+- `test/integration/audit/admin-audit.spec.ts` — 374:26
+- `test/integration/catalog/catalog-audit.spec.ts` — 312:23, 345:25, 379:23, 566:25
+- `test/integration/customer/admin-directory.spec.ts` — 387:28
+- `test/integration/database/quotes.spec.ts` — 740:25, 744:22, 854:25, 862:25, 869:25
+- `test/integration/geography/geography-audit.spec.ts` — 774:34, 819:30
+- `test/unit/auth/staff-ceremony-transactions.spec.ts` — 119:16
+- `test/unit/auth/staff-provider-browser.spec.ts` — 468:21
+
+## Change inventory
+
+The schema change is the expiration index on `idempotency_keys (expires_at, id)`. The File preparation restores safe lifecycle state before strict evidence enforcement using the existing M05 and M06 migrations. The environment and API changes are recorded above and in the contract changelog. There are no deleted files.
+
+### Modified for remediation, tests, or documentation (59)
+
+- `.env.example`
+- `API_ERROR_CODES.md`
+- `FRONTEND_INTEGRATION.md`
+- `FRONTEND_ORDERS_HANDOFF.md`
+- `README.md`
+- `docs/file-evidence-rollout.md`
+- `docs/frontend/batch-03/CONTRACT_CHANGELOG.md`
+- `docs/frontend/batch-03/FRONTEND_INTEGRATION.md`
+- `docs/frontend/batch-03/LIVE_VERIFICATION.md`
+- `docs/frontend/batch-03/contract-verification.json`
+- `docs/frontend/batch-03/openapi.controlled.json`
+- `docs/frontend/batch-03/openapi.current.json`
+- `docs/frontend/batch-03/openapi.target.json`
+- `docs/frontend/customer-demo/README.md`
+- `docs/frontend/customer-demo/openapi.json`
+- `openapi.json`
+- `src/app.controller.ts`
+- `src/auth/access.guard.ts`
+- `src/auth/staff-auth.controller.ts`
+- `src/auth/staff-browser-flows.ts`
+- `src/auth/staff-browser.ts`
+- `src/auth/staff-interactive-auth.ts`
+- `src/auth/staff-session-revalidator.ts`
+- `src/common/filters/global-exception.filter.ts`
+- `src/config/env.validation.ts`
+- `src/database/database.config.ts`
+- `src/database/database.module.ts`
+- `src/geography/controllers/addresses.controller.ts`
+- `src/geography/controllers/locations.controller.ts`
+- `src/geography/services/geography-access.service.ts`
+- `src/idempotency/idempotency-key.entity.ts`
+- `src/idempotency/idempotency.service.ts`
+- `src/modules/assessments/assessments.controller.ts`
+- `src/modules/booking/booking.controller.ts`
+- `src/modules/booking/demo-booking-resources.ts`
+- `src/modules/files/services/file-workflow.service.ts`
+- `src/modules/quotes/README.md`
+- `src/modules/quotes/controllers/quotes.controller.ts`
+- `src/modules/scheduling/availability.service.spec.ts`
+- `src/modules/scheduling/demo-availability-windows.ts`
+- `src/orders/controllers/orders.controller.ts`
+- `src/orders/services/demo-order-execution.service.ts`
+- `src/orders/services/orders.service.ts`
+- `src/redis/redis.service.ts`
+- `swagger.json`
+- `test/README.md`
+- `test/e2e/app.e2e-spec.ts`
+- `test/e2e/staff-browser.e2e-spec.ts`
+- `test/integration/catalog/package-display-names.spec.ts`
+- `test/integration/database/batch-01-security.spec.ts`
+- `test/integration/database/database.spec.ts`
+- `test/integration/database/migration-upgrade.spec.ts`
+- `test/integration/database/quotes.spec.ts`
+- `test/support/postgres.ts`
+- `test/unit/admin/admin-composition.spec.ts`
+- `test/unit/app.controller.spec.ts`
+- `test/unit/auth/staff-provider-browser.spec.ts`
+- `test/unit/config/env.validation.spec.ts`
+- `test/unit/customer-demo/customer-contract.spec.ts`
+
+### Modified by formatting only (57)
+
+- `src/database/seeds/pricing-development.seed.spec.ts`
+- `src/database/seeds/pricing-development.seed.ts`
+- `src/database/seeds/service-components.seed.ts`
+- `src/geography/constants/address.enums.ts`
+- `src/geography/controllers/areas.controller.ts`
+- `src/geography/controllers/geography-controllers-access.spec.ts`
+- `src/geography/controllers/governorates.controller.ts`
+- `src/geography/dto/address-view.dto.ts`
+- `src/geography/dto/admin-area-view.dto.ts`
+- `src/geography/dto/admin-delivery-zone-view.dto.ts`
+- `src/geography/dto/admin-governorate-view.dto.ts`
+- `src/geography/dto/area-view.dto.ts`
+- `src/geography/dto/assign-areas-to-delivery-zone.dto.ts`
+- `src/geography/dto/create-address.dto.ts`
+- `src/geography/dto/create-delivery-zone.dto.ts`
+- `src/geography/dto/delivery-zone-id-param.dto.ts`
+- `src/geography/dto/governorate-id-param.dto.ts`
+- `src/geography/dto/governorate-view.dto.ts`
+- `src/geography/dto/rename-delivery-zone.dto.ts`
+- `src/geography/dto/resolve-location.dto.ts`
+- `src/geography/dto/resolved-location-view.dto.ts`
+- `src/geography/dto/update-address.dto.ts`
+- `src/geography/dto/update-delivery-zone-status.dto.ts`
+- `src/geography/entities/address.entity.ts`
+- `src/geography/entities/area.entity.ts`
+- `src/geography/entities/delivery-zone.entity.ts`
+- `src/geography/entities/governorate.entity.ts`
+- `src/geography/services/addresses.service.spec.ts`
+- `src/geography/services/addresses.service.ts`
+- `src/geography/services/areas.service.spec.ts`
+- `src/geography/services/areas.service.ts`
+- `src/geography/services/coverage.service.spec.ts`
+- `src/geography/services/coverage.service.ts`
+- `src/geography/services/delivery-zones.service.spec.ts`
+- `src/geography/services/delivery-zones.service.ts`
+- `src/geography/services/geography-access.service.spec.ts`
+- `src/geography/services/governorates.service.spec.ts`
+- `src/geography/services/governorates.service.ts`
+- `src/geography/services/routing.service.spec.ts`
+- `src/geography/services/routing.service.ts`
+- `src/geography/validators/geographic.validator.spec.ts`
+- `src/geography/validators/geographic.validator.ts`
+- `src/modules/catalog/constants/service-component-code.ts`
+- `src/modules/catalog/entities/package.entity.ts`
+- `src/modules/catalog/entities/service-component.entity.ts`
+- `src/modules/catalog/entities/service.entity.ts`
+- `src/modules/quotes/furniture-quote-issuance.spec.ts`
+- `src/modules/quotes/furniture-quote-lines.spec.ts`
+- `src/modules/quotes/quotes.module.spec.ts`
+- `src/orders/dto/draft-contacts.dto.ts`
+- `src/orders/dto/draft-time-window.dto.ts`
+- `src/orders/dto/orders-dto.spec.ts`
+- `src/orders/entities/order-property-details.entity.ts`
+- `src/orders/entities/order-transport-details.entity.ts`
+- `src/roles/permission-grant.interface.ts`
+- `src/sms/sms.constants.ts`
+- `test/e2e/customer-iam.e2e-spec.ts`
+
+### Added (12)
+
+- `.prettierignore`
+- `docs/audit-remediation.md`
+- `docs/frontend/customer-demo/openapi.target.json`
+- `docs/frontend/customer-demo/postman.target.json`
+- `src/common/time/bookable-window.ts`
+- `src/database/migration-identity.ts`
+- `src/database/migrations/1796342400003-IndexIdempotencyExpiration.ts`
+- `src/database/prepare-file-evidence.cli.ts`
+- `src/database/prepare-file-evidence.ts`
+- `src/database/schema-readiness.ts`
+- `src/modules/files/services/legacy-file-evidence.ts`
+- `test/e2e/customer-demo.e2e-spec.ts`

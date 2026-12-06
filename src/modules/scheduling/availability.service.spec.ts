@@ -48,6 +48,19 @@ describe('Demo candidate windows', () => {
     expect(demoWindowsForDate('2026-12-09', now)).toEqual([]);
   });
 
+  it.each([
+    ['05:59:59.999', 4],
+    ['06:00:00.000', 3],
+    ['06:00:00.001', 3],
+  ])(
+    'uses the strict start boundary at UTC %s for the local 09:00 slot',
+    (time, count) => {
+      expect(
+        demoWindowsForDate(query.date, new Date(`${query.date}T${time}Z`)),
+      ).toHaveLength(count);
+    },
+  );
+
   it('rejects invalid calendar dates', () => {
     expect(() => demoWindowsForDate('2026-02-30', new Date())).toThrow(
       'Provide a valid calendar date',

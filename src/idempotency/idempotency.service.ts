@@ -313,7 +313,7 @@ export class IdempotencyService {
     const [batch]: { count: number }[] = await manager.query(
       `WITH expired AS (
         SELECT id FROM idempotency_keys
-        WHERE expires_at <= clock_timestamp()
+        WHERE expires_at <= statement_timestamp()
           AND ((status = 'COMPLETED' AND (
                  (actor_key LIKE 'auth0:%' AND scope = ANY($1::text[]))
                  OR (actor_key LIKE 'user:%' AND scope = ANY($2::text[]))

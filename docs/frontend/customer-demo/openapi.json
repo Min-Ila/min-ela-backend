@@ -155,7 +155,7 @@
             }
           }
         },
-        "summary": "Check PostgreSQL and Redis readiness",
+        "summary": "Check PostgreSQL schema and Redis readiness",
         "tags": [
           "Health"
         ],
@@ -3935,7 +3935,7 @@
             }
           },
           "503": {
-            "description": "Location data or request protection is unavailable"
+            "description": "LOCATION_DATA_INCONSISTENT or RATE_LIMIT_SERVICE_UNAVAILABLE"
           }
         },
         "summary": "Resolve a map pin against public area boundaries without saving an address",
@@ -4024,7 +4024,7 @@
             "description": "LOCATION_OUTSIDE_AREA"
           },
           "503": {
-            "description": ""
+            "description": "AREA_BOUNDARY_UNAVAILABLE"
           }
         },
         "security": [
@@ -4136,7 +4136,7 @@
             "description": "LOCATION_OUTSIDE_AREA"
           },
           "503": {
-            "description": ""
+            "description": "AREA_BOUNDARY_UNAVAILABLE"
           }
         },
         "security": [
@@ -4744,6 +4744,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "BOX_CALCULATOR_UNAVAILABLE or AREA_BOUNDARY_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5166,7 +5176,7 @@
             }
           },
           "503": {
-            "description": "Production quote policy is not configured or a required dependency is unavailable",
+            "description": "QUOTE_POLICY_NOT_CONFIGURED or ROUTING_UNAVAILABLE",
             "content": {
               "application/json": {
                 "schema": {
@@ -5697,7 +5707,7 @@
             }
           },
           "503": {
-            "description": "",
+            "description": "ROUTING_UNAVAILABLE or QUOTE_POLICY_NOT_CONFIGURED",
             "content": {
               "application/json": {
                 "schema": {
@@ -5817,7 +5827,7 @@
             }
           },
           "503": {
-            "description": "",
+            "description": "ASSESSMENT_UNAVAILABLE or AREA_BOUNDARY_UNAVAILABLE",
             "content": {
               "application/json": {
                 "schema": {

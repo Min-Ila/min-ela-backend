@@ -87,12 +87,35 @@ describe.skipIf(testPort === undefined)(
 
     beforeAll(async () => {
       db = await connectEmptyTestDatabase('min_ela_test');
+      const { hasCompatibleSchema } =
+        await import('../../../src/database/schema-readiness.js');
+      expect(await hasCompatibleSchema(db)).toBe(false);
       migrated = (await db.runMigrations()).map(({ name }) => name);
+      expect(await hasCompatibleSchema(db)).toBe(true);
       roleId = (
         await db
           .getRepository(RoleEntity)
           .findOneByOrFail({ code: RoleCode.CUSTOMER })
       ).id;
+    });
+
+    it('fails schema admission on a missing or unexpected migration and recovers after repair', async () => {
+      const { hasCompatibleSchema } =
+        await import('../../../src/database/schema-readiness.js');
+      const current = 'IndexIdempotencyExpiration1796342400003';
+      await db.query('UPDATE migrations SET name = $1 WHERE name = $2', [
+        'fixture-mismatch',
+        current,
+      ]);
+      try {
+        expect(await hasCompatibleSchema(db)).toBe(false);
+      } finally {
+        await db.query('UPDATE migrations SET name = $1 WHERE name = $2', [
+          current,
+          'fixture-mismatch',
+        ]);
+      }
+      expect(await hasCompatibleSchema(db)).toBe(true);
     });
 
     afterAll(async () => {
@@ -459,6 +482,9 @@ describe.skipIf(testPort === undefined)(
           );
         const before = await unrelated();
         // The package rename follows Quotes, which depends on Pricing.
+        const { removeExpirationIndexFromFixture } =
+          await import('../../support/postgres.js');
+        await removeExpirationIndexFromFixture(db);
         await db.undoLastMigration();
         await db.undoLastMigration();
         await db.undoLastMigration();
@@ -476,6 +502,7 @@ describe.skipIf(testPort === undefined)(
           'GrantOrderDraftDelete1796342400000',
           'CreateQuotes1796342400001',
           'RenameDefaultPackageDisplayNames1796342400002',
+          'IndexIdempotencyExpiration1796342400003',
         ]);
         expect(await unrelated()).toEqual(before);
         expect(await db.getRepository(PriceRate).count()).toBe(0);
@@ -555,7 +582,7 @@ describe.skipIf(testPort === undefined)(
           })
           .sort(),
       );
-      expect(migrations).toHaveLength(36);
+      expect(migrations).toHaveLength(37);
       expect(migrated).toEqual(migrations.map((migration) => migration.name));
       const entityFiles: string[] = [];
       for await (const file of glob('**/*.entity.ts', {
@@ -1084,8 +1111,20 @@ describe.skipIf(testPort === undefined)(
       await expect(
         service.cleanupExpiredRequests(db.manager, 0),
       ).rejects.toThrow(RangeError);
+      await db.transaction(async (manager) => {
+        await manager.query(
+          'SELECT id FROM idempotency_keys WHERE id = $1 FOR UPDATE',
+          [requests.expired.id],
+        );
+        const workers = await Promise.all([
+          service.cleanupExpiredRequests(db.manager, 1),
+          service.cleanupExpiredRequests(db.manager, 1),
+        ]);
+        expect(workers.sort((a, b) => a - b)).toEqual([0, 1]);
+        expect(await repo.existsBy({ id: requests.expired.id })).toBe(true);
+      });
       expect(await service.cleanupExpiredRequests(db.manager, 1)).toBe(1);
-      expect(await service.cleanupExpiredRequests(db.manager, 10)).toBe(1);
+      expect(await service.cleanupExpiredRequests(db.manager, 10)).toBe(0);
       for (const row of [requests.expired, requests.expiredSecond]) {
         expect(await repo.existsBy({ id: row.id })).toBe(false);
       }

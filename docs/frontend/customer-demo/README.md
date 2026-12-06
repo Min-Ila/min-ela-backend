@@ -130,3 +130,6 @@ set CUSTOMER_DEMO_CONTRACT_WRITE=1
 npm test -- test/unit/customer-demo/customer-contract.spec.ts
 set CUSTOMER_DEMO_CONTRACT_WRITE=
 ```
+## Combined local contract
+
+The combined target adds the four Customer Demo operations to the 106-operation controlled Staff composition. Use it when testing both features together in a controlled environment. The customer-only artifacts are the smaller handoff for the four service journeys. [Combined OpenAPI](openapi.target.json) · [Combined Postman](postman.target.json)

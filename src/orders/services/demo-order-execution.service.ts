@@ -39,7 +39,7 @@ export class DemoOrderExecutionService {
         acceptedQuoteId: Not(IsNull()),
         requestConfig: Raw(
           (alias) =>
-            `${alias}->'demoExecution'->>'source' = 'DEVELOPMENT_SIMULATED' AND ${alias}->'demoExecution'->>'nextTransitionAt' <= :demoCutoff`,
+            `${alias} -> 'demoExecution' ->> 'source' = 'DEVELOPMENT_SIMULATED' AND ${alias} -> 'demoExecution' ->> 'nextTransitionAt' <= :demoCutoff`,
           { demoCutoff: new Date().toISOString() },
         ),
         ...(afterId ? { id: MoreThan(afterId) } : {}),

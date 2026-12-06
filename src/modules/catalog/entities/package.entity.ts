@@ -22,7 +22,11 @@ export enum PackagePropertyCategory {
 
 @Entity('packages')
 @Unique('uq_packages_id_service_id', ['id', 'serviceId'])
-@Index('idx_packages_service_display_order_id', ['serviceId', 'displayOrder', 'id'])
+@Index('idx_packages_service_display_order_id', [
+  'serviceId',
+  'displayOrder',
+  'id',
+])
 @Index('idx_packages_image_file_id', ['imageFileId'])
 @Check('chk_packages_code', `"code" ~ '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'`)
 @Check('chk_packages_name_ar', 'CHAR_LENGTH(BTRIM("name_ar")) > 0')

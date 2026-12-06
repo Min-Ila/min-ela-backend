@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { getCACertificates } from 'node:tls';
 
 import {
   validateDatabaseEnv,
@@ -72,6 +73,40 @@ describe('Environment Validation', () => {
       DB_PORT: 5432,
     });
     expect(() => validateEnv(database)).toThrow(/AUTH0_DOMAIN/);
+  });
+
+  it('accepts verified transport with bundled or explicit CA trust', () => {
+    const [ca] = getCACertificates('bundled');
+    const remote = {
+      ...production,
+      DB_HOST: 'postgres.example.test',
+      DB_TLS: 'true',
+      REDIS_URL: 'rediss://redis.example.test:6380/15',
+      OSRM_BASE_URL: 'https://routing.example.test/osrm',
+    };
+    expect(validateEnv(remote).DB_TLS).toBe(true);
+    expect(
+      validateEnv({ ...remote, DB_TLS_CA_PEM: ca, REDIS_TLS_CA_PEM: ca }),
+    ).toMatchObject({ DB_TLS_CA_PEM: ca.trim(), REDIS_TLS_CA_PEM: ca.trim() });
+    expect(() => validateDatabaseEnv({ ...remote, DB_TLS: 'false' })).toThrow(
+      /DB_TLS/,
+    );
+  });
+
+  it.each([
+    [{ DB_HOST: '10.0.0.2' }, /DB_TLS/],
+    [{ REDIS_URL: 'redis://redis.example.test:6379/15' }, /REDIS_URL/],
+    [{ OSRM_BASE_URL: 'http://routing.example.test' }, /OSRM_BASE_URL/],
+    [{ REDIS_URL: 'rediss://redis.example.test/hello' }, /REDIS_URL/],
+    [{ REDIS_URL: 'rediss://redis.example.test/?tls=false' }, /REDIS_URL/],
+    [{ NODE_TLS_REJECT_UNAUTHORIZED: '0' }, /NODE_TLS_REJECT_UNAUTHORIZED/],
+    [{ DB_TLS: 'true', DB_TLS_CA_PEM: 'invalid' }, /DB_TLS_CA_PEM/],
+    [
+      { REDIS_URL: 'rediss://redis.example.test', REDIS_TLS_CA_PEM: 'invalid' },
+      /REDIS_TLS_CA_PEM/,
+    ],
+  ])('rejects unsupported production transport %j', (overrides, field) => {
+    expect(() => validateEnv({ ...production, ...overrides })).toThrow(field);
   });
 
   const scannerEnv = {
