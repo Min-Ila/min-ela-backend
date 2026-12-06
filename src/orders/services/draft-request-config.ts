@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { demoExecutionSchema } from './demo-order-execution.js';
+import { boxCalculatorSnapshotSchema } from '../box-calculator/box-calculator-estimator.js';
 import { isStorageDate } from '../validators/draft-storage.js';
 
 const timestamp = z
@@ -23,6 +25,26 @@ const schema = z
   .strictObject({
     schema_version: z.union([z.literal(1), z.literal(2)]),
     inspectionRequested: z.boolean().optional(),
+    boxCalculator: boxCalculatorSnapshotSchema.optional(),
+    demoExecution: demoExecutionSchema.optional(),
+    // Server-owned record, never writable by a draft DTO.
+    demoAssessment: z
+      .discriminatedUnion('status', [
+        z.strictObject({
+          status: z.literal('REQUESTED'),
+          source: z.literal('DEVELOPMENT_SIMULATED'),
+          requestVersion: z.int().positive().max(2147483647),
+          preferredWindow: window.optional(),
+        }),
+        z.strictObject({
+          status: z.literal('APPROVED'),
+          source: z.literal('DEVELOPMENT_SIMULATED'),
+          requestVersion: z.int().positive().max(2147483647),
+          preferredWindow: window.optional(),
+          approvedTripCount: z.int().positive().max(2147483647),
+        }),
+      ])
+      .optional(),
     extraComponentCodes: z
       .array(
         z

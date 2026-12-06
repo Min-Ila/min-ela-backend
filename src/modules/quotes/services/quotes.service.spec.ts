@@ -1,4 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
+import type { DemoCustomerFlowPolicy } from '../../../demo/demo-customer-flow.policy.js';
 import type { DataSource } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,8 +9,16 @@ import { PermissionRegistry as P } from '../../../permissions/permission-registr
 import { OrderStatus } from '../../../orders/enums/order-status.enum.js';
 import { QuoteLineEntity } from '../entities/quote-line.entity.js';
 import { QuoteEntity } from '../entities/quote.entity.js';
-import { QuoteStatus, QuoteType, QuoteLineType, QuoteLineSource } from '../quote.enums.js';
-import { FurnitureQuoteIssuance } from '../furniture-quote-issuance.js';
+import {
+  QuoteStatus,
+  QuoteType,
+  QuoteLineType,
+  QuoteLineSource,
+} from '../quote.enums.js';
+import {
+  FurnitureQuoteIssuance,
+  FURNITURE_QUOTE_ENGINE_VERSION,
+} from '../furniture-quote-issuance.js';
 import { AuditService } from '../../../audit/audit.service.js';
 import { OrderQuoteReader } from '../../../orders/services/order-quote-reader.js';
 import { QuotesService } from './quotes.service.js';
@@ -82,7 +91,7 @@ function line(overrides: Partial<QuoteLineEntity> = {}): QuoteLineEntity {
   } as QuoteLineEntity;
 }
 
-function setup() {
+function setup(demoEnabled = false) {
   const quotes = {
     find: vi.fn().mockResolvedValue([quote()]),
     findOne: vi.fn().mockResolvedValue(quote()),
@@ -133,8 +142,18 @@ function setup() {
     issuance as unknown as FurnitureQuoteIssuance,
     orders as unknown as OrderQuoteReader,
     audit as unknown as AuditService,
+    { isEnabled: () => demoEnabled } as unknown as DemoCustomerFlowPolicy,
   );
-  return { service, dataSource, manager, quotes, lines, orders, issuance, audit };
+  return {
+    service,
+    dataSource,
+    manager,
+    quotes,
+    lines,
+    orders,
+    issuance,
+    audit,
+  };
 }
 
 describe('QuotesService customer API', () => {
@@ -155,9 +174,9 @@ describe('QuotesService customer API', () => {
       identity,
       P.QUOTES_READ.code,
     );
-    expect(ctx.orders.readOwnedForPermission.mock.invocationCallOrder[0]).toBeLessThan(
-      ctx.quotes.find.mock.invocationCallOrder[0]!,
-    );
+    expect(
+      ctx.orders.readOwnedForPermission.mock.invocationCallOrder[0],
+    ).toBeLessThan(ctx.quotes.find.mock.invocationCallOrder[0]!);
     expect(ctx.quotes.find).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { orderId: ORDER },
@@ -183,6 +202,55 @@ describe('QuotesService customer API', () => {
     expect(result[0]).not.toHaveProperty('requestSnapshot');
     expect(result[0].lines[0]).not.toHaveProperty('calculationSnapshot');
     expect(result[0].lines[0]).not.toHaveProperty('priceRateId');
+  });
+
+  it('advertises ACCEPT only for supported active final quotes with booking enabled', async () => {
+    const enabled = setup(true);
+    enabled.quotes.findOne.mockResolvedValue(
+      quote({ pricingEngineVersion: FURNITURE_QUOTE_ENGINE_VERSION }),
+    );
+    await expect(
+      enabled.service.get(identity, ORDER, QUOTE),
+    ).resolves.toMatchObject({ allowedActions: ['ACCEPT', 'REJECT'] });
+    enabled.quotes.findOne.mockResolvedValue(
+      quote({
+        quoteType: QuoteType.ESTIMATE,
+        pricingEngineVersion: FURNITURE_QUOTE_ENGINE_VERSION,
+      }),
+    );
+    await expect(
+      enabled.service.get(identity, ORDER, QUOTE),
+    ).resolves.toMatchObject({ allowedActions: ['REJECT'] });
+    ctx.quotes.findOne.mockResolvedValue(
+      quote({ pricingEngineVersion: FURNITURE_QUOTE_ENGINE_VERSION }),
+    );
+    await expect(
+      ctx.service.get(identity, ORDER, QUOTE),
+    ).resolves.toMatchObject({ allowedActions: ['REJECT'] });
+  });
+
+  it('returns only safe agreement terms for an accepted quote', async () => {
+    const enabled = setup(true);
+    enabled.quotes.findOne.mockResolvedValue(
+      quote({
+        status: QuoteStatus.ACCEPTED,
+        acceptedAt: AS_OF,
+        acceptanceSnapshot: { resource_confirmation: 'DEVELOPMENT_SIMULATED' },
+      }),
+    );
+    const accepted = await enabled.service.get(identity, ORDER, QUOTE);
+    expect(accepted).toMatchObject({
+      status: QuoteStatus.ACCEPTED,
+      allowedActions: [],
+      agreementSummary: {
+        acceptedAt: AS_OF.toISOString(),
+        grandTotal: '10.0000',
+      },
+    });
+    expect(accepted).not.toHaveProperty('acceptanceSnapshot');
+    expect(accepted.agreementSummary).not.toHaveProperty(
+      'resource_confirmation',
+    );
   });
 
   it('projects an active quote as EXPIRED after its expiry without mutating storage', async () => {
@@ -217,9 +285,11 @@ describe('QuotesService customer API', () => {
   it('does not disclose a quote that is absent or belongs to another order', async () => {
     ctx.quotes.findOne.mockResolvedValue(null as unknown as QuoteEntity);
 
-    await expect(ctx.service.get(identity, ORDER, QUOTE)).rejects.toMatchObject({
-      code: 'QUOTE_NOT_FOUND',
-    });
+    await expect(ctx.service.get(identity, ORDER, QUOTE)).rejects.toMatchObject(
+      {
+        code: 'QUOTE_NOT_FOUND',
+      },
+    );
   });
 
   it('issues through the existing transactional service then returns the public QuoteView', async () => {
@@ -288,7 +358,13 @@ describe('QuotesService customer API', () => {
     );
 
     await expect(
-      ctx.service.reject(identity, ORDER, QUOTE, { expectedVersion: 6 }, REQUEST),
+      ctx.service.reject(
+        identity,
+        ORDER,
+        QUOTE,
+        { expectedVersion: 6 },
+        REQUEST,
+      ),
     ).rejects.toMatchObject({ code: 'QUOTE_EXPIRED' });
     expect(ctx.quotes.update).not.toHaveBeenCalled();
     expect(ctx.audit.append).not.toHaveBeenCalled();
@@ -321,7 +397,13 @@ describe('QuotesService customer API', () => {
     ctx.orders.lockForReject.mockRejectedValue(stale);
 
     await expect(
-      ctx.service.reject(identity, ORDER, QUOTE, { expectedVersion: 5 }, REQUEST),
+      ctx.service.reject(
+        identity,
+        ORDER,
+        QUOTE,
+        { expectedVersion: 5 },
+        REQUEST,
+      ),
     ).rejects.toBe(stale);
     expect(ctx.quotes.findOne).not.toHaveBeenCalled();
     expect(ctx.quotes.update).not.toHaveBeenCalled();

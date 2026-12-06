@@ -15,17 +15,24 @@ import { FilesModule } from './modules/files/files.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { StaffOnboardingModule } from './staff-onboarding/bootstrap.service.js';
 import { PricingModule } from './modules/pricing/pricing.module.js';
+import { BoxCalculatorModule } from './orders/box-calculator/box-calculator.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { QuotesModule } from './modules/quotes/quotes.module.js';
+import { isDemoCustomerFlowEnabled } from './demo/demo-customer-flow.policy.js';
+import { AssessmentsModule } from './modules/assessments/assessments.module.js';
+import { BookingModule } from './modules/booking/booking.module.js';
+import { SchedulingModule } from './modules/scheduling/scheduling.module.js';
+
+const rootConfig = ConfigModule.forRoot({
+  isGlobal: true,
+  validate: validateEnv,
+  skipProcessEnv: true,
+  ignoreEnvFile: process.env.NODE_ENV === 'test',
+});
 
 @Module({
   imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-      validate: validateEnv,
-      skipProcessEnv: true,
-      ignoreEnvFile: process.env.NODE_ENV === 'test',
-    }),
+    rootConfig,
 
     DatabaseModule,
 
@@ -42,6 +49,19 @@ import { QuotesModule } from './modules/quotes/quotes.module.js';
     OrdersModule,
     PricingModule,
     QuotesModule,
+    // Wait for validated .env loading before deciding whether to mount CUS-023.
+    rootConfig.then(() =>
+      SchedulingModule.forDemo(isDemoCustomerFlowEnabled(process.env)),
+    ),
+    rootConfig.then(() =>
+      BookingModule.forDemo(isDemoCustomerFlowEnabled(process.env)),
+    ),
+    rootConfig.then(() =>
+      AssessmentsModule.forDemo(isDemoCustomerFlowEnabled(process.env)),
+    ),
+    rootConfig.then(() =>
+      BoxCalculatorModule.forDemo(isDemoCustomerFlowEnabled(process.env)),
+    ),
   ],
   controllers: [AppController],
 })

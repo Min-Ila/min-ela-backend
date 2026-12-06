@@ -223,6 +223,55 @@ export function createApiDocument(app: INestApplication) {
       }
     }
   }
+  // The existing published default contract does not advertise a gated action.
+  if (!document.paths['/v1/orders/{orderId}/quotes/{quoteId}/accept']) {
+    const actions = document.components?.schemas?.QuoteAllowedAction;
+    if (actions && 'enum' in actions) {
+      actions.enum = actions.enum?.filter((value) => value !== 'ACCEPT');
+    }
+  }
+  if (document.paths['/v1/box-calculator/estimate']) {
+    const issue = document.paths['/v1/orders/{orderId}/quotes']?.post;
+    if (issue)
+      issue.description =
+        'CUS-016. Requires quotes.request OWN. The server calculates the current order version. Automatic issuance supports Furniture Moving (Single Trip, or approved consultation), Box Rental, Box Rental + Moving and Full Moving packages. Optional temporary storage and service tax appear in the same quote totals and lines. Send expectedVersion only.';
+    const quote = document.components?.schemas?.QuoteViewDto;
+    if (quote && !('$ref' in quote)) {
+      const agreement = quote.properties?.agreementSummary;
+      if (agreement && !('$ref' in agreement))
+        agreement.description =
+          'Safe commercial agreement summary for ACCEPTED quotes; null otherwise. Raw acceptance snapshots are never returned.';
+    }
+    const timeline = document.paths['/v1/orders/{orderId}/timeline']?.get;
+    if (timeline)
+      timeline.description =
+        'CUS-026. Requires orders.read OWN. Chronological creation, persisted status transitions and applicable storage completion including the enabled development simulation. No internal reasons, actors or audit data.';
+  }
+  if (!document.paths['/v1/box-calculator/estimate']) {
+    const schemas = document.components?.schemas;
+    if (schemas) {
+      for (const name of [
+        'UpdateDraftOrderDto',
+        'DraftDetailsResponseDto',
+        'OrderRequestDetailsResponseDto',
+      ]) {
+        const schema = schemas[name];
+        if (schema && !('$ref' in schema) && schema.properties)
+          delete schema.properties.boxCalculator;
+      }
+      for (const name of [
+        'BoxCalculatorDraftInputDto',
+        'BoxCalculatorSnapshotDto',
+        'LegacyBoxCalculatorSnapshotDto',
+        'BoxCalculatorPropertyType',
+        'BoxCalculatorDensity',
+        'BoxCalculatorInputDto',
+        'BoxCalculatorEstimateDto',
+      ]) {
+        delete schemas[name];
+      }
+    }
+  }
   return document;
 }
 

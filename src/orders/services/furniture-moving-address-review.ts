@@ -4,6 +4,7 @@ import type { EntityManager } from 'typeorm';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import type { OrderStopEntity } from '../entities/order-stop.entity.js';
 import { OrderStopType } from '../enums/order-stop-type.enum.js';
+import type { DraftAddressField } from '../validators/draft-rules.types.js';
 import type { DraftIssue } from '../validators/draft-rules.types.js';
 import type {
   OrderGeographyPort,
@@ -42,21 +43,18 @@ export async function reviewFurnitureMovingQuoteAddresses(
   customerId: string,
   stops: readonly OrderStopEntity[],
   geography: OrderGeographyPort,
+  plan: readonly { stopType: OrderStopType; address: DraftAddressField }[] = [
+    { stopType: OrderStopType.PICKUP, address: 'originAddressId' },
+    { stopType: OrderStopType.DROPOFF, address: 'destinationAddressId' },
+  ],
 ): Promise<DraftIssue[]> {
   const issues: DraftIssue[] = [];
-  const resolved = new Map<
-    string,
-    ResolvedOrderAddress | BusinessException
-  >();
+  const resolved = new Map<string, ResolvedOrderAddress | BusinessException>();
 
   for (const stop of stops) {
-    const field =
-      stop.stopType === OrderStopType.PICKUP
-        ? 'addresses.originAddressId'
-        : stop.stopType === OrderStopType.DROPOFF
-          ? 'addresses.destinationAddressId'
-          : null;
-    if (field === null) continue;
+    const definition = plan.find((item) => item.stopType === stop.stopType);
+    if (!definition) continue;
+    const field = 'addresses.' + definition.address;
 
     if (stop.addressId === null) {
       issues.push({
@@ -105,18 +103,14 @@ export async function reviewFurnitureMovingQuoteAddresses(
 
     const changed = MATERIAL_FIELDS.some(
       (name) =>
-        !isDeepStrictEqual(
-          stop.addressSnapshot[name],
-          current.snapshot[name],
-        ),
+        !isDeepStrictEqual(stop.addressSnapshot[name], current.snapshot[name]),
     );
 
     if (changed) {
       issues.push({
         code: 'ADDRESS_RESELECTION_REQUIRED',
         field,
-        message:
-          'Address details have changed. Select the address again.',
+        message: 'Address details have changed. Select the address again.',
       });
     }
   }

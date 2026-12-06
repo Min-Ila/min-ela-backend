@@ -60,6 +60,7 @@ export async function readDraftDetails(
   now: Date,
   resolvedPolicy?: OrderDraftPolicy,
   quoteCustomerId?: string,
+  approvedInspectionTripCount?: number,
 ): Promise<Omit<DraftDetailsResponseDto, keyof OrderSummaryResponseDto>> {
   const policy =
     resolvedPolicy ??
@@ -105,7 +106,7 @@ export async function readDraftDetails(
     policy.kind === 'FURNITURE_MOVING'
       ? config.inspectionRequested === false
         ? 1
-        : null
+        : (approvedInspectionTripCount ?? null)
       : (transport?.tripCount ?? null);
   const state = inspectDraftStops(policy, stops, config);
   const plan = getStopPlan(policy);
@@ -163,14 +164,12 @@ export async function readDraftDetails(
     propertyDetails: propertyDetails ?? undefined,
     boxQuantity: box?.quantity,
     tripCount: transport?.tripCount,
+    approvedInspectionTripCount,
     windows: state.windows,
     inspectionRequested: config.inspectionRequested,
     extraComponentCodes: config.extraComponentCodes,
     temporaryStorage: config.temporaryStorage,
   };
-  if (quoteCustomerId !== undefined && policy.kind !== 'FURNITURE_MOVING') {
-    throw new Error('Quote address review requires Furniture Moving');
-  }
   const addressIssues =
     quoteCustomerId === undefined
       ? []
@@ -179,6 +178,7 @@ export async function readDraftDetails(
           quoteCustomerId,
           stops,
           geography,
+          plan,
         );
 
   const requirements = await reviewDraftRequirements(
@@ -194,8 +194,7 @@ export async function readDraftDetails(
   if (quoteCustomerId !== undefined) {
     const coveragePassed =
       addressIssues.length === 0 &&
-      state.addressFields.includes('originAddressId') &&
-      state.addressFields.includes('destinationAddressId');
+      plan.every(({ address }) => state.addressFields.includes(address));
 
     // A successful current check is no longer pending on this internal path.
     // Availability and later workflow prerequisites still remain unresolved.
@@ -216,6 +215,7 @@ export async function readDraftDetails(
     windows: state.windows,
     contacts,
     boxQuantity: box?.quantity ?? null,
+    ...(config.boxCalculator ? { boxCalculator: config.boxCalculator } : {}),
     propertyDetails,
     tripCount: draftTripCount,
     inspectionRequested: config.inspectionRequested ?? null,

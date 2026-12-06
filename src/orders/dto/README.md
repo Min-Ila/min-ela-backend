@@ -22,7 +22,7 @@ The complete order-detail response is deferred until the safe Geography snapshot
 - For Box Rental, the service maps boxDeliveryAddressId / boxReturnAddressId to the two stops. For Box Rental + Moving, it maps originAddressId / destinationAddressId to four stops; one moving window is used for the complete transport phase. Full Moving stop mapping depends on selected package/components. Irrelevant fields are rejected by service-specific validation.
 - All input timestamps require ISO-8601 and an explicit offset/Z. The DTO checks each range's end > start. The service checks inter-phase chronology, past times, operating windows and coverage immediately at each save when applicable and again before readiness.
 - For property area, a JSON number with up to two decimal places is accepted; the service explicitly maps it to the database numeric representation.
-- No calculator formula, draft calculator input schema, commercial maxima, pricing values, or provider integration is invented here.
+- Box rental drafts optionally accept typed boxCalculator inputs with an explicit boxQuantity when the customer flow is enabled. The estimator and its provisional coefficients are documented in ../box-calculator/README.md. Never accept a client-calculated estimate or price.
 - Do not accept client-supplied state, IDs for customer/actor, order number, snapshots, warehouse, transport mode, internal notes, price or arbitrary JSONB.
 
 ## Required Orders service behavior (not implemented by DTOs)

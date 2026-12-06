@@ -21,6 +21,7 @@ import type {
   EvaluatedDraftRequirements,
   DraftRuleState,
 } from '../validators/draft-rules.types.js';
+import { makeBoxCalculatorSnapshot } from '../box-calculator/box-calculator-estimator.js';
 import { readDraftConfig } from './draft-request-config.js';
 import {
   getStopPlan,
@@ -65,6 +66,7 @@ export async function updateDraftAggregate(
   catalog: OrderCatalogPort,
   geography: OrderGeographyPort,
   now: Date,
+  calculatorEnabled = false,
 ): Promise<DraftUpdateResult> {
   const packageId =
     patch.packageId === undefined ? order.packageId : patch.packageId;
@@ -212,6 +214,44 @@ export async function updateDraftAggregate(
     );
   }
 
+  const boxQuantity = patch.boxQuantity ?? box?.quantity;
+  if (patch.boxCalculator === null) {
+    delete config.boxCalculator;
+  } else if (patch.boxCalculator !== undefined) {
+    if (!calculatorEnabled) {
+      throw new BusinessException(
+        'BOX_CALCULATOR_UNAVAILABLE',
+        'The box calculator is unavailable.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    if (patch.boxQuantity === undefined) {
+      throw new BusinessException(
+        'BOX_CALCULATOR_SELECTION_REQUIRED',
+        'Choose the box quantity when saving the estimate.',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+    if (!policy.serviceActive) {
+      throw new BusinessException(
+        'SERVICE_INACTIVE',
+        'Service is inactive.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    config.boxCalculator = makeBoxCalculatorSnapshot(
+      patch.boxCalculator,
+      patch.boxQuantity,
+    );
+  } else if (config.boxCalculator && patch.boxQuantity !== undefined) {
+    // The quantity is always the customer's effective selection, never the
+    // estimate. Do not recalculate historical inputs when only quantity changes.
+    config.boxCalculator = {
+      ...config.boxCalculator,
+      selectedQuantity: patch.boxQuantity,
+    };
+  }
+
   if (patch.inspectionRequested !== undefined)
     config.inspectionRequested = patch.inspectionRequested;
   if (patch.extraComponentCodes !== undefined) {
@@ -250,7 +290,6 @@ export async function updateDraftAggregate(
     manager,
     packageChanging,
   );
-  const boxQuantity = patch.boxQuantity ?? box?.quantity;
   const areaM2 =
     patch.propertyDetails?.areaM2 === undefined
       ? (current.propertyDetails?.areaM2 ?? null)

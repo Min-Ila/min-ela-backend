@@ -192,6 +192,18 @@ export class OrdersCatalogAdapter implements OrderCatalogPort {
       packageRequiresInspection: pkg.inspectionRequired,
       allowedExtraComponentCodes: scope.allowedExtraComponentCodes,
       fullMovingScope: scope,
+      fullMovingPackage: {
+        id: pkg.id,
+        serviceId: pkg.serviceId,
+        code: pkg.code,
+        includedBoxes: pkg.includedBoxes,
+        includedTrips: pkg.includedTrips,
+        includedRentalDays: pkg.includedRentalDays,
+        includesPacking: pkg.includesPacking,
+        includesDisassembly: pkg.includesDisassembly,
+        includesAssembly: pkg.includesAssembly,
+        includesArrangement: pkg.includesArrangement,
+      },
       ...(pkg.includedBoxes > 0
         ? {
             fullMovingBoxAddresses: {

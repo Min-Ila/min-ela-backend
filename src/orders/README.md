@@ -45,7 +45,7 @@ Quotes owns the production CUS-016 orchestration:
    immutable quote issuance. Never treat the pre-tax subtotal as a final quote.
 
 Inspection requests require an approved assessment; requested temporary storage
-requires manual pricing. The integration tests in draft-details.spec.ts use the
+requires manual pricing outside the opt-in customer demo. The integration tests in draft-details.spec.ts use the
 real routing and PricingService code with deterministic mock OSRM and rate data.
 They do not require Docker, create a quote, mutate the database, or prove a
 live OSRM connection.
@@ -54,7 +54,8 @@ live OSRM connection.
 to the exported `OrderQuoteReader`, Geography, Pricing, Audit and Idempotency
 providers. It exposes the Customer quote request, history, detail and rejection
 routes. The temporary development policy uses a one-year expiry,
-`DEVELOPMENT_HALF_UP` and `NON_TAXABLE` treatment. Production issuance requires
+`DEVELOPMENT_HALF_UP` and the development tax policy (5% illustrative seeded rate
+when the demo flag is enabled, otherwise zero). Production issuance requires
 Finance-approved policy.
 Booking and later status transitions remain separate. Any future non-FK
 reference writer must coordinate with the existing order-row locking protocol;
@@ -87,7 +88,8 @@ GET /v1/orders/{orderId}/timeline returns a chronological CustomerTimelineEventD
 array for the authenticated owner, with orders.read OWN. ORDER_CREATED uses
 orders.created_at (DRAFT creation is not separately stored in status history);
 STATUS_CHANGED uses recorded from_status, to_status and changed_at only.
-STORAGE_COMPLETED is emitted only when storage_completed_at is persisted.
+STORAGE_COMPLETED is emitted when storage_completed_at is persisted, or from
+the private matching simulated completion marker in an enabled isolated demo.
 Status-based milestones come from recorded transitions, not invented dates
 or versions. Version gaps are legitimate. Internal action codes, reasons,
 actor IDs/types, audit data and history IDs are never exposed. The parent and
@@ -126,7 +128,8 @@ quote at the current version; no duplicate status event/version increment is
 written. The legacy draft-edit and draft-only inspection methods are unchanged.
 A same-key replay performs only authorization, not another transition. All
 quote, line, order, history, audit and idempotency writes commit together.
-The development fixture allows end-to-end issuance with zero tax. Production
+The development fixture allows end-to-end issuance with the seeded illustrative
+service tax when opted in, otherwise zero tax. Production
 issuance remains closed pending Finance policy. Resource reservation and
 confirmation are later workflows.
 
@@ -139,3 +142,57 @@ issuance and `quotes.read` for customer quote history/detail. Quote rejection
 uses `lockForReject`, which delegates to Orders to lock the owned order and
 validate the current version/status before Quotes updates its own quote row.
 Quotes never reads or writes Orders entities directly.
+
+## Customer inspection path (CUS-024)
+
+The opt-in development customer flow now supports Furniture Moving inspection
+requests through the existing final quote and booking operations. See
+[assessment request](../modules/assessments/README.md) for the transition,
+frontend instructions and safety boundaries.
+
+## Optional box count calculator (CUS-022)
+
+The development customer flow exposes an authenticated, read-only box-count
+estimate for Box Rental and Box Rental + Moving. The existing draft PATCH
+can retain a typed calculator snapshot without changing the chosen box
+quantity automatically. See [calculator contract](box-calculator/README.md).
+
+## Customer box quote facts (T06a)
+
+The opt-in development path rechecks each planned box stop, the Catalog and
+local draft requirements before issuing or accepting the quote. It exposes
+selected quantity, optional calculator history, packing and the saved phase
+windows via OrderQuoteReader only. Existing quote endpoints and atomic
+Orders history/confirmation transitions are reused. Flag-enabled storage facts
+carry only validated dates and duration; Quotes owns the provisional pricing.
+Flag-off storage requires manual pricing.
+
+## Full Moving quote facts (T07)
+
+The opt-in quote reader rechecks the locked selected package, service, saved
+addresses and phase requirements. It projects the authoritative Catalog
+allowances and permitted extras, not customer-supplied prices or trip/box
+counts. The selected package determines the two- or four-stop plan. Legacy
+packages requiring inspection and inactive packages cannot be quoted in this
+path. The existing atomic issuance and confirmation transitions apply.
+
+## Customer status progression (T08)
+
+The isolated development execution worker owns no HTTP route. Orders advances
+only persisted demo-marked confirmations, using a row lock and expected
+version/accepted-quote checks. The existing CUS-015 order detail, CUS-014 list
+and CUS-026 timeline read the committed states without causing mutations.
+Customer responses omit internal execution marker, actors and reasons.
+The demo storage milestone is a read-only projection while the flag is
+enabled. Actual storage fields and financial records remain untouched.
+See [booking](../modules/booking/README.md#t08--isolated-development-order-execution).
+
+
+## T09 — completion evaluation in the isolated demo
+
+The worker evaluates the recorded development-only execution sequence before
+advancing from COMPLETED to CLOSED. The existing customer detail and timeline
+show both milestones and retain storage completion on CLOSED. No customer
+rating or status-edit command is added; the approved OPS-031 real completion
+evaluation remains outside the customer demonstration. The simulation
+does not establish or modify any real financial or operational obligations.

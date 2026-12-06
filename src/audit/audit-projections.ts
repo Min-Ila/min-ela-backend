@@ -7,10 +7,16 @@ import { CatalogImagePurpose } from '../modules/files/constants/catalog-image-po
 import {
   draftAudit,
   orderQuoteIssuedAudit,
+  orderAssessmentRequestedAudit,
+  orderAssessmentQuoteIssuedAudit,
+  orderConfirmedAudit,
+  orderDemoExecutionAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
+  assessmentQuoteIssuedAudit,
   quoteRejectedAudit,
+  quoteAcceptedAudit,
 } from './commerce-audit.js';
 import {
   auditDisclosurePurposes,
@@ -140,14 +146,35 @@ const staffSessionTarget = {
   entityId: z.uuid(),
 };
 
+const assessmentSystemEvent = {
+  ...operationalEvent,
+  eventCategory: z.literal('BUSINESS'),
+  principal: z.strictObject({
+    type: z.literal(WorkflowActorType.SYSTEM),
+    actorRef: z.literal('development-assessment'),
+  }),
+};
+
 const auditEventSchema = z
   .discriminatedUnion('action', [
     draftAudit.extend(businessEvent),
     orderQuoteIssuedAudit.extend(businessEvent),
+    orderAssessmentRequestedAudit.extend(businessEvent),
+    orderAssessmentQuoteIssuedAudit.extend(assessmentSystemEvent),
+    orderConfirmedAudit.extend(businessEvent),
+    orderDemoExecutionAudit.extend({
+      ...assessmentSystemEvent,
+      principal: z.strictObject({
+        type: z.literal(WorkflowActorType.SYSTEM),
+        actorRef: z.literal('development-order-execution'),
+      }),
+    }),
     priceRateCreatedAudit.extend(businessEvent),
     priceRateReplacedAudit.extend(businessEvent),
     quoteIssuedAudit.extend(businessEvent),
+    assessmentQuoteIssuedAudit.extend(assessmentSystemEvent),
     quoteRejectedAudit.extend(businessEvent),
+    quoteAcceptedAudit.extend(businessEvent),
     z.strictObject({
       ...securityEvent,
       ...userTarget,

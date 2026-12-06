@@ -70,6 +70,15 @@ export class AreasService {
     );
   }
 
+  /** Read area coverage without resolving coordinates or changing coverage policy. */
+  async findCoverageByAreaId(areaId: string): Promise<boolean | null> {
+    const area = await this.areaRepository.findOne({
+      where: { id: areaId },
+      relations: { governorate: true, deliveryZone: true },
+    });
+    return area ? this.coverageService.isCovered(area) : null;
+  }
+
   // Get all areas for administration.
   async findAllForAdmin(): Promise<AdminAreaView[]> {
     const areas = await this.areaRepository.find({
