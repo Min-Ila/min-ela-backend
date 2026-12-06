@@ -12,6 +12,7 @@
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
+    "start:frontend-local": "node tools/frontend-local/main.mjs",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node --eval \"process.env.NODE_ENV = 'production'; import('./dist/main.js')\"",
     "admin:recover": "node ./dist/admin/admin-recovery.cli.js",
