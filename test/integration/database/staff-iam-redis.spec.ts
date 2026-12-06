@@ -3,14 +3,14 @@ import type { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { StaffBrowserFlows } from '../../../src/auth/staff-browser-flows.js';
-import { staffFlowCookie } from '../../../src/auth/staff-browser.js';
+import { StaffBrowserFlows } from '../../../project/src/auth/staff-browser-flows.js';
+import { staffFlowCookie } from '../../../project/src/auth/staff-browser.js';
 import {
   OtpService,
   type StaffContactOtp,
-} from '../../../src/otp/otp.service.js';
-import type { RedisService } from '../../../src/redis/redis.service.js';
-import type { SmsProvider } from '../../../src/sms/sms-provider.interface.js';
+} from '../../../project/src/otp/otp.service.js';
+import type { RedisService } from '../../../project/src/redis/redis.service.js';
+import type { SmsProvider } from '../../../project/src/sms/sms-provider.interface.js';
 
 describe.skipIf(process.env.STAFF_TEST_REDIS_PORT === undefined)(
   'Staff IAM isolated Redis',

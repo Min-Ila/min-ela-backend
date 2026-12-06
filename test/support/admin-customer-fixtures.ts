@@ -5,29 +5,29 @@ import type { DataSource } from 'typeorm';
 import {
   AuthenticationIntent,
   type ProtectedAuthenticationIntent,
-} from '../../src/auth/access-policy.js';
-import { AccountAccessService } from '../../src/auth/account-access.service.js';
+} from '../../project/src/auth/access-policy.js';
+import { AccountAccessService } from '../../project/src/auth/account-access.service.js';
 import type {
   AuthRequest,
   BearerIdentityContext,
-} from '../../src/auth/auth-request.interface.js';
-import { JwtAuthGuard } from '../../src/auth/jwt-auth.guard.js';
-import type { JwtIdentity } from '../../src/auth/jwt-identity.interface.js';
-import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
-import type { Environment } from '../../src/config/env.validation.js';
-import { UsersService } from '../../src/users/users.service.js';
+} from '../../project/src/auth/auth-request.interface.js';
+import { JwtAuthGuard } from '../../project/src/auth/jwt-auth.guard.js';
+import type { JwtIdentity } from '../../project/src/auth/jwt-identity.interface.js';
+import { JwtVerificationService } from '../../project/src/auth/jwt-verification.service.js';
+import type { Environment } from '../../project/src/config/env.validation.js';
+import { UsersService } from '../../project/src/users/users.service.js';
 import {
   ElevatorType,
   PropertyType,
-} from '../../src/geography/constants/address.enums.js';
-import { Address } from '../../src/geography/entities/address.entity.js';
-import { Area } from '../../src/geography/entities/area.entity.js';
-import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
-import { Governorate } from '../../src/geography/entities/governorate.entity.js';
-import { RoleCode } from '../../src/roles/role-code.enum.js';
-import { RoleEntity } from '../../src/roles/role.entity.js';
-import { UserEntity } from '../../src/users/user.entity.js';
-import { UserStatus } from '../../src/users/user-status.enum.js';
+} from '../../project/src/geography/constants/address.enums.js';
+import { Address } from '../../project/src/geography/entities/address.entity.js';
+import { Area } from '../../project/src/geography/entities/area.entity.js';
+import { DeliveryZone } from '../../project/src/geography/entities/delivery-zone.entity.js';
+import { Governorate } from '../../project/src/geography/entities/governorate.entity.js';
+import { RoleCode } from '../../project/src/roles/role-code.enum.js';
+import { RoleEntity } from '../../project/src/roles/role.entity.js';
+import { UserEntity } from '../../project/src/users/user.entity.js';
+import { UserStatus } from '../../project/src/users/user-status.enum.js';
 import {
   adminMigrations,
   connectEmptyTestDatabase,

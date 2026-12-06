@@ -2,18 +2,18 @@ import type { ConfigService } from '@nestjs/config';
 import type { DataSource } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
-import { AuditCorrelation } from '../../../src/audit/audit-event.js';
-import { AuditLogEntity } from '../../../src/audit/audit-log.entity.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
-import type { Auth0Service } from '../../../src/auth0/auth0.service.js';
-import type { Environment } from '../../../src/config/env.validation.js';
-import { CustomerService } from '../../../src/customer/customer.service.js';
-import type { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
-import type { OtpService } from '../../../src/otp/otp.service.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import type { RolesService } from '../../../src/roles/roles.service.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import type { UsersService } from '../../../src/users/users.service.js';
+import { AuditCorrelation } from '../../../project/src/audit/audit-event.js';
+import { AuditLogEntity } from '../../../project/src/audit/audit-log.entity.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
+import type { Auth0Service } from '../../../project/src/auth0/auth0.service.js';
+import type { Environment } from '../../../project/src/config/env.validation.js';
+import { CustomerService } from '../../../project/src/customer/customer.service.js';
+import type { IdempotencyService } from '../../../project/src/idempotency/idempotency.service.js';
+import type { OtpService } from '../../../project/src/otp/otp.service.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import type { RolesService } from '../../../project/src/roles/roles.service.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import type { UsersService } from '../../../project/src/users/users.service.js';
 
 describe('Customer provisioning audit', () => {
   const identity = {

@@ -6,43 +6,43 @@ import { APP_GUARD, Reflector } from '@nestjs/core';
 import type { DataSource, Repository } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AppController } from '../../../src/app.controller.js';
-import { AdminAuditController } from '../../../src/audit/admin-audit.controller.js';
+import { AppController } from '../../../project/src/app.controller.js';
+import { AdminAuditController } from '../../../project/src/audit/admin-audit.controller.js';
 import {
   AccessPolicy,
   ActiveAccount,
   AuthenticationIntent,
   RequirePermission,
-} from '../../../src/auth/access-policy.js';
-import { AccessGuard } from '../../../src/auth/access.guard.js';
-import { StaffSessionRevalidator } from '../../../src/auth/staff-session-revalidator.js';
-import { AccountAccessService } from '../../../src/auth/account-access.service.js';
-import type { AuthRequest } from '../../../src/auth/auth-request.interface.js';
-import { AuthModule } from '../../../src/auth/auth.module.js';
-import { extractCurrentIdentity } from '../../../src/auth/current-identity.decorator.js';
-import type { HttpRateLimiter } from '../../../src/auth/http-rate-limiter.js';
-import { JwtAuthGuard } from '../../../src/auth/jwt-auth.guard.js';
-import type { JwtIdentity } from '../../../src/auth/jwt-identity.interface.js';
-import type { JwtVerificationService } from '../../../src/auth/jwt-verification.service.js';
-import { BusinessException } from '../../../src/common/exceptions/business.exception.js';
-import type { Environment } from '../../../src/config/env.validation.js';
-import { CustomerController } from '../../../src/customer/customer.controller.js';
-import { AddressesController } from '../../../src/geography/controllers/addresses.controller.js';
-import { AdminAreasController } from '../../../src/geography/controllers/admin-areas.controller.js';
-import { LocationsController } from '../../../src/geography/controllers/locations.controller.js';
-import type { Address } from '../../../src/geography/entities/address.entity.js';
-import { AddressesService } from '../../../src/geography/services/addresses.service.js';
-import type { AreasService } from '../../../src/geography/services/areas.service.js';
-import type { CoverageService } from '../../../src/geography/services/coverage.service.js';
-import { GeographyAccessService } from '../../../src/geography/services/geography-access.service.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import type { RolesService } from '../../../src/roles/roles.service.js';
-import { ContactController } from '../../../src/users/contact.controller.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import type { UserEntity } from '../../../src/users/user.entity.js';
-import { UsersController } from '../../../src/users/users.controller.js';
-import type { UsersService } from '../../../src/users/users.service.js';
+} from '../../../project/src/auth/access-policy.js';
+import { AccessGuard } from '../../../project/src/auth/access.guard.js';
+import { StaffSessionRevalidator } from '../../../project/src/auth/staff-session-revalidator.js';
+import { AccountAccessService } from '../../../project/src/auth/account-access.service.js';
+import type { AuthRequest } from '../../../project/src/auth/auth-request.interface.js';
+import { AuthModule } from '../../../project/src/auth/auth.module.js';
+import { extractCurrentIdentity } from '../../../project/src/auth/current-identity.decorator.js';
+import type { HttpRateLimiter } from '../../../project/src/auth/http-rate-limiter.js';
+import { JwtAuthGuard } from '../../../project/src/auth/jwt-auth.guard.js';
+import type { JwtIdentity } from '../../../project/src/auth/jwt-identity.interface.js';
+import type { JwtVerificationService } from '../../../project/src/auth/jwt-verification.service.js';
+import { BusinessException } from '../../../project/src/common/exceptions/business.exception.js';
+import type { Environment } from '../../../project/src/config/env.validation.js';
+import { CustomerController } from '../../../project/src/customer/customer.controller.js';
+import { AddressesController } from '../../../project/src/geography/controllers/addresses.controller.js';
+import { AdminAreasController } from '../../../project/src/geography/controllers/admin-areas.controller.js';
+import { LocationsController } from '../../../project/src/geography/controllers/locations.controller.js';
+import type { Address } from '../../../project/src/geography/entities/address.entity.js';
+import { AddressesService } from '../../../project/src/geography/services/addresses.service.js';
+import type { AreasService } from '../../../project/src/geography/services/areas.service.js';
+import type { CoverageService } from '../../../project/src/geography/services/coverage.service.js';
+import { GeographyAccessService } from '../../../project/src/geography/services/geography-access.service.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import type { RolesService } from '../../../project/src/roles/roles.service.js';
+import { ContactController } from '../../../project/src/users/contact.controller.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import type { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UsersController } from '../../../project/src/users/users.controller.js';
+import type { UsersService } from '../../../project/src/users/users.service.js';
 
 const customer: JwtIdentity = {
   auth0Id: 'auth0|customer',

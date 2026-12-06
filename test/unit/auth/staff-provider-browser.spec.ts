@@ -5,29 +5,30 @@ import { generateKeyPair, SignJWT, type JWTPayload } from 'jose';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   assertStaffCsrf,
+  assertStaffHost,
   assertStaffOrigin,
   inspectStaffCookies,
   parseStaffCredential,
   staffCsrf,
   staffFlowCookie,
   staffSessionCookie,
-} from '../../../src/auth/staff-browser.js';
+} from '../../../project/src/auth/staff-browser.js';
 import {
   StaffBrowserFlows,
   type StaffBrowserSettings,
-} from '../../../src/auth/staff-browser-flows.js';
+} from '../../../project/src/auth/staff-browser-flows.js';
 import {
   StaffAuth0Oidc,
   type StaffOidcAttempt,
-} from '../../../src/auth0/staff-auth0-oidc.js';
-import { StaffAuth0Management } from '../../../src/auth0/staff-auth0-management.js';
+} from '../../../project/src/auth0/staff-auth0-oidc.js';
+import { StaffAuth0Management } from '../../../project/src/auth0/staff-auth0-management.js';
 import {
   StaffEmail,
   staffNodemailerTransport,
   staffSmtpOptions,
-} from '../../../src/email/email.module.js';
-import type { RedisService } from '../../../src/redis/redis.service.js';
-import { InvitationCredentials } from '../../../src/staff-onboarding/invitation-credentials.js';
+} from '../../../project/src/email/email.module.js';
+import type { RedisService } from '../../../project/src/redis/redis.service.js';
+import { InvitationCredentials } from '../../../project/src/staff-onboarding/invitation-credentials.js';
 
 const domain = 'tenant.example.test';
 const issuer = `https://${domain}/`;
@@ -307,11 +308,21 @@ describe('Staff Auth0 Management boundary', () => {
   });
 });
 
-function req(headers: Request['headers']) {
-  return { headers, protocol: 'https', host: 'staff.example.test' } as Request;
+function req(headers: Request['headers'], host = 'staff.example.test') {
+  return { headers, protocol: 'https', host } as Request;
 }
 
 describe('Staff browser and delivery boundaries', () => {
+  it('accepts only the configured nondefault authority and its exact origin', () => {
+    const origin = 'https://staff.example.test:8443';
+    const request = req({ origin }, 'STAFF.example.test:8443');
+    expect(() => assertStaffHost(request, origin)).not.toThrow();
+    expect(() => assertStaffOrigin(request, origin, true)).not.toThrow();
+    expect(() => assertStaffHost(req({ origin }), origin)).toThrow();
+    expect(() =>
+      assertStaffHost(req({ origin }, 'staff.example.test:8444'), origin),
+    ).toThrow();
+  });
   it.each([
     ['missing origin', { csrfKey: Buffer.alloc(32) }],
     ['null origin', { portalOrigin: null, csrfKey: Buffer.alloc(32) }],
@@ -324,7 +335,10 @@ describe('Staff browser and delivery boundaries', () => {
       'HTTP origin',
       { portalOrigin: 'http://staff.example.test', csrfKey: Buffer.alloc(32) },
     ],
-    ['malformed HTTPS URL', { portalOrigin: 'https://', csrfKey: Buffer.alloc(32) }],
+    [
+      'malformed HTTPS URL',
+      { portalOrigin: 'https://', csrfKey: Buffer.alloc(32) },
+    ],
     [
       'noncanonical origin',
       { portalOrigin: `${portalOrigin}/`, csrfKey: Buffer.alloc(32) },

@@ -9,37 +9,37 @@ import request from 'supertest';
 import type { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AuditLogEntity } from '../../src/audit/audit-log.entity.js';
-import { AuditService } from '../../src/audit/audit.service.js';
+import { AuditLogEntity } from '../../project/src/audit/audit-log.entity.js';
+import { AuditService } from '../../project/src/audit/audit.service.js';
 import {
   AdminModule,
   AdminReleaseHttpModule,
-} from '../../src/admin/admin.module.js';
-import { productionAdminRelease } from '../../src/admin/admin-release.js';
-import { AdminAuditModule } from '../../src/audit/admin-audit.module.js';
-import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
-import { StaffSessionRevalidator } from '../../src/auth/staff-session-revalidator.js';
-import { StaffSessions } from '../../src/auth/staff-sessions.js';
-import { configureApp } from '../../src/config/configure-app.js';
-import { seedPackages } from '../../src/database/seeds/packages.seed.js';
-import { seedServiceComponents } from '../../src/database/seeds/service-components.seed.js';
-import { seedServices } from '../../src/database/seeds/services.seed.js';
-import { CatalogAccessService } from '../../src/modules/catalog/controllers/admin-catalog.guard.js';
-import { Package } from '../../src/modules/catalog/entities/package.entity.js';
-import { ServiceComponent } from '../../src/modules/catalog/entities/service-component.entity.js';
-import { Service } from '../../src/modules/catalog/entities/service.entity.js';
-import { CatalogImagePurpose } from '../../src/modules/files/constants/catalog-image-policy.js';
-import { FileEntity } from '../../src/modules/files/entities/file.entity.js';
-import { FileReconcileState } from '../../src/modules/files/enums/file-reconcile-state.enum.js';
-import { FileStatus } from '../../src/modules/files/enums/file-status.enum.js';
-import { CloudinaryStorageService } from '../../src/modules/files/services/cloudinary-storage.service.js';
-import { FILE_PUBLICATION_AUTHORITY } from '../../src/modules/files/services/file-publication-policy.js';
-import { PermissionEntity } from '../../src/permissions/permission.entity.js';
-import { RedisService } from '../../src/redis/redis.service.js';
-import { PermissionScope } from '../../src/roles/permission-scope.enum.js';
-import { RolePermissionEntity } from '../../src/roles/role-permission.entity.js';
-import { UserEntity } from '../../src/users/user.entity.js';
-import { UserStatus } from '../../src/users/user-status.enum.js';
+} from '../../project/src/admin/admin.module.js';
+import { productionAdminRelease } from '../../project/src/admin/admin-release.js';
+import { AdminAuditModule } from '../../project/src/audit/admin-audit.module.js';
+import { JwtVerificationService } from '../../project/src/auth/jwt-verification.service.js';
+import { StaffSessionRevalidator } from '../../project/src/auth/staff-session-revalidator.js';
+import { StaffSessions } from '../../project/src/auth/staff-sessions.js';
+import { configureApp } from '../../project/src/config/configure-app.js';
+import { seedPackages } from '../../project/src/database/seeds/packages.seed.js';
+import { seedServiceComponents } from '../../project/src/database/seeds/service-components.seed.js';
+import { seedServices } from '../../project/src/database/seeds/services.seed.js';
+import { CatalogAccessService } from '../../project/src/catalog/controllers/admin-catalog.guard.js';
+import { Package } from '../../project/src/catalog/entities/package.entity.js';
+import { ServiceComponent } from '../../project/src/catalog/entities/service-component.entity.js';
+import { Service } from '../../project/src/catalog/entities/service.entity.js';
+import { CatalogImagePurpose } from '../../project/src/files/constants/catalog-image-policy.js';
+import { FileEntity } from '../../project/src/files/entities/file.entity.js';
+import { FileReconcileState } from '../../project/src/files/enums/file-reconcile-state.enum.js';
+import { FileStatus } from '../../project/src/files/enums/file-status.enum.js';
+import { CloudinaryStorageService } from '../../project/src/files/services/cloudinary-storage.service.js';
+import { FILE_PUBLICATION_AUTHORITY } from '../../project/src/files/services/file-publication-policy.js';
+import { PermissionEntity } from '../../project/src/permissions/permission.entity.js';
+import { RedisService } from '../../project/src/redis/redis.service.js';
+import { PermissionScope } from '../../project/src/roles/permission-scope.enum.js';
+import { RolePermissionEntity } from '../../project/src/roles/role-permission.entity.js';
+import { UserEntity } from '../../project/src/users/user.entity.js';
+import { UserStatus } from '../../project/src/users/user-status.enum.js';
 import {
   directoryFixtures,
   prepareAdminCustomerDatabase,
@@ -155,7 +155,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       for (const [key, value] of Object.entries(environment))
         vi.stubEnv(key, value);
 
-      const { AppModule } = await import('../../src/app.module.js');
+      const { AppModule } = await import('../../project/src/app.module.js');
       const module = await Test.createTestingModule({
         imports: [AppModule, FilePublicationFixtureModule],
       })

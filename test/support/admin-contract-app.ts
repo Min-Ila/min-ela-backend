@@ -7,14 +7,14 @@ import { vi } from 'vitest';
 import {
   AdminModule,
   AdminReleaseHttpModule,
-} from '../../src/admin/admin.module.js';
+} from '../../project/src/admin/admin.module.js';
 import {
   productionAdminRelease,
   type AdminRelease,
-} from '../../src/admin/admin-release.js';
-import { AdminAuditModule } from '../../src/audit/admin-audit.module.js';
-import { configureApp } from '../../src/config/configure-app.js';
-import { RedisService } from '../../src/redis/redis.service.js';
+} from '../../project/src/admin/admin-release.js';
+import { AdminAuditModule } from '../../project/src/audit/admin-audit.module.js';
+import { configureApp } from '../../project/src/config/configure-app.js';
+import { RedisService } from '../../project/src/redis/redis.service.js';
 
 export const controlledRelease: AdminRelease = {
   R0: true,
@@ -64,9 +64,9 @@ export async function createContractApp(
     SWAGGER_ENABLED: 'true',
   } as const;
   for (const [key, value] of Object.entries(config)) vi.stubEnv(key, value);
-  const { AppModule } = await import('../../src/app.module.js');
-  await import('../../src/modules/quotes/entities/quote.entity.js');
-  await import('../../src/modules/quotes/entities/quote-line.entity.js');
+  const { AppModule } = await import('../../project/src/app.module.js');
+  await import('../../project/src/quotes/entities/quote.entity.js');
+  await import('../../project/src/quotes/entities/quote-line.entity.js');
   const dataSource = new MetadataDataSource({
     type: 'postgres',
     entities: getMetadataArgsStorage().tables.map(({ target }) => target),

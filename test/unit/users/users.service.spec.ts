@@ -8,16 +8,16 @@ import {
   type Repository,
 } from 'typeorm';
 
-import { AuditCorrelation } from '../../../src/audit/audit-event.js';
-import { AuditLogEntity } from '../../../src/audit/audit-log.entity.js';
-import type { AccessContext } from '../../../src/auth/auth-request.interface.js';
-import { BusinessException } from '../../../src/common/exceptions/business.exception.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import { UsersService } from '../../../src/users/users.service.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
+import { AuditCorrelation } from '../../../project/src/audit/audit-event.js';
+import { AuditLogEntity } from '../../../project/src/audit/audit-log.entity.js';
+import type { AccessContext } from '../../../project/src/auth/auth-request.interface.js';
+import { BusinessException } from '../../../project/src/common/exceptions/business.exception.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import { UsersService } from '../../../project/src/users/users.service.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
 
 describe('UsersService', () => {
   let service: UsersService;

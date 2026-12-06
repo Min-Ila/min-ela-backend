@@ -1,0 +1,14 @@
+# Retain these applied historical migrations byte for byte.
+/project/src/database/migrations/1796043094837-CreateRbacTables.ts
+/project/src/database/migrations/1796051399799-CreateServiceComponents.ts
+/project/src/database/migrations/1796052802842-SeedPermissions.ts
+/project/src/database/migrations/1796053563562-CreateGovernorates.ts
+/project/src/database/migrations/1796053563563-SeedGovernorates.ts
+/project/src/database/migrations/1796107525047-CreateDeliveryZones.ts
+/project/src/database/migrations/1796111725094-CreateAreas.ts
+/project/src/database/migrations/1796111725095-SeedAreas.ts
+/project/src/database/migrations/1796149105287-RemoveGooglePlaceIdFromAreas.ts
+/project/src/database/migrations/1796151644664-CreateAddresses.ts
+/project/src/database/migrations/1796163669796-CreateServicesTable.ts
+/project/src/database/migrations/1796163669797-CreatePackagesTable.ts
+/project/src/database/migrations/1796219017809-CreateWarehouses.ts

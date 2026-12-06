@@ -10,12 +10,12 @@ import { generateSync } from 'otplib';
 import {
   StaffTotp,
   staffTotpLibrary,
-} from '../../../src/auth/staff-security/staff-totp.js';
+} from '../../../project/src/auth/staff-security/staff-totp.js';
 import {
   StaffEmail,
   staffNodemailerTransport,
   type StaffSmtpSettings,
-} from '../../../src/email/email.module.js';
+} from '../../../project/src/email/email.module.js';
 
 describe('actual otplib Staff authority', () => {
   const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';

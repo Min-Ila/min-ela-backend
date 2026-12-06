@@ -1,18 +1,19 @@
 import type { DataSource } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 
-import { RenameDefaultPackageDisplayNames1796342400002 } from '../../../src/database/migrations/1796342400002-RenameDefaultPackageDisplayNames.js';
-import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
-import { seedDevelopmentPricing } from '../../../src/database/seeds/pricing-development.seed.js';
-import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
-import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
-import { PriceRate } from '../../../src/modules/pricing/entities/price-rate.entity.js';
+import { RenameDefaultPackageDisplayNames1796342400002 } from '../../../project/src/database/migrations/1796342400002-RenameDefaultPackageDisplayNames.js';
+import { seedPackages } from '../../../project/src/database/seeds/packages.seed.js';
+import { seedDevelopmentPricing } from '../../../project/src/database/seeds/pricing-development.seed.js';
+import { seedServiceComponents } from '../../../project/src/database/seeds/service-components.seed.js';
+import { seedServices } from '../../../project/src/database/seeds/services.seed.js';
+import { Package } from '../../../project/src/catalog/entities/package.entity.js';
+import { PriceRate } from '../../../project/src/pricing/entities/price-rate.entity.js';
 import {
   connectEmptyTestDatabase,
   migrateTestDatabase,
   migrations,
   prePackageRenameMigrations,
+  removeExpirationIndexFromFixture,
 } from '../../support/postgres.js';
 
 const existingNames = [
@@ -90,6 +91,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         await db.initialize();
         expect((await db.runMigrations()).map(({ name }) => name)).toEqual([
           RenameDefaultPackageDisplayNames1796342400002.name,
+          'IndexIdempotencyExpiration1796342400003',
         ]);
         expect(await packageNames(db)).toEqual(newNames);
         expect(await packageAttributes(db)).toEqual(attributes);
@@ -104,6 +106,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           { code: 'HOME_SMALL' },
           { nameEn: 'Edited by Admin' },
         );
+        await removeExpirationIndexFromFixture(db);
         await db.undoLastMigration();
         expect(await packageNames(db)).toEqual(
           existingNames.map((names) =>
@@ -129,6 +132,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         expect(await packageNames(db)).toEqual(newNames);
         const attributes = await packageAttributes(db);
 
+        await removeExpirationIndexFromFixture(db);
         await db.undoLastMigration();
         expect(await packageNames(db)).toEqual(existingNames);
         expect(await packageAttributes(db)).toEqual(attributes);

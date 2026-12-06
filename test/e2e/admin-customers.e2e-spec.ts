@@ -13,32 +13,32 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../src/audit/audit-log.entity.js';
-import { AuditService } from '../../src/audit/audit.service.js';
+} from '../../project/src/audit/audit-log.entity.js';
+import { AuditService } from '../../project/src/audit/audit.service.js';
 import {
   AuthenticationIntent,
   type ProtectedAuthenticationIntent,
-} from '../../src/auth/access-policy.js';
-import { AccountAccessService } from '../../src/auth/account-access.service.js';
+} from '../../project/src/auth/access-policy.js';
+import { AccountAccessService } from '../../project/src/auth/account-access.service.js';
 import type {
   AuthRequest,
   AuthenticationContext,
   BearerIdentityContext,
-} from '../../src/auth/auth-request.interface.js';
-import { JwtAuthGuard } from '../../src/auth/jwt-auth.guard.js';
-import type { JwtIdentity } from '../../src/auth/jwt-identity.interface.js';
-import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
-import { StaffSessionRevalidator } from '../../src/auth/staff-session-revalidator.js';
-import { configureApp } from '../../src/config/configure-app.js';
-import type { Environment } from '../../src/config/env.validation.js';
-import { AdminCustomerDirectoryService } from '../../src/customer/admin-customer-directory.service.js';
-import { PermissionEntity } from '../../src/permissions/permission.entity.js';
-import { RedisService } from '../../src/redis/redis.service.js';
-import { PermissionScope } from '../../src/roles/permission-scope.enum.js';
-import { RolePermissionEntity } from '../../src/roles/role-permission.entity.js';
-import { RolesService } from '../../src/roles/roles.service.js';
-import { UserEntity } from '../../src/users/user.entity.js';
-import { UsersService } from '../../src/users/users.service.js';
+} from '../../project/src/auth/auth-request.interface.js';
+import { JwtAuthGuard } from '../../project/src/auth/jwt-auth.guard.js';
+import type { JwtIdentity } from '../../project/src/auth/jwt-identity.interface.js';
+import { JwtVerificationService } from '../../project/src/auth/jwt-verification.service.js';
+import { StaffSessionRevalidator } from '../../project/src/auth/staff-session-revalidator.js';
+import { configureApp } from '../../project/src/config/configure-app.js';
+import type { Environment } from '../../project/src/config/env.validation.js';
+import { AdminCustomerDirectoryService } from '../../project/src/customer/admin-customer-directory.service.js';
+import { PermissionEntity } from '../../project/src/permissions/permission.entity.js';
+import { RedisService } from '../../project/src/redis/redis.service.js';
+import { PermissionScope } from '../../project/src/roles/permission-scope.enum.js';
+import { RolePermissionEntity } from '../../project/src/roles/role-permission.entity.js';
+import { RolesService } from '../../project/src/roles/roles.service.js';
+import { UserEntity } from '../../project/src/users/user.entity.js';
+import { UsersService } from '../../project/src/users/users.service.js';
 import {
   directoryFixtures as fixture,
   prepareAdminCustomerDatabase,
@@ -150,7 +150,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       for (const [key, value] of Object.entries(environment))
         vi.stubEnv(key, value);
 
-      const { AppModule } = await import('../../src/app.module.js');
+      const { AppModule } = await import('../../project/src/app.module.js');
       const module = await Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(getDataSourceToken())
         .useValue(db)

@@ -3,8 +3,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { ILike } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PermissionsService } from '../../../src/permissions/permissions.service.js';
-import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
+import { PermissionsService } from '../../../project/src/permissions/permissions.service.js';
+import { PermissionEntity } from '../../../project/src/permissions/permission.entity.js';
 
 describe('PermissionsService', () => {
   let service: PermissionsService;

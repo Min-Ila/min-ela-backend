@@ -10,28 +10,28 @@ import { APP_GUARD } from '@nestjs/core';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
-import { AdminModule } from '../../../src/admin/admin.module.js';
-import { AppModule } from '../../../src/app.module.js';
-import { AdminAuditModule } from '../../../src/audit/admin-audit.module.js';
-import { AuditModule } from '../../../src/audit/audit.module.js';
-import { AccessGuard } from '../../../src/auth/access.guard.js';
-import { AuthModule } from '../../../src/auth/auth.module.js';
-import { GeographyModule } from '../../../src/geography/geography.module.js';
-import { StaffSessionRevalidator } from '../../../src/auth/staff-session-revalidator.js';
-import { CustomerModule } from '../../../src/customer/customer.module.js';
+import { AdminModule } from '../../../project/src/admin/admin.module.js';
+import { AppModule } from '../../../project/src/app.module.js';
+import { AdminAuditModule } from '../../../project/src/audit/admin-audit.module.js';
+import { AuditModule } from '../../../project/src/audit/audit.module.js';
+import { AccessGuard } from '../../../project/src/auth/access.guard.js';
+import { AuthModule } from '../../../project/src/auth/auth.module.js';
+import { GeographyModule } from '../../../project/src/geography/geography.module.js';
+import { StaffSessionRevalidator } from '../../../project/src/auth/staff-session-revalidator.js';
+import { CustomerModule } from '../../../project/src/customer/customer.module.js';
 import {
   CATALOG_IMAGE_AUDIT,
   CatalogAuditAdapter,
-} from '../../../src/modules/catalog/catalog-audit.adapter.js';
-import { CatalogModule } from '../../../src/modules/catalog/catalog.module.js';
-import { PermissionsController } from '../../../src/permissions/permissions.controller.js';
-import { PermissionsModule } from '../../../src/permissions/permissions.module.js';
-import { RolesController } from '../../../src/roles/roles.controller.js';
-import { RolesModule } from '../../../src/roles/roles.module.js';
+} from '../../../project/src/catalog/catalog-audit.adapter.js';
+import { CatalogModule } from '../../../project/src/catalog/catalog.module.js';
+import { PermissionsController } from '../../../project/src/permissions/permissions.controller.js';
+import { PermissionsModule } from '../../../project/src/permissions/permissions.module.js';
+import { RolesController } from '../../../project/src/roles/roles.controller.js';
+import { RolesModule } from '../../../project/src/roles/roles.module.js';
 import {
   StaffIamModule,
   StaffInvitationsHttpModule,
-} from '../../../src/staff-onboarding/staff-iam.module.js';
+} from '../../../project/src/staff-onboarding/staff-iam.module.js';
 import { migrations } from '../../support/postgres.js';
 
 // AppModule calls ConfigModule.forRoot during import. Skip environment loading
@@ -161,7 +161,7 @@ describe('Admin module composition', () => {
     const controllers = await collectControllers(AppModule);
     expect(controllers.has(RolesController)).toBe(false);
     expect(controllers.has(PermissionsController)).toBe(false);
-    expect(countOperations(controllers)).toEqual({ all: 69, admin: 30 });
+    expect(countOperations(controllers)).toEqual({ all: 70, admin: 30 });
     expect(countOperations([RolesController, PermissionsController])).toEqual({
       all: 3,
       admin: 3,
@@ -293,7 +293,7 @@ describe('Admin module composition', () => {
       },
     ]);
     expect(tables.flatMap(({ foreignKeys }) => foreignKeys)).toHaveLength(53);
-    expect(db.migrations).toHaveLength(36);
+    expect(db.migrations).toHaveLength(37);
     const { paths } = JSON.parse(
       readFileSync(new URL('../../../openapi.json', import.meta.url), 'utf8'),
     );
@@ -313,6 +313,6 @@ describe('Admin module composition', () => {
           methods.includes(method),
         ),
       ),
-    ).toHaveLength(69);
+    ).toHaveLength(70);
   });
 });

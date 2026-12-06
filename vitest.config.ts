@@ -9,6 +9,6 @@ export default defineConfig({
   test: {
     globals: true,
     root: './',
-    include: ['test/unit/**/*.spec.ts', 'src/**/*.spec.ts'],
+    include: ['test/unit/**/*.spec.ts', 'project/src/**/*.spec.ts'],
   },
 });

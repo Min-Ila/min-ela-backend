@@ -2,31 +2,31 @@ import 'reflect-metadata';
 import { DataSource, QueryResult } from 'typeorm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuditCorrelation } from '../../../src/audit/audit-event.js';
-import { AuditLogEntity } from '../../../src/audit/audit-log.entity.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
-import { AuthenticationIntent } from '../../../src/auth/access-policy.js';
-import type { AuthenticationContext } from '../../../src/auth/auth-request.interface.js';
-import { StaffSessionRevalidator } from '../../../src/auth/staff-session-revalidator.js';
-import { AdminCustomerDisclosureService } from '../../../src/customer/admin-customer-disclosure.service.js';
+import { AuditCorrelation } from '../../../project/src/audit/audit-event.js';
+import { AuditLogEntity } from '../../../project/src/audit/audit-log.entity.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
+import { AuthenticationIntent } from '../../../project/src/auth/access-policy.js';
+import type { AuthenticationContext } from '../../../project/src/auth/auth-request.interface.js';
+import { StaffSessionRevalidator } from '../../../project/src/auth/staff-session-revalidator.js';
+import { AdminCustomerDisclosureService } from '../../../project/src/customer/admin-customer-disclosure.service.js';
 import {
   ElevatorType,
   PropertyType,
-} from '../../../src/geography/constants/address.enums.js';
-import { Address } from '../../../src/geography/entities/address.entity.js';
-import { Area } from '../../../src/geography/entities/area.entity.js';
-import { DeliveryZone } from '../../../src/geography/entities/delivery-zone.entity.js';
-import { Governorate } from '../../../src/geography/entities/governorate.entity.js';
-import { AdminAddressReader } from '../../../src/geography/services/admin-address-reader.js';
-import { CoverageService } from '../../../src/geography/services/coverage.service.js';
-import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
+} from '../../../project/src/geography/constants/address.enums.js';
+import { Address } from '../../../project/src/geography/entities/address.entity.js';
+import { Area } from '../../../project/src/geography/entities/area.entity.js';
+import { DeliveryZone } from '../../../project/src/geography/entities/delivery-zone.entity.js';
+import { Governorate } from '../../../project/src/geography/entities/governorate.entity.js';
+import { AdminAddressReader } from '../../../project/src/geography/services/admin-address-reader.js';
+import { CoverageService } from '../../../project/src/geography/services/coverage.service.js';
+import { PermissionEntity } from '../../../project/src/permissions/permission.entity.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
 
 class OfflineDataSource extends DataSource {
   loadMetadata() {

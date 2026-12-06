@@ -3,59 +3,59 @@ import { randomUUID } from 'node:crypto';
 import { glob, readdir } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   AuditCorrelation,
   userAuditContext,
-} from '../../../src/audit/audit-event.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
+} from '../../../project/src/audit/audit-event.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../../src/audit/audit-log.entity.js';
-import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
-import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
-import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { IdempotencyKeyEntity } from '../../../src/idempotency/idempotency-key.entity.js';
-import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
-import { DeliveryZone } from '../../../src/geography/entities/delivery-zone.entity.js';
-import { PriceRate } from '../../../src/modules/pricing/entities/price-rate.entity.js';
-import { TaxRate } from '../../../src/modules/pricing/entities/tax-rate.entity.js';
-import { PRICING_UNITS } from '../../../src/modules/pricing/rate-registry.js';
-import { QuoteEntity } from '../../../src/modules/quotes/entities/quote.entity.js';
-import { QuoteLineEntity } from '../../../src/modules/quotes/entities/quote-line.entity.js';
+} from '../../../project/src/audit/audit-log.entity.js';
+import { seedPackages } from '../../../project/src/database/seeds/packages.seed.js';
+import { seedServiceComponents } from '../../../project/src/database/seeds/service-components.seed.js';
+import { seedServices } from '../../../project/src/database/seeds/services.seed.js';
+import { IdempotencyKeyEntity } from '../../../project/src/idempotency/idempotency-key.entity.js';
+import { IdempotencyService } from '../../../project/src/idempotency/idempotency.service.js';
+import { DeliveryZone } from '../../../project/src/geography/entities/delivery-zone.entity.js';
+import { PriceRate } from '../../../project/src/pricing/entities/price-rate.entity.js';
+import { TaxRate } from '../../../project/src/pricing/entities/tax-rate.entity.js';
+import { PRICING_UNITS } from '../../../project/src/pricing/rate-registry.js';
+import { QuoteEntity } from '../../../project/src/quotes/entities/quote.entity.js';
+import { QuoteLineEntity } from '../../../project/src/quotes/entities/quote-line.entity.js';
 import {
   QuoteLineSource,
   QuoteLineType,
   QuoteType,
-} from '../../../src/modules/quotes/quote.enums.js';
-import { OrdersService } from '../../../src/orders/services/orders.service.js';
-import { OrdersCatalogAdapter } from '../../../src/orders/adapters/catalog.adapter.js';
-import { OrdersAuditAdapter } from '../../../src/orders/adapters/audit.adapter.js';
-import { OrdersDraftDeletionAdapter } from '../../../src/orders/adapters/draft-deletion.adapter.js';
-import { OrderEntity } from '../../../src/orders/entities/order.entity.js';
-import { OrderBoxDetailsEntity } from '../../../src/orders/entities/order-box-details.entity.js';
-import type { CatalogAccessService } from '../../../src/modules/catalog/controllers/admin-catalog.guard.js';
-import { CatalogAuditAdapter } from '../../../src/modules/catalog/catalog-audit.adapter.js';
-import { ServiceComponentCode } from '../../../src/modules/catalog/constants/service-component-code.js';
-import { ServiceComponent } from '../../../src/modules/catalog/entities/service-component.entity.js';
-import { ServiceComponentsService } from '../../../src/modules/catalog/service-components.service.js';
-import { CatalogReader } from '../../../src/modules/catalog/catalog-reader.js';
-import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
-import { Service } from '../../../src/modules/catalog/entities/service.entity.js';
-import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
-import { PermissionRegistry } from '../../../src/permissions/permission-registry.js';
-import { PermissionMatrix } from '../../../src/roles/permission-matrix.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import { UsersService } from '../../../src/users/users.service.js';
+} from '../../../project/src/quotes/quote.enums.js';
+import { OrdersService } from '../../../project/src/orders/services/orders.service.js';
+import { OrdersCatalogAdapter } from '../../../project/src/orders/adapters/catalog.adapter.js';
+import { OrdersAuditAdapter } from '../../../project/src/orders/adapters/audit.adapter.js';
+import { OrdersDraftDeletionAdapter } from '../../../project/src/orders/adapters/draft-deletion.adapter.js';
+import { OrderEntity } from '../../../project/src/orders/entities/order.entity.js';
+import { OrderBoxDetailsEntity } from '../../../project/src/orders/entities/order-box-details.entity.js';
+import type { CatalogAccessService } from '../../../project/src/catalog/controllers/admin-catalog.guard.js';
+import { CatalogAuditAdapter } from '../../../project/src/catalog/catalog-audit.adapter.js';
+import { ServiceComponentCode } from '../../../project/src/catalog/constants/service-component-code.js';
+import { ServiceComponent } from '../../../project/src/catalog/entities/service-component.entity.js';
+import { ServiceComponentsService } from '../../../project/src/catalog/service-components.service.js';
+import { CatalogReader } from '../../../project/src/catalog/catalog-reader.js';
+import { Package } from '../../../project/src/catalog/entities/package.entity.js';
+import { Service } from '../../../project/src/catalog/entities/service.entity.js';
+import { PermissionEntity } from '../../../project/src/permissions/permission.entity.js';
+import { PermissionRegistry } from '../../../project/src/permissions/permission-registry.js';
+import { PermissionMatrix } from '../../../project/src/roles/permission-matrix.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import { UsersService } from '../../../project/src/users/users.service.js';
 
 import {
   connectEmptyTestDatabase,
@@ -87,12 +87,95 @@ describe.skipIf(testPort === undefined)(
 
     beforeAll(async () => {
       db = await connectEmptyTestDatabase('min_ela_test');
+      const { hasCompatibleSchema, inspectSchemaReadiness } =
+        await import('../../../project/src/database/schema-readiness.js');
+      expect(await hasCompatibleSchema(db)).toBe(false);
+      expect(await inspectSchemaReadiness(db)).toBe('EMPTY');
       migrated = (await db.runMigrations()).map(({ name }) => name);
+      expect(await hasCompatibleSchema(db)).toBe(true);
+      expect(await inspectSchemaReadiness(db)).toBe('CURRENT');
       roleId = (
         await db
           .getRepository(RoleEntity)
           .findOneByOrFail({ code: RoleCode.CUSTOMER })
       ).id;
+    });
+
+    it('fails schema admission on a missing or unexpected migration and recovers after repair', async () => {
+      const { hasCompatibleSchema } =
+        await import('../../../project/src/database/schema-readiness.js');
+      const current = 'IndexIdempotencyExpiration1796342400003';
+      await db.query('UPDATE migrations SET name = $1 WHERE name = $2', [
+        'fixture-mismatch',
+        current,
+      ]);
+      try {
+        expect(await hasCompatibleSchema(db)).toBe(false);
+        const { inspectSchemaReadiness } =
+          await import('../../../project/src/database/schema-readiness.js');
+        expect(await inspectSchemaReadiness(db)).toBe('INCOMPATIBLE');
+      } finally {
+        await db.query('UPDATE migrations SET name = $1 WHERE name = $2', [
+          current,
+          'fixture-mismatch',
+        ]);
+      }
+      expect(await hasCompatibleSchema(db)).toBe(true);
+    });
+
+    it('reverts and reapplies the idempotency expiration index', async () => {
+      const { inspectSchemaReadiness } =
+        await import('../../../project/src/database/schema-readiness.js');
+      const index = async () =>
+        (
+          await db.query(
+            `SELECT indexdef FROM pg_indexes
+              WHERE schemaname = 'public' AND indexname = 'idx_idempotency_expiration'`,
+          )
+        ).map(({ indexdef }: { indexdef: string }) => indexdef);
+      expect(await index()).toEqual([
+        'CREATE INDEX idx_idempotency_expiration ON public.idempotency_keys USING btree (expires_at, id)',
+      ]);
+      await db.undoLastMigration();
+      try {
+        expect(await index()).toEqual([]);
+        expect(await inspectSchemaReadiness(db)).toBe('BEHIND');
+      } finally {
+        expect((await db.runMigrations()).map(({ name }) => name)).toEqual([
+          'IndexIdempotencyExpiration1796342400003',
+        ]);
+      }
+      expect(await index()).toHaveLength(1);
+      expect(await inspectSchemaReadiness(db)).toBe('CURRENT');
+      expect((await db.driver.createSchemaBuilder().log()).upQueries).toEqual(
+        [],
+      );
+    });
+
+    it('classifies a recorded prefix as BEHIND and a gap as INCOMPATIBLE', async () => {
+      const { inspectSchemaReadiness } =
+        await import('../../../project/src/database/schema-readiness.js');
+      const [latest, first]: { id: number; timestamp: string; name: string }[] =
+        await db.query(
+          `(SELECT id, timestamp::text, name FROM migrations ORDER BY timestamp DESC LIMIT 1)
+           UNION ALL
+           (SELECT id, timestamp::text, name FROM migrations ORDER BY timestamp ASC LIMIT 1)`,
+        );
+      for (const [row, reason] of [
+        [latest, 'BEHIND'],
+        [first, 'INCOMPATIBLE'],
+      ] as const) {
+        await db.query('DELETE FROM migrations WHERE id = $1', [row.id]);
+        try {
+          expect(await inspectSchemaReadiness(db)).toBe(reason);
+        } finally {
+          await db.query(
+            'INSERT INTO migrations (id, timestamp, name) VALUES ($1, $2, $3)',
+            [row.id, row.timestamp, row.name],
+          );
+        }
+      }
+      expect(await inspectSchemaReadiness(db)).toBe('CURRENT');
     });
 
     afterAll(async () => {
@@ -459,6 +542,9 @@ describe.skipIf(testPort === undefined)(
           );
         const before = await unrelated();
         // The package rename follows Quotes, which depends on Pricing.
+        const { removeExpirationIndexFromFixture } =
+          await import('../../support/postgres.js');
+        await removeExpirationIndexFromFixture(db);
         await db.undoLastMigration();
         await db.undoLastMigration();
         await db.undoLastMigration();
@@ -476,6 +562,7 @@ describe.skipIf(testPort === undefined)(
           'GrantOrderDraftDelete1796342400000',
           'CreateQuotes1796342400001',
           'RenameDefaultPackageDisplayNames1796342400002',
+          'IndexIdempotencyExpiration1796342400003',
         ]);
         expect(await unrelated()).toEqual(before);
         expect(await db.getRepository(PriceRate).count()).toBe(0);
@@ -544,7 +631,7 @@ describe.skipIf(testPort === undefined)(
 
     it('applies every migration and seeds the approved registry and matrix exactly', async () => {
       const filenames = await readdir(
-        new URL('../../../src/database/migrations/', import.meta.url),
+        new URL('../../../project/src/database/migrations/', import.meta.url),
       );
       expect(filenames.filter((name) => name.endsWith('.ts')).sort()).toEqual(
         migrations
@@ -555,11 +642,11 @@ describe.skipIf(testPort === undefined)(
           })
           .sort(),
       );
-      expect(migrations).toHaveLength(36);
+      expect(migrations).toHaveLength(37);
       expect(migrated).toEqual(migrations.map((migration) => migration.name));
       const entityFiles: string[] = [];
       for await (const file of glob('**/*.entity.ts', {
-        cwd: fileURLToPath(new URL('../../../src/', import.meta.url)),
+        cwd: fileURLToPath(new URL('../../../project/src/', import.meta.url)),
       }))
         entityFiles.push(basename(file));
       expect(entityFiles.sort()).toEqual(
@@ -1084,8 +1171,20 @@ describe.skipIf(testPort === undefined)(
       await expect(
         service.cleanupExpiredRequests(db.manager, 0),
       ).rejects.toThrow(RangeError);
+      await db.transaction(async (manager) => {
+        await manager.query(
+          'SELECT id FROM idempotency_keys WHERE id = $1 FOR UPDATE',
+          [requests.expired.id],
+        );
+        const workers = await Promise.all([
+          service.cleanupExpiredRequests(db.manager, 1),
+          service.cleanupExpiredRequests(db.manager, 1),
+        ]);
+        expect(workers.sort((a, b) => a - b)).toEqual([0, 1]);
+        expect(await repo.existsBy({ id: requests.expired.id })).toBe(true);
+      });
       expect(await service.cleanupExpiredRequests(db.manager, 1)).toBe(1);
-      expect(await service.cleanupExpiredRequests(db.manager, 10)).toBe(1);
+      expect(await service.cleanupExpiredRequests(db.manager, 10)).toBe(0);
       for (const row of [requests.expired, requests.expiredSecond]) {
         expect(await repo.existsBy({ id: row.id })).toBe(false);
       }
@@ -1103,6 +1202,257 @@ describe.skipIf(testPort === undefined)(
           service.recordProofConsumption(manager, proofId),
         ),
       ).rejects.toMatchObject({ code: 'PHONE_VERIFICATION_ALREADY_USED' });
+    });
+
+    describe('expired request cleanup (DB-02)', () => {
+      type PlanNode = Record<string, unknown> & { Plans?: PlanNode[] };
+      const flatten = (node: PlanNode): PlanNode[] => [
+        node,
+        ...(node.Plans ?? []).flatMap(flatten),
+      ];
+
+      async function cleanupStatement() {
+        let captured: { sql: string; params: unknown[] } | undefined;
+        const recorder = {
+          query: (sql: string, params: unknown[]) => {
+            captured = { sql, params };
+            return Promise.resolve([{ count: 0 }]);
+          },
+        } as unknown as EntityManager;
+        await new IdempotencyService().cleanupExpiredRequests(recorder, 100);
+        if (!captured) throw new Error('Cleanup issued no statement');
+        return captured;
+      }
+
+      async function rolledBack(
+        work: (manager: EntityManager) => Promise<void>,
+      ) {
+        const runner = db.createQueryRunner();
+        await runner.connect();
+        await runner.startTransaction();
+        try {
+          // Earlier cases may leave eligible rows; start from none.
+          const service = new IdempotencyService();
+          while (
+            (await service.cleanupExpiredRequests(runner.manager, 1000)) > 0
+          );
+          await work(runner.manager);
+        } finally {
+          await runner.rollbackTransaction();
+          await runner.release();
+        }
+      }
+
+      async function analyzedPlan(manager: EntityManager) {
+        const { sql, params } = await cleanupStatement();
+        // TIMING off keeps the reported row counts deterministic.
+        const [row]: { 'QUERY PLAN': [{ Plan: PlanNode }] }[] =
+          await manager.query(
+            `EXPLAIN (ANALYZE, TIMING OFF, COSTS OFF, FORMAT JSON) ${sql}`,
+            params,
+          );
+        const nodes = flatten(row['QUERY PLAN'][0].Plan);
+        const scans = nodes.filter(
+          (node) => node['Index Name'] === 'idx_idempotency_expiration',
+        );
+        expect(scans).toHaveLength(1);
+        const [scan] = scans;
+        expect(scan['Node Type']).toBe('Index Scan');
+        expect(scan['Scan Direction']).toBe('Forward');
+        expect(scan['Index Cond']).toBe(
+          '(expires_at <= statement_timestamp())',
+        );
+        expect(
+          nodes.filter(
+            (node) =>
+              node['Node Type'] === 'Sort' ||
+              (node['Node Type'] === 'Seq Scan' &&
+                node['Relation Name'] === 'idempotency_keys'),
+          ),
+        ).toEqual([]);
+        return {
+          matched: Number(scan['Actual Rows']),
+          removedByFilter: Number(scan['Rows Removed by Filter'] ?? 0),
+        };
+      }
+
+      const eligible = (prefix: string) =>
+        `SELECT count(*)::int AS count FROM idempotency_keys
+         WHERE request_key LIKE '${prefix}%' AND scope = 'account.phone.change'
+           AND expires_at <= statement_timestamp()`;
+
+      it('keeps the security-sensitive expiry checks on clock_timestamp()', async () => {
+        const { sql } = await cleanupStatement();
+        expect(sql).toContain('WHERE expires_at <= statement_timestamp()');
+        expect(sql).not.toContain('clock_timestamp');
+        expect(sql).toContain('FOR UPDATE SKIP LOCKED');
+        const source = IdempotencyService.prototype;
+        expect(source.begin.toString()).toContain(
+          'WHERE idempotency_keys.expires_at <= clock_timestamp()',
+        );
+        expect(source.findCompletedRequest.toString()).toContain(
+          '> clock_timestamp()',
+        );
+      });
+
+      it('bounds a sparse expiry scan to the expired index range', async () => {
+        await rolledBack(async (manager) => {
+          await manager.query(
+            `INSERT INTO idempotency_keys
+             (actor_key, scope, request_key, request_hash, status, expires_at)
+             SELECT 'auth0:sparse-' || (g % 50), 'account.phone.change',
+                    'sparse-live-' || g, repeat('a', 64), 'COMPLETED'::idempotency_status_enum,
+                    statement_timestamp() + interval '1 day' + g * interval '1 millisecond'
+             FROM generate_series(1, 100000) AS g
+             UNION ALL
+             SELECT 'auth0:sparse', 'account.phone.change',
+                    'sparse-expired-' || g, repeat('a', 64), 'COMPLETED'::idempotency_status_enum,
+                    statement_timestamp() - interval '1 hour' - g * interval '1 millisecond'
+             FROM generate_series(1, 9) AS g`,
+          );
+          await manager.query('ANALYZE idempotency_keys');
+          const [expired]: { count: number }[] = await manager.query(
+            'SELECT count(*)::int AS count FROM idempotency_keys WHERE expires_at <= statement_timestamp()',
+          );
+          const scan = await analyzedPlan(manager);
+          // Only the expired index range is visited, not the 100,000 live rows:
+          // the nine eligible entries plus any ineligible expired rows that
+          // earlier cases retained (pending, internal or unrelated scopes).
+          expect(scan.matched).toBe(9);
+          expect(scan.matched + scan.removedByFilter).toBe(expired.count);
+          expect(expired.count).toBeLessThan(100);
+          const [left]: { count: number }[] = await manager.query(
+            eligible('sparse-'),
+          );
+          expect(left.count).toBe(0);
+          const [live]: { count: number }[] = await manager.query(
+            `SELECT count(*)::int AS count FROM idempotency_keys
+             WHERE request_key LIKE 'sparse-live-%'`,
+          );
+          expect(live.count).toBe(100_000);
+        });
+      });
+
+      it('takes a dense expiry batch from the index without sorting and drains it', async () => {
+        await rolledBack(async (manager) => {
+          // Every fifth row is an expired internal receipt, every fifth+1 is live.
+          await manager.query(
+            `INSERT INTO idempotency_keys
+             (actor_key, scope, request_key, request_hash, status, expires_at)
+             SELECT CASE g % 5 WHEN 0 THEN 'system:staff-receipts' ELSE 'auth0:dense-' || (g % 50) END,
+                    CASE g % 5 WHEN 0 THEN 'internal.staff.login' ELSE 'account.phone.change' END,
+                    'dense-' || g, repeat('a', 64), 'COMPLETED'::idempotency_status_enum,
+                    CASE g % 5 WHEN 1 THEN statement_timestamp() + interval '1 day'
+                         ELSE statement_timestamp() - interval '1 day' + g * interval '1 millisecond' END
+             FROM generate_series(1, 100000) AS g`,
+          );
+          await manager.query('ANALYZE idempotency_keys');
+          const scan = await analyzedPlan(manager);
+          // A full batch of 100 with only the interleaved receipts filtered out.
+          expect(scan.matched).toBe(100);
+          expect(scan.removedByFilter).toBeGreaterThan(0);
+          expect(scan.removedByFilter).toBeLessThanOrEqual(50);
+
+          const service = new IdempotencyService();
+          let removed = 100;
+          for (let batch = 1; batch > 0; removed += batch) {
+            batch = await service.cleanupExpiredRequests(manager, 1000);
+          }
+          expect(removed).toBe(60_000);
+          const counts: { scope: string; live: boolean; count: number }[] =
+            await manager.query(
+              `SELECT scope, expires_at > statement_timestamp() AS live, count(*)::int AS count
+               FROM idempotency_keys WHERE request_key LIKE 'dense-%'
+               GROUP BY 1, 2 ORDER BY 1, 2`,
+            );
+          expect(counts).toEqual([
+            { scope: 'account.phone.change', live: true, count: 20_000 },
+            { scope: 'internal.staff.login', live: false, count: 20_000 },
+          ]);
+        });
+      });
+
+      it('drains concurrently with SKIP LOCKED and preserves live, pending, locked and internal records', async () => {
+        const service = new IdempotencyService();
+        const tag = `conc-${randomUUID()}`;
+        // Exact totals below require that no earlier case left eligible rows.
+        while ((await service.cleanupExpiredRequests(db.manager, 1000)) > 0);
+        await db.query(
+          `INSERT INTO idempotency_keys
+           (actor_key, scope, request_key, request_hash, status, expires_at)
+           SELECT 'auth0:' || $1, 'account.phone.change', $1 || '-expired-' || g,
+                  repeat('a', 64), 'COMPLETED'::idempotency_status_enum,
+                  statement_timestamp() - interval '1 day' + g * interval '1 millisecond'
+           FROM generate_series(1, 2000) AS g
+           UNION ALL
+           SELECT 'user:' || $1, 'files.upload', $1 || '-upload-' || g,
+                  repeat('a', 64), 'IN_PROGRESS'::idempotency_status_enum, statement_timestamp() - interval '1 hour'
+           FROM generate_series(1, 200) AS g
+           UNION ALL
+           SELECT 'auth0:' || $1, 'account.phone.change', $1 || '-live-' || g,
+                  repeat('a', 64), 'COMPLETED'::idempotency_status_enum, statement_timestamp() + interval '1 hour'
+           FROM generate_series(1, 300) AS g
+           UNION ALL
+           SELECT 'auth0:' || $1, 'customer.provision', $1 || '-pending-' || g,
+                  repeat('a', 64), 'IN_PROGRESS'::idempotency_status_enum, statement_timestamp() - interval '1 hour'
+           FROM generate_series(1, 100) AS g
+           UNION ALL
+           SELECT actor, scope, $1 || '-internal-' || scope || '-' || g,
+                  repeat('a', 64), 'COMPLETED'::idempotency_status_enum, statement_timestamp() - interval '1 day'
+           FROM generate_series(1, 100) AS g,
+                (VALUES ('system:staff-receipts', 'internal.staff.login'),
+                        ('system:staff-receipts', 'internal.staff.recovery'),
+                        ('auth0:' || $1, 'internal.otp.registration.consume'),
+                        ('user:' || $1, 'internal.staff.activation')) AS internal(actor, scope)`,
+          [tag],
+        );
+        const locker = db.createQueryRunner();
+        await locker.connect();
+        try {
+          await locker.startTransaction();
+          await locker.query(
+            'SELECT id FROM idempotency_keys WHERE request_key = $1 FOR UPDATE',
+            [`${tag}-expired-1`],
+          );
+          const workers = await Promise.all(
+            Array.from({ length: 6 }, async () => {
+              let total = 0;
+              for (;;) {
+                const batch = await service.cleanupExpiredRequests(
+                  db.manager,
+                  97,
+                );
+                if (batch === 0) return total;
+                total += batch;
+              }
+            }),
+          );
+          expect(workers.reduce((sum, count) => sum + count, 0)).toBe(2_199);
+          await locker.commitTransaction();
+          expect(await service.cleanupExpiredRequests(db.manager, 1000)).toBe(
+            1,
+          );
+          const counts: { kind: string; count: number }[] = await db.query(
+            `SELECT split_part(substr(request_key, length($1) + 2), '-', 1) AS kind,
+                    count(*)::int AS count
+             FROM idempotency_keys WHERE request_key LIKE $1 || '-%'
+             GROUP BY 1 ORDER BY 1`,
+            [tag],
+          );
+          expect(counts).toEqual([
+            { kind: 'internal', count: 400 },
+            { kind: 'live', count: 300 },
+            { kind: 'pending', count: 100 },
+          ]);
+        } finally {
+          if (locker.isTransactionActive) await locker.rollbackTransaction();
+          await locker.release();
+          await db.query(
+            `DELETE FROM idempotency_keys WHERE request_key LIKE $1 || '-%'`,
+            [tag],
+          );
+        }
+      });
     });
 
     it('runs customer draft commands atomically with real audit, RBAC, idempotency and reference protection', async () => {

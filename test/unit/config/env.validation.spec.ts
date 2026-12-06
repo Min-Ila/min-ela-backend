@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
+import { getCACertificates } from 'node:tls';
 
 import {
   validateDatabaseEnv,
   validateEnv,
-} from '../../../src/config/env.validation.js';
+} from '../../../project/src/config/env.validation.js';
 
 describe('Environment Validation', () => {
   const namespace = 'https://claims.example.com/min-ela';
@@ -46,6 +47,17 @@ describe('Environment Validation', () => {
     expect(result.AUTH0_CUSTOMER_CONNECTIONS).toEqual(['fixture-cn']);
   });
 
+  it('defaults customer demo to off and allows explicit activation only outside production', () => {
+    expect(validateEnv(validEnv).DEMO_CUSTOMER_FLOW).toBe(false);
+    expect(
+      validateEnv({ ...validEnv, DEMO_CUSTOMER_FLOW: 'true' })
+        .DEMO_CUSTOMER_FLOW,
+    ).toBe(true);
+    expect(() =>
+      validateEnv({ ...production, DEMO_CUSTOMER_FLOW: 'true' }),
+    ).toThrow(/DEMO_CUSTOMER_FLOW/);
+  });
+
   it('validates database CLI settings without service credentials', () => {
     const { DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD, DB_DATABASE } =
       validEnv;
@@ -61,6 +73,99 @@ describe('Environment Validation', () => {
       DB_PORT: 5432,
     });
     expect(() => validateEnv(database)).toThrow(/AUTH0_DOMAIN/);
+  });
+
+  it('accepts verified transport with bundled or explicit CA trust', () => {
+    const [ca] = getCACertificates('bundled');
+    const remote = {
+      ...production,
+      DB_HOST: 'postgres.example.test',
+      DB_TLS: 'true',
+      REDIS_URL: 'rediss://redis.example.test:6380/15',
+      OSRM_BASE_URL: 'https://routing.example.test/osrm',
+    };
+    expect(validateEnv(remote).DB_TLS).toBe(true);
+    expect(
+      validateEnv({ ...remote, DB_TLS_CA_PEM: ca, REDIS_TLS_CA_PEM: ca }),
+    ).toMatchObject({ DB_TLS_CA_PEM: ca.trim(), REDIS_TLS_CA_PEM: ca.trim() });
+    expect(() => validateDatabaseEnv({ ...remote, DB_TLS: 'false' })).toThrow(
+      /DB_TLS/,
+    );
+  });
+
+  it.each([
+    [{ DB_HOST: '10.0.0.2' }, /DB_TLS/],
+    [{ REDIS_URL: 'redis://redis.example.test:6379/15' }, /REDIS_URL/],
+    [{ OSRM_BASE_URL: 'http://routing.example.test' }, /OSRM_BASE_URL/],
+    [{ REDIS_URL: 'rediss://redis.example.test/hello' }, /REDIS_URL/],
+    [{ REDIS_URL: 'rediss://redis.example.test/?tls=false' }, /REDIS_URL/],
+    [{ NODE_TLS_REJECT_UNAUTHORIZED: '0' }, /NODE_TLS_REJECT_UNAUTHORIZED/],
+    [{ DB_TLS: 'true', DB_TLS_CA_PEM: 'invalid' }, /DB_TLS_CA_PEM/],
+    [
+      { REDIS_URL: 'rediss://redis.example.test', REDIS_TLS_CA_PEM: 'invalid' },
+      /REDIS_TLS_CA_PEM/,
+    ],
+  ])('rejects unsupported production transport %j', (overrides, field) => {
+    expect(() => validateEnv({ ...production, ...overrides })).toThrow(field);
+  });
+
+  it.each(['development', 'test', 'production'])(
+    'rejects disabled certificate verification for the %s migration CLI',
+    (NODE_ENV) => {
+      const database = {
+        NODE_ENV,
+        DB_HOST: '127.0.0.1',
+        DB_PORT: '5432',
+        DB_USERNAME: 'migrator',
+        DB_PASSWORD: 'local-only',
+        DB_DATABASE: 'min_ela',
+      };
+      for (const value of ['0', '', 'false'])
+        expect(() =>
+          validateDatabaseEnv({
+            ...database,
+            NODE_TLS_REJECT_UNAUTHORIZED: value,
+          }),
+        ).toThrow(/NODE_TLS_REJECT_UNAUTHORIZED/);
+      const accepted = validateDatabaseEnv({
+        ...database,
+        NODE_TLS_REJECT_UNAUTHORIZED: '1',
+      });
+      expect(accepted).not.toHaveProperty('NODE_TLS_REJECT_UNAUTHORIZED');
+      expect(accepted).not.toHaveProperty('NODE_ENV');
+      expect(() =>
+        validateEnv({
+          ...production,
+          NODE_ENV,
+          NODE_TLS_REJECT_UNAUTHORIZED: '0',
+        }),
+      ).toThrow(/NODE_TLS_REJECT_UNAUTHORIZED/);
+    },
+  );
+
+  it('admits plaintext only for loopback production PostgreSQL in the migration CLI', () => {
+    const database = {
+      NODE_ENV: 'production',
+      DB_PORT: '5432',
+      DB_USERNAME: 'migrator',
+      DB_PASSWORD: 'local-only',
+      DB_DATABASE: 'min_ela',
+    };
+    for (const DB_HOST of ['127.0.0.1', 'localhost', '::1'])
+      expect(validateDatabaseEnv({ ...database, DB_HOST })).toMatchObject({
+        DB_HOST,
+      });
+    for (const DB_HOST of ['10.0.0.2', 'db.internal', '127.0.0.2'])
+      expect(() => validateDatabaseEnv({ ...database, DB_HOST })).toThrow(
+        /DB_TLS/,
+      );
+    expect(
+      validateDatabaseEnv({
+        ...database,
+        DB_HOST: 'db.internal',
+        DB_TLS: 'true',
+      }),
+    ).toMatchObject({ DB_TLS: true });
   });
 
   const scannerEnv = {

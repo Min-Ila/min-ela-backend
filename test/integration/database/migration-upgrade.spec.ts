@@ -5,29 +5,32 @@ import { describe, expect, it } from 'vitest';
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../../src/audit/audit-log.entity.js';
-import { ReconcileAdminPrivacyGrants1796219017811 } from '../../../src/database/migrations/1796219017811-ReconcileAdminPrivacyGrants.js';
-import { EnforceAuditWrites1796219017812 } from '../../../src/database/migrations/1796219017812-EnforceAuditWrites.js';
-import { GrantAdminCatalogComponentUpdate1796219017813 } from '../../../src/database/migrations/1796219017813-GrantAdminCatalogComponentUpdate.js';
-import { ExpandFileEvidence1796219017814 } from '../../../src/database/migrations/1796219017814-ExpandFileEvidence.js';
-import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
-import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
-import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { Area } from '../../../src/geography/entities/area.entity.js';
-import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
-import { ServiceComponent } from '../../../src/modules/catalog/entities/service-component.entity.js';
-import { Service } from '../../../src/modules/catalog/entities/service.entity.js';
-import { CatalogImagePurpose } from '../../../src/modules/files/constants/catalog-image-policy.js';
-import { FileEntity } from '../../../src/modules/files/entities/file.entity.js';
-import { FileStatus } from '../../../src/modules/files/enums/file-status.enum.js';
-import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
-import { PermissionRegistry } from '../../../src/permissions/permission-registry.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { legacyFileEvidence } from '../../support/file-evidence.js';
+} from '../../../project/src/audit/audit-log.entity.js';
+import { ReconcileAdminPrivacyGrants1796219017811 } from '../../../project/src/database/migrations/1796219017811-ReconcileAdminPrivacyGrants.js';
+import { EnforceAuditWrites1796219017812 } from '../../../project/src/database/migrations/1796219017812-EnforceAuditWrites.js';
+import { GrantAdminCatalogComponentUpdate1796219017813 } from '../../../project/src/database/migrations/1796219017813-GrantAdminCatalogComponentUpdate.js';
+import { ExpandFileEvidence1796219017814 } from '../../../project/src/database/migrations/1796219017814-ExpandFileEvidence.js';
+import { seedPackages } from '../../../project/src/database/seeds/packages.seed.js';
+import { seedServiceComponents } from '../../../project/src/database/seeds/service-components.seed.js';
+import { seedServices } from '../../../project/src/database/seeds/services.seed.js';
+import { Area } from '../../../project/src/geography/entities/area.entity.js';
+import { Package } from '../../../project/src/catalog/entities/package.entity.js';
+import { ServiceComponent } from '../../../project/src/catalog/entities/service-component.entity.js';
+import { Service } from '../../../project/src/catalog/entities/service.entity.js';
+import { CatalogImagePurpose } from '../../../project/src/files/constants/catalog-image-policy.js';
+import { FileEntity } from '../../../project/src/files/entities/file.entity.js';
+import { FileStatus } from '../../../project/src/files/enums/file-status.enum.js';
+import { PermissionEntity } from '../../../project/src/permissions/permission.entity.js';
+import { PermissionRegistry } from '../../../project/src/permissions/permission-registry.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import {
+  legacyFileEvidence,
+  trustedFileEvidence,
+} from '../../support/file-evidence.js';
 import {
   adminMigrations,
   auditExpansionMigrations,
@@ -60,12 +63,18 @@ async function expectHistoricalSchemaWithoutCommerceDrift(db: DataSource) {
     commerceTables.includes(tableName),
   );
   const previous = commerce.map(({ synchronize }) => synchronize);
+  const keys = db.getMetadata('idempotency_keys');
+  const indexes = keys.indices;
   try {
+    keys.indices = indexes.filter(
+      ({ name }) => name !== 'idx_idempotency_expiration',
+    );
     commerce.forEach((table) => {
       table.synchronize = false;
     });
     expect((await db.driver.createSchemaBuilder().log()).upQueries).toEqual([]);
   } finally {
+    keys.indices = indexes;
     commerce.forEach((table, index) => {
       table.synchronize = previous[index];
     });
@@ -92,7 +101,12 @@ async function expectPreM05SchemaWithoutDrift(db: DataSource) {
   const warehouses = db.getMetadata('warehouses');
   const warehouseColumns = warehouses.columns;
   const warehouseChecks = warehouses.checks;
+  const keys = db.getMetadata('idempotency_keys');
+  const indexes = keys.indices;
   try {
+    keys.indices = indexes.filter(
+      ({ name }) => name !== 'idx_idempotency_expiration',
+    );
     laterTables.forEach((table) => {
       table.synchronize = false;
     });
@@ -113,6 +127,7 @@ async function expectPreM05SchemaWithoutDrift(db: DataSource) {
     );
     expect((await db.driver.createSchemaBuilder().log()).upQueries).toEqual([]);
   } finally {
+    keys.indices = indexes;
     files.columns = columns;
     files.indices = indices;
     files.checks = checks;
@@ -203,32 +218,80 @@ async function applyAndVerifyFileEvidence(db: DataSource, uploadedBy: string) {
   await expect(db.undoLastMigration()).rejects.toThrow('M05 must be retained');
   expect(await readOriginalColumns()).toEqual(before);
   expect(await db.showMigrations()).toBe(false);
-  const { FileWorkflow } =
-    await import('../../../src/modules/files/services/file-workflow.service.js');
-  const { AuditService } = await import('../../../src/audit/audit.service.js');
-  const workflow = new FileWorkflow(
-    db,
-    {} as never,
-    {} as never,
-    {} as never,
-    new AuditService(),
-    {
-      scan: async () => ({
-        verdict: 'unavailable',
-        reason: 'configuration_unavailable',
-      }),
-    },
-  );
-  for (const { id, status } of originals)
-    if (status === FileStatus.READY) await workflow.remediateLegacyReady(id);
+  const { prepareFileEvidence } =
+    await import('../../../project/src/database/prepare-file-evidence.js');
+  const { AuditService } = await import('../../../project/src/audit/audit.service.js');
   await db.destroy();
   db.setOptions({ migrations: adminMigrations });
   await db.initialize();
+  const trusted = await db.manager.save(FileEntity, {
+    ...trustedFileEvidence,
+    uploadedBy,
+    purpose: CatalogImagePurpose.SERVICE_COVER,
+    status: FileStatus.READY,
+    storageKey: 'catalog/trusted-upgrade-fixture',
+    mimeType: 'image/png',
+    sizeBytes: '926',
+    checksum: 'a'.repeat(64),
+  });
+  const unreferenced = await db.manager.save(FileEntity, {
+    ...legacyFileEvidence,
+    uploadedBy,
+    purpose: CatalogImagePurpose.SERVICE_COVER,
+    status: FileStatus.READY,
+    storageKey: 'catalog/unreferenced-upgrade-fixture',
+    mimeType: 'image/png',
+    sizeBytes: '926',
+    checksum: 'a'.repeat(64),
+  });
+  const audit = new AuditService();
+  const append = audit.append.bind(audit);
+  let writes = 0;
+  const failingAudit = Object.assign(new AuditService(), {
+    append: (...args: Parameters<typeof audit.append>) => {
+      if (++writes === 2) throw new Error('interrupted remediation');
+      return append(...args);
+    },
+  });
+  await expect(prepareFileEvidence(db, failingAudit)).rejects.toThrow(
+    'interrupted remediation',
+  );
+  expect(await readOriginalColumns()).toEqual(before);
+  expect(
+    await db
+      .getRepository(AuditLogEntity)
+      .countBy({ action: 'FILE_RECONCILIATION_REVIEW' }),
+  ).toBe(0);
+  expect(await prepareFileEvidence(db)).toEqual({
+    alreadyEnforced: false,
+    quarantined: 3,
+    serviceReferences: 1,
+    packageReferences: 1,
+  });
+  expect(await prepareFileEvidence(db)).toEqual({
+    alreadyEnforced: true,
+    quarantined: 0,
+    serviceReferences: 0,
+    packageReferences: 0,
+  });
   expect((await db.runMigrations()).map(({ name }) => name)).toEqual(
-    batch01Migrations.map(({ name }) => name),
+    batch01Migrations.slice(1).map(({ name }) => name),
   );
   expect(await db.showMigrations()).toBe(false);
   await expectHistoricalSchemaWithoutCommerceDrift(db);
+  expect(
+    await db.manager.findOneByOrFail(FileEntity, { id: trusted.id }),
+  ).toMatchObject({
+    ...trustedFileEvidence,
+    status: FileStatus.READY,
+  });
+  expect(
+    await db.manager.findOneByOrFail(FileEntity, { id: unreferenced.id }),
+  ).toMatchObject({
+    status: FileStatus.PENDING,
+    providerAssetId: null,
+    scanPassedAt: null,
+  });
   for (const { id, status } of originals) {
     const file = await db.manager.findOneByOrFail(FileEntity, { id });
     expect(file.status).toBe(
@@ -250,6 +313,9 @@ async function applyAndVerifyFileEvidence(db: DataSource, uploadedBy: string) {
     await expect(db.manager.delete(FileEntity, id)).rejects.toMatchObject({
       driverError: { code: '23001' },
     });
+    await expect(
+      db.manager.update(FileEntity, id, { status: FileStatus.READY }),
+    ).rejects.toMatchObject({ driverError: { code: '23514' } });
   }
 }
 

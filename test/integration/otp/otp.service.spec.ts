@@ -2,13 +2,13 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpRateLimiter } from '../../../src/auth/http-rate-limiter.js';
-import type { Environment } from '../../../src/config/env.validation.js';
+import { HttpRateLimiter } from '../../../project/src/auth/http-rate-limiter.js';
+import type { Environment } from '../../../project/src/config/env.validation.js';
 import {
   OtpService,
   type ContactOtpBinding,
-} from '../../../src/otp/otp.service.js';
-import { RedisService } from '../../../src/redis/redis.service.js';
+} from '../../../project/src/otp/otp.service.js';
+import { RedisService } from '../../../project/src/redis/redis.service.js';
 
 // Real Redis, fake SMS only. Never uses the production SMS provider.
 describe('OTP integration', () => {

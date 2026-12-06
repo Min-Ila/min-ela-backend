@@ -1,6 +1,6 @@
 # Min-Ila frontend integration, Batch 03
 
-Use [openapi.target.json](openapi.target.json) for the full design-first contract. It covers 106 operations, including 51 under `/v1/admin`. Use [openapi.current.json](openapi.current.json) when checking routes mounted in the default application. The default application mounts 69 operations, including 30 Admin operations with closed gates. Another 37 operations are dormant in the default composition. [openapi.controlled.json](openapi.controlled.json) records the Swagger descriptions discovered from the full test composition. See the [Batch 03 baseline status](IMPLEMENTATION_STATUS.md) and [contract changelog](CONTRACT_CHANGELOG.md) for compatibility details.
+The Batch 03 Staff target covers 107 operations, including 51 under `/v1/admin`. The default application mounts 70 operations, including 30 Admin operations with closed gates. The combined local target covers 111 operations with the four nonproduction Customer Demo routes. [Staff target](openapi.target.json) · [Default mount](openapi.current.json) · [Controlled Staff Swagger](openapi.controlled.json) · [Combined target](../customer-demo/openapi.target.json) · [Contract changelog](CONTRACT_CHANGELOG.md)
 
 Use the [machine-readable verification inventory](contract-verification.json) to compare routes, authorization, release gates, schema declarations and Postman coverage with an external handoff. The inventory includes fingerprints for the target operations and components.
 
@@ -19,6 +19,8 @@ Use the [machine-readable verification inventory](contract-verification.json) to
 4. Call activation with a stable `Idempotency-Key`. The response includes a UUID user ID and a decimal-string employee number. A fresh login and operational TOTP are required after activation.
 5. For an active account, complete interactive Auth0 sign-in, start the TOTP challenge and submit the matching challenge ID plus code. Use the independent browser-bound session after a successful admission. If recovery applies, the flow guides the user to the current restricted recovery reenrollment step or shows that recovery authorization is required. An expired recovery authorization leaves the account closed.
 
+A definitive stale flow can restart at `START` with a replacement cookie and CSRF token. Keep a single context initialization in flight and use the fresh token for subsequent writes. Follow the admitted session endpoint once signed in. If the context endpoint returns 503, surface temporary unavailability and keep the current credential until a later context check succeeds.
+
 ## Staff session
 
 `GET /v1/staff-auth/session` returns the admitted user, role, session ID, idle deadline, absolute deadline, MFA deadline and current CSRF token. Inspect it on focus and after connectivity returns. `POST /v1/staff-auth/session/continue` records eligible activity. Deadlines are enforced server-side. `DELETE /v1/staff-auth/session` revokes the presented session with CSRF protection and returns 204. An expired or revoked session requires a new interactive login followed by TOTP.
@@ -33,7 +35,7 @@ Staff and Customer suspension and deactivation return the committed local status
 
 ## Orders, Pricing and Quotes
 
-Orders exposes seven Customer operations, including order detail and timeline. Quotes exposes request, history, detail and rejection. Both use the Customer bearer and exact OWN grants. Production quote issuance requires Finance-approved expiry, rounding and tax policy. The [Orders and Quotes handoff](../../../FRONTEND_ORDERS_HANDOFF.md) defines versioning and replay.
+Orders exposes seven Customer operations, including order detail and timeline. Quotes exposes request, history, detail and rejection. Both use the Customer bearer and exact OWN grants. Production quote issuance requires Finance-approved expiry, rounding and tax policy. The [Orders and Quotes handoff](../FRONTEND_ORDERS_HANDOFF.md) defines versioning and replay.
 
 For all five Pricing operations, replace the old Staff `Authorization: Bearer` header with the Staff browser session. Complete Staff sign-in and TOTP on the configured Staff portal origin, then send the server-issued `__Host-staff_session` cookie through the browser or Postman cookie jar. Create, replace and retire require the portal `Origin`, `X-CSRF-Token` from the session response and `Idempotency-Key`. Each operation requires its exact Admin `ALL` grant and current TOTP assurance. The API rechecks authorization in the operation's database transaction, including before a replay. Production Pricing admission stays closed.
 

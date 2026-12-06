@@ -11,8 +11,8 @@ import {
   it,
 } from 'vitest';
 
-import { WarehouseEntity } from '../src/inventory/entities/warehouse.entity.js';
-import { Area } from '../src/geography/entities/area.entity.js';
+import { WarehouseEntity } from '../project/src/inventory/entities/warehouse.entity.js';
+import { Area } from '../project/src/geography/entities/area.entity.js';
 import { migrateTestDatabase } from './support/postgres.js';
 
 describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(

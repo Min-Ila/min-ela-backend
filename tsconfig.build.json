@@ -1,8 +1,9 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "rootDir": "./src"
+    "rootDir": "./project/src",
+    "tsBuildInfoFile": "./tsconfig.build.tsbuildinfo"
   },
-  "include": ["src"],
+  "include": ["project/src"],
   "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
 }

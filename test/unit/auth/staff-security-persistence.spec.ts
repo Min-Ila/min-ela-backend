@@ -2,16 +2,16 @@
 import type { EntityManager } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
-import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
-import { InternalStaffReceipts } from '../../../src/idempotency/internal-staff-receipts.js';
-import { StaffFactorEnvelopes } from '../../../src/auth/staff-security/staff-factor-envelopes.js';
+import { IdempotencyService } from '../../../project/src/idempotency/idempotency.service.js';
+import { InternalStaffReceipts } from '../../../project/src/idempotency/internal-staff-receipts.js';
+import { StaffFactorEnvelopes } from '../../../project/src/auth/staff-security/staff-factor-envelopes.js';
 import {
   matchesSessionDigest,
   sessionIsLive,
   staffSessionDigest,
-} from '../../../src/auth/staff-security/staff-session-records.service.js';
-import type { AuthSessionEntity } from '../../../src/auth/staff-security/auth-session.entity.js';
-import type { AuthAccountSecurityEntity } from '../../../src/auth/staff-security/auth-account-security.entity.js';
+} from '../../../project/src/auth/staff-security/staff-session-records.service.js';
+import type { AuthSessionEntity } from '../../../project/src/auth/staff-security/auth-session.entity.js';
+import type { AuthAccountSecurityEntity } from '../../../project/src/auth/staff-security/auth-account-security.entity.js';
 
 describe('Staff security persistence boundaries', () => {
   it('binds MFA envelopes to exact owner type, entity identity and lossless generation', () => {

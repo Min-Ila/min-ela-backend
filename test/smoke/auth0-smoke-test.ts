@@ -2,9 +2,9 @@ import 'reflect-metadata';
 
 import { NestFactory } from '@nestjs/core';
 
-import { AppModule } from '../../src/app.module.js';
-import { Auth0Service } from '../../src/auth0/auth0.service.js';
-import { BusinessException } from '../../src/common/exceptions/business.exception.js';
+import { AppModule } from '../../project/src/app.module.js';
+import { Auth0Service } from '../../project/src/auth0/auth0.service.js';
+import { BusinessException } from '../../project/src/common/exceptions/business.exception.js';
 
 async function bootstrap(): Promise<void> {
   const auth0Id = process.argv[2]?.trim();
