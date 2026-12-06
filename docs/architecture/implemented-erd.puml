@@ -157,7 +157,7 @@ package "Geography and inventory" #EFF8F4 {
 }
 
 package "Catalog and files" #F3F4FC {
-  ' Entity: src/modules/files/entities/file.entity.ts
+  ' Entity: src/files/entities/file.entity.ts
   entity "files" as files {
     {field} * id : uuid <<PK>>
     {field}   uploaded_by : uuid <<FK>>
@@ -173,7 +173,7 @@ package "Catalog and files" #F3F4FC {
     --
     {field} UNIQUE (storage_key)
   }
-  ' Entity: src/modules/catalog/entities/service.entity.ts
+  ' Entity: src/catalog/entities/service.entity.ts
   entity "services" as services {
     {field} * id : integer <<PK>>
     {field} * name_ar : varchar(150)
@@ -188,7 +188,7 @@ package "Catalog and files" #F3F4FC {
     --
     {field} UNIQUE (slug)
   }
-  ' Entity: src/modules/catalog/entities/package.entity.ts
+  ' Entity: src/catalog/entities/package.entity.ts
   entity "packages" as packages {
     {field} * id : integer <<PK>>
     {field} * service_id : integer <<FK>>
@@ -218,7 +218,7 @@ package "Catalog and files" #F3F4FC {
     {field} UNIQUE (code)
     {field} UNIQUE (id, service_id)
   }
-  ' Entity: src/modules/catalog/entities/service-component.entity.ts
+  ' Entity: src/catalog/entities/service-component.entity.ts
   entity "service_components" as service_components {
     {field} * id : integer <<PK>>
     {field} * code : varchar(50)

@@ -22,8 +22,8 @@ import { CustomerModule } from '../../../src/customer/customer.module.js';
 import {
   CATALOG_IMAGE_AUDIT,
   CatalogAuditAdapter,
-} from '../../../src/modules/catalog/catalog-audit.adapter.js';
-import { CatalogModule } from '../../../src/modules/catalog/catalog.module.js';
+} from '../../../src/catalog/catalog-audit.adapter.js';
+import { CatalogModule } from '../../../src/catalog/catalog.module.js';
 import { PermissionsController } from '../../../src/permissions/permissions.controller.js';
 import { PermissionsModule } from '../../../src/permissions/permissions.module.js';
 import { RolesController } from '../../../src/roles/roles.controller.js';

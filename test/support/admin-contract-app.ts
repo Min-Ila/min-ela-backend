@@ -65,8 +65,8 @@ export async function createContractApp(
   } as const;
   for (const [key, value] of Object.entries(config)) vi.stubEnv(key, value);
   const { AppModule } = await import('../../src/app.module.js');
-  await import('../../src/modules/quotes/entities/quote.entity.js');
-  await import('../../src/modules/quotes/entities/quote-line.entity.js');
+  await import('../../src/quotes/entities/quote.entity.js');
+  await import('../../src/quotes/entities/quote-line.entity.js');
   const dataSource = new MetadataDataSource({
     type: 'postgres',
     entities: getMetadataArgsStorage().tables.map(({ target }) => target),

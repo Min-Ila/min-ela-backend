@@ -2,17 +2,17 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import { BusinessException } from '../../common/exceptions/business.exception.js';
-import { CatalogReader } from '../../modules/catalog/catalog-reader.js';
+import { CatalogReader } from '../../catalog/catalog-reader.js';
 import type {
   CatalogPackageReadModel,
   CatalogReadOptions,
   CatalogServiceReadModel,
-} from '../../modules/catalog/catalog-reader.js';
+} from '../../catalog/catalog-reader.js';
 import {
   ServiceSlug,
   serviceComponentsBySlug,
-} from '../../modules/catalog/constants/service-components-by-slug.js';
-import { ServiceComponentCode as Component } from '../../modules/catalog/constants/service-component-code.js';
+} from '../../catalog/constants/service-components-by-slug.js';
+import { ServiceComponentCode as Component } from '../../catalog/constants/service-component-code.js';
 import type { DraftPropertyDetailsDto } from '../dto/draft-property-details.dto.js';
 import type {
   OrderCatalogPort,

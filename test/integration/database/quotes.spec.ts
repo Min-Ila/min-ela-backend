@@ -17,29 +17,29 @@ import { RoutingService } from '../../../src/geography/services/routing.service.
 import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
 import { RedisService } from '../../../src/redis/redis.service.js';
 import { seedDevelopmentPricing } from '../../../src/database/seeds/pricing-development.seed.js';
-import { PricingModule } from '../../../src/modules/pricing/pricing.module.js';
-import { PricingService } from '../../../src/modules/pricing/pricing.service.js';
-import { FurnitureQuoteIssuance } from '../../../src/modules/quotes/furniture-quote-issuance.js';
+import { PricingModule } from '../../../src/pricing/pricing.module.js';
+import { PricingService } from '../../../src/pricing/pricing.service.js';
+import { FurnitureQuoteIssuance } from '../../../src/quotes/furniture-quote-issuance.js';
 import type {
   QuoteIssuancePolicy,
   QuoteOrderFacts,
   QuoteOrderSource,
   QuoteTaxTreatment,
-} from '../../../src/modules/quotes/furniture-quote.contract.js';
+} from '../../../src/quotes/furniture-quote.contract.js';
 import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
 import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
-import { Service } from '../../../src/modules/catalog/entities/service.entity.js';
-import { PriceRate } from '../../../src/modules/pricing/entities/price-rate.entity.js';
-import { TaxRate } from '../../../src/modules/pricing/entities/tax-rate.entity.js';
-import { QuoteEntity } from '../../../src/modules/quotes/entities/quote.entity.js';
-import { QuoteLineEntity } from '../../../src/modules/quotes/entities/quote-line.entity.js';
+import { Package } from '../../../src/catalog/entities/package.entity.js';
+import { Service } from '../../../src/catalog/entities/service.entity.js';
+import { PriceRate } from '../../../src/pricing/entities/price-rate.entity.js';
+import { TaxRate } from '../../../src/pricing/entities/tax-rate.entity.js';
+import { QuoteEntity } from '../../../src/quotes/entities/quote.entity.js';
+import { QuoteLineEntity } from '../../../src/quotes/entities/quote-line.entity.js';
 import {
   QuoteLineSource,
   QuoteLineType,
   QuoteStatus,
   QuoteType,
-} from '../../../src/modules/quotes/quote.enums.js';
+} from '../../../src/quotes/quote.enums.js';
 import { OrderStatusHistoryEntity } from '../../../src/orders/entities/order-status-history.entity.js';
 import { OrdersService } from '../../../src/orders/services/orders.service.js';
 import { OrdersAuditAdapter } from '../../../src/orders/adapters/audit.adapter.js';

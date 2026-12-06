@@ -36,15 +36,15 @@ import { seedServices } from '../../src/database/seeds/services.seed.js';
 import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
 import { AreasService } from '../../src/geography/services/areas.service.js';
 import { IdempotencyKeyEntity } from '../../src/idempotency/idempotency-key.entity.js';
-import { Service } from '../../src/modules/catalog/entities/service.entity.js';
-import { QuoteLineEntity } from '../../src/modules/quotes/entities/quote-line.entity.js';
-import { QuoteEntity } from '../../src/modules/quotes/entities/quote.entity.js';
+import { Service } from '../../src/catalog/entities/service.entity.js';
+import { QuoteLineEntity } from '../../src/quotes/entities/quote-line.entity.js';
+import { QuoteEntity } from '../../src/quotes/entities/quote.entity.js';
 import {
   QuoteLineSource,
   QuoteLineType,
   QuoteStatus,
   QuoteType,
-} from '../../src/modules/quotes/quote.enums.js';
+} from '../../src/quotes/quote.enums.js';
 import { OrderEntity } from '../../src/orders/entities/order.entity.js';
 import { OrderStatus } from '../../src/orders/enums/order-status.enum.js';
 import { OtpService } from '../../src/otp/otp.service.js';

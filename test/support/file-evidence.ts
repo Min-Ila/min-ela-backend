@@ -1,5 +1,5 @@
-import { FileReconcileState } from '../../src/modules/files/enums/file-reconcile-state.enum.js';
-import type { FilePublicationAuthority } from '../../src/modules/files/services/file-publication-policy.js';
+import { FileReconcileState } from '../../src/files/enums/file-reconcile-state.enum.js';
+import type { FilePublicationAuthority } from '../../src/files/services/file-publication-policy.js';
 
 export const legacyFileEvidence = {
   providerAssetId: null,

@@ -3,7 +3,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { GeographyModule } from '../geography/geography.module.js';
-import { CatalogModule } from '../modules/catalog/catalog.module.js';
+import { CatalogModule } from '../catalog/catalog.module.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { RolesModule } from '../roles/roles.module.js';

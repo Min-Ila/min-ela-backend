@@ -23,7 +23,7 @@ import { AuditService } from '../../../src/audit/audit.service.js';
 import {
   CatalogAuditAdapter,
   type CatalogAuditChange,
-} from '../../../src/modules/catalog/catalog-audit.adapter.js';
+} from '../../../src/catalog/catalog-audit.adapter.js';
 import { RoleCode } from '../../../src/roles/role-code.enum.js';
 import { UserStatus } from '../../../src/users/user-status.enum.js';
 

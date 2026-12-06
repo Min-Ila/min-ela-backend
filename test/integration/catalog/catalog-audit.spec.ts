@@ -1,6 +1,6 @@
 import { GeographyAccessService } from '../../../src/geography/services/geography-access.service.js';
 import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
-import { FileWorkflow } from '../../../src/modules/files/services/file-workflow.service.js';
+import { FileWorkflow } from '../../../src/files/services/file-workflow.service.js';
 import { randomUUID } from 'node:crypto';
 import type { DataSource, EntityManager } from 'typeorm';
 import {
@@ -25,23 +25,23 @@ import { StaffSessionRevalidator } from '../../../src/auth/staff-session-revalid
 import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
 import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
 import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { CatalogAuditAdapter } from '../../../src/modules/catalog/catalog-audit.adapter.js';
-import { CatalogImagesService } from '../../../src/modules/catalog/catalog-images.service.js';
+import { CatalogAuditAdapter } from '../../../src/catalog/catalog-audit.adapter.js';
+import { CatalogImagesService } from '../../../src/catalog/catalog-images.service.js';
 import {
   CatalogAccessService,
   type CatalogMutationContext,
-} from '../../../src/modules/catalog/controllers/admin-catalog.guard.js';
-import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
-import { ServiceComponent } from '../../../src/modules/catalog/entities/service-component.entity.js';
-import { Service } from '../../../src/modules/catalog/entities/service.entity.js';
-import { PackagesService } from '../../../src/modules/catalog/packages.service.js';
-import { ServiceComponentsService } from '../../../src/modules/catalog/service-components.service.js';
-import { ServicesService } from '../../../src/modules/catalog/services.service.js';
-import { CatalogImagePurpose } from '../../../src/modules/files/constants/catalog-image-policy.js';
-import { FileEntity } from '../../../src/modules/files/entities/file.entity.js';
-import { FileStatus } from '../../../src/modules/files/enums/file-status.enum.js';
-import type { CloudinaryStorageService } from '../../../src/modules/files/services/cloudinary-storage.service.js';
-import { FilesService } from '../../../src/modules/files/services/files.service.js';
+} from '../../../src/catalog/controllers/admin-catalog.guard.js';
+import { Package } from '../../../src/catalog/entities/package.entity.js';
+import { ServiceComponent } from '../../../src/catalog/entities/service-component.entity.js';
+import { Service } from '../../../src/catalog/entities/service.entity.js';
+import { PackagesService } from '../../../src/catalog/packages.service.js';
+import { ServiceComponentsService } from '../../../src/catalog/service-components.service.js';
+import { ServicesService } from '../../../src/catalog/services.service.js';
+import { CatalogImagePurpose } from '../../../src/files/constants/catalog-image-policy.js';
+import { FileEntity } from '../../../src/files/entities/file.entity.js';
+import { FileStatus } from '../../../src/files/enums/file-status.enum.js';
+import type { CloudinaryStorageService } from '../../../src/files/services/cloudinary-storage.service.js';
+import { FilesService } from '../../../src/files/services/files.service.js';
 import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
 import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
 import { RoleCode } from '../../../src/roles/role-code.enum.js';

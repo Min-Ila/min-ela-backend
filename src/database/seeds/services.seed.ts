@@ -1,7 +1,7 @@
 import type { EntityManager } from 'typeorm';
 
-import { ServiceSlug } from '../../modules/catalog/constants/service-components-by-slug.js';
-import { Service } from '../../modules/catalog/entities/service.entity.js';
+import { ServiceSlug } from '../../catalog/constants/service-components-by-slug.js';
+import { Service } from '../../catalog/entities/service.entity.js';
 
 const services = [
   {

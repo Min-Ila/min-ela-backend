@@ -147,7 +147,7 @@ Quotes never reads or writes Orders entities directly.
 
 The opt-in development customer flow now supports Furniture Moving inspection
 requests through the existing final quote and booking operations. See
-[assessment request](../modules/assessments/README.md) for the transition,
+[assessment request](../assessments/README.md) for the transition,
 frontend instructions and safety boundaries.
 
 ## Optional box count calculator (CUS-022)
@@ -185,7 +185,7 @@ and CUS-026 timeline read the committed states without causing mutations.
 Customer responses omit internal execution marker, actors and reasons.
 The demo storage milestone is a read-only projection while the flag is
 enabled. Actual storage fields and financial records remain untouched.
-See [booking](../modules/booking/README.md#t08--isolated-development-order-execution).
+See [booking](../booking/README.md#t08--isolated-development-order-execution).
 
 
 ## T09 — completion evaluation in the isolated demo

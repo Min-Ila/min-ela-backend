@@ -3,7 +3,7 @@ import { HttpStatus } from '@nestjs/common';
 
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { ElevatorType } from '../../geography/constants/address.enums.js';
-import { ServiceSlug } from '../../modules/catalog/constants/service-components-by-slug.js';
+import { ServiceSlug } from '../../catalog/constants/service-components-by-slug.js';
 import type {
   DraftAddressSelectionResponseDto,
   DraftDetailsResponseDto,

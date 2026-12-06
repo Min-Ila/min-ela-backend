@@ -42,7 +42,7 @@ PostgreSQL stores durable application records, audit events and idempotency stat
 | Path                                               | Contents                                                                                             |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [`src/`](src/)                                     | Application bootstrap, feature modules and shared providers                                          |
-| [`src/modules/`](src/modules/)                     | Catalog and Files features                                                                           |
+| [`src/catalog/`](src/catalog/), [`src/files/`](src/files/) | Catalog and Files features |
 | [`src/database/`](src/database/)                   | TypeORM configuration, migrations and seeds                                                          |
 | [`test/`](test/)                                   | Unit, integration, HTTP end-to-end and smoke diagnostics. Feature unit specs also live under `src/`. |
 | [`.github/workflows/`](.github/workflows/)         | Backend CI configuration                                                                             |

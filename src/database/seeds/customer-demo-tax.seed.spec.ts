@@ -1,7 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 import { seedCustomerDemoTax } from './customer-demo-tax.seed.js';
-import { TaxRate } from '../../modules/pricing/entities/tax-rate.entity.js';
+import { TaxRate } from '../../pricing/entities/tax-rate.entity.js';
 import { DEMO_SERVICE_TAX_CODE } from '../../demo/demo-tax-fixture.js';
 
 function setup() {

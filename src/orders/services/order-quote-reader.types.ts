@@ -1,4 +1,4 @@
-import type { ServiceComponentCode } from '../../modules/catalog/constants/service-component-code.js';
+import type { ServiceComponentCode } from '../../catalog/constants/service-component-code.js';
 import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 import type { PermissionRegistry } from '../../permissions/permission-registry.js';
 import type { OrderStatus } from '../enums/order-status.enum.js';

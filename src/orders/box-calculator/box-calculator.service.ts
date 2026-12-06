@@ -1,8 +1,8 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
 import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
-import { CatalogReader } from '../../modules/catalog/catalog-reader.js';
-import { ServiceSlug } from '../../modules/catalog/constants/service-components-by-slug.js';
+import { CatalogReader } from '../../catalog/catalog-reader.js';
+import { ServiceSlug } from '../../catalog/constants/service-components-by-slug.js';
 import type {
   BoxCalculatorEstimateDto,
   BoxCalculatorInputDto,

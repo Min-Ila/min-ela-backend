@@ -23,8 +23,8 @@ import { IdempotencyService } from '../../../src/idempotency/idempotency.service
 import { InternalStaffReceipts } from '../../../src/idempotency/internal-staff-receipts.js';
 import { WarehouseEntity } from '../../../src/inventory/entities/warehouse.entity.js';
 import { WarehouseReferences } from '../../../src/inventory/warehouse-references.service.js';
-import { FileEntity } from '../../../src/modules/files/entities/file.entity.js';
-import { FileStatus } from '../../../src/modules/files/enums/file-status.enum.js';
+import { FileEntity } from '../../../src/files/entities/file.entity.js';
+import { FileStatus } from '../../../src/files/enums/file-status.enum.js';
 import { RoleEntity } from '../../../src/roles/role.entity.js';
 import { RoleCode } from '../../../src/roles/role-code.enum.js';
 import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';

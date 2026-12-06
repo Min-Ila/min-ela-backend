@@ -1,12 +1,12 @@
 import type { EntityManager } from 'typeorm';
 
-import { CatalogReader } from '../../modules/catalog/catalog-reader.js';
-import { ServiceSlug } from '../../modules/catalog/constants/service-components-by-slug.js';
-import { Package, PackagePropertyCategory } from '../../modules/catalog/entities/package.entity.js';
-import { Service } from '../../modules/catalog/entities/service.entity.js';
-import { PriceRate } from '../../modules/pricing/entities/price-rate.entity.js';
-import { PricingRateCompatibility } from '../../modules/pricing/pricing-rate-compatibility.js';
-import { RATE_REGISTRY, SUPPORTED_CURRENCY, type RateType } from '../../modules/pricing/rate-registry.js';
+import { CatalogReader } from '../../catalog/catalog-reader.js';
+import { ServiceSlug } from '../../catalog/constants/service-components-by-slug.js';
+import { Package, PackagePropertyCategory } from '../../catalog/entities/package.entity.js';
+import { Service } from '../../catalog/entities/service.entity.js';
+import { PriceRate } from '../../pricing/entities/price-rate.entity.js';
+import { PricingRateCompatibility } from '../../pricing/pricing-rate-compatibility.js';
+import { RATE_REGISTRY, SUPPORTED_CURRENCY, type RateType } from '../../pricing/rate-registry.js';
 
 const reason = 'Development pricing fixtures (MVP addendum 2026-12-04)';
 const packageFixtures = [

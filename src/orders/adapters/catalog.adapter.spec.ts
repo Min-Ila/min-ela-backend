@@ -1,12 +1,12 @@
 import 'reflect-metadata';
 import type { EntityManager } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
-import { CatalogReader } from '../../modules/catalog/catalog-reader.js';
+import { CatalogReader } from '../../catalog/catalog-reader.js';
 import {
   Package,
   PackagePropertyCategory,
-} from '../../modules/catalog/entities/package.entity.js';
-import { Service } from '../../modules/catalog/entities/service.entity.js';
+} from '../../catalog/entities/package.entity.js';
+import { Service } from '../../catalog/entities/service.entity.js';
 import { OrdersCatalogAdapter } from './catalog.adapter.js';
 import { getStopPlan } from '../services/draft-stops.js';
 import {

@@ -1,6 +1,6 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { DemoCustomerFlowModule } from '../../demo/demo-customer-flow.module.js';
-import { CatalogModule } from '../../modules/catalog/catalog.module.js';
+import { CatalogModule } from '../../catalog/catalog.module.js';
 import { BoxCalculatorController } from './box-calculator.controller.js';
 import { BoxCalculatorService } from './box-calculator.service.js';
 

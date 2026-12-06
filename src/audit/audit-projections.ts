@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { RoleCode } from '../roles/role-code.enum.js';
 import { UserStatus } from '../users/user-status.enum.js';
 import { WorkflowActorType } from './audit-log.entity.js';
-import { CatalogImagePurpose } from '../modules/files/constants/catalog-image-policy.js';
+import { CatalogImagePurpose } from '../files/constants/catalog-image-policy.js';
 import {
   draftAudit,
   orderQuoteIssuedAudit,

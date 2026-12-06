@@ -12,7 +12,7 @@ flowchart TB
   %% origin/develop @ 660147d   ·   PostgreSQL grants, request authorization and endpoint availability
   %% Evidence: src/database/migrations/{1796043094837-CreateRbacTables,1796044423932-SeedRoles,1796052802842-SeedPermissions,1796071285071-CreateUsersTable}.ts
   %% Runtime: src/auth/{auth.module,access.guard,access-policy,jwt-auth.guard,jwt-verification.service}.ts
-  %% Route wiring: src/app.module.ts, src/geography/controllers, src/modules/{catalog,files}/controllers, src/users and src/customer.
+  %% Route wiring: src/app.module.ts, src/geography/controllers, src/{catalog,files}/controllers, src/users and src/customer.
   subgraph auth["REQUEST AUTHORIZATION"]
     client["<b>Frontend → /v1 API</b><br/>Protected requests carry an Auth0 Bearer access token"]
     auth0["<b>Auth0</b><br/>Universal Login · Authorization Code + PKCE<br/>Issues access tokens and publishes JWKS"]

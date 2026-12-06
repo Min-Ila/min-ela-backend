@@ -10,18 +10,18 @@ import { RedisModule } from './redis/redis.module.js';
 import { CustomerModule } from './customer/customer.module.js';
 import { GeographyModule } from './geography/geography.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
-import { CatalogModule } from './modules/catalog/catalog.module.js';
-import { FilesModule } from './modules/files/files.module.js';
+import { CatalogModule } from './catalog/catalog.module.js';
+import { FilesModule } from './files/files.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { StaffOnboardingModule } from './staff-onboarding/bootstrap.service.js';
-import { PricingModule } from './modules/pricing/pricing.module.js';
+import { PricingModule } from './pricing/pricing.module.js';
 import { BoxCalculatorModule } from './orders/box-calculator/box-calculator.module.js';
 import { OrdersModule } from './orders/orders.module.js';
-import { QuotesModule } from './modules/quotes/quotes.module.js';
+import { QuotesModule } from './quotes/quotes.module.js';
 import { isDemoCustomerFlowEnabled } from './demo/demo-customer-flow.policy.js';
-import { AssessmentsModule } from './modules/assessments/assessments.module.js';
-import { BookingModule } from './modules/booking/booking.module.js';
-import { SchedulingModule } from './modules/scheduling/scheduling.module.js';
+import { AssessmentsModule } from './assessments/assessments.module.js';
+import { BookingModule } from './booking/booking.module.js';
+import { SchedulingModule } from './scheduling/scheduling.module.js';
 
 const rootConfig = ConfigModule.forRoot({
   isGlobal: true,

@@ -21,30 +21,30 @@ import { seedServices } from '../../../src/database/seeds/services.seed.js';
 import { IdempotencyKeyEntity } from '../../../src/idempotency/idempotency-key.entity.js';
 import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
 import { DeliveryZone } from '../../../src/geography/entities/delivery-zone.entity.js';
-import { PriceRate } from '../../../src/modules/pricing/entities/price-rate.entity.js';
-import { TaxRate } from '../../../src/modules/pricing/entities/tax-rate.entity.js';
-import { PRICING_UNITS } from '../../../src/modules/pricing/rate-registry.js';
-import { QuoteEntity } from '../../../src/modules/quotes/entities/quote.entity.js';
-import { QuoteLineEntity } from '../../../src/modules/quotes/entities/quote-line.entity.js';
+import { PriceRate } from '../../../src/pricing/entities/price-rate.entity.js';
+import { TaxRate } from '../../../src/pricing/entities/tax-rate.entity.js';
+import { PRICING_UNITS } from '../../../src/pricing/rate-registry.js';
+import { QuoteEntity } from '../../../src/quotes/entities/quote.entity.js';
+import { QuoteLineEntity } from '../../../src/quotes/entities/quote-line.entity.js';
 import {
   QuoteLineSource,
   QuoteLineType,
   QuoteType,
-} from '../../../src/modules/quotes/quote.enums.js';
+} from '../../../src/quotes/quote.enums.js';
 import { OrdersService } from '../../../src/orders/services/orders.service.js';
 import { OrdersCatalogAdapter } from '../../../src/orders/adapters/catalog.adapter.js';
 import { OrdersAuditAdapter } from '../../../src/orders/adapters/audit.adapter.js';
 import { OrdersDraftDeletionAdapter } from '../../../src/orders/adapters/draft-deletion.adapter.js';
 import { OrderEntity } from '../../../src/orders/entities/order.entity.js';
 import { OrderBoxDetailsEntity } from '../../../src/orders/entities/order-box-details.entity.js';
-import type { CatalogAccessService } from '../../../src/modules/catalog/controllers/admin-catalog.guard.js';
-import { CatalogAuditAdapter } from '../../../src/modules/catalog/catalog-audit.adapter.js';
-import { ServiceComponentCode } from '../../../src/modules/catalog/constants/service-component-code.js';
-import { ServiceComponent } from '../../../src/modules/catalog/entities/service-component.entity.js';
-import { ServiceComponentsService } from '../../../src/modules/catalog/service-components.service.js';
-import { CatalogReader } from '../../../src/modules/catalog/catalog-reader.js';
-import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
-import { Service } from '../../../src/modules/catalog/entities/service.entity.js';
+import type { CatalogAccessService } from '../../../src/catalog/controllers/admin-catalog.guard.js';
+import { CatalogAuditAdapter } from '../../../src/catalog/catalog-audit.adapter.js';
+import { ServiceComponentCode } from '../../../src/catalog/constants/service-component-code.js';
+import { ServiceComponent } from '../../../src/catalog/entities/service-component.entity.js';
+import { ServiceComponentsService } from '../../../src/catalog/service-components.service.js';
+import { CatalogReader } from '../../../src/catalog/catalog-reader.js';
+import { Package } from '../../../src/catalog/entities/package.entity.js';
+import { Service } from '../../../src/catalog/entities/service.entity.js';
 import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
 import { PermissionRegistry } from '../../../src/permissions/permission-registry.js';
 import { PermissionMatrix } from '../../../src/roles/permission-matrix.js';

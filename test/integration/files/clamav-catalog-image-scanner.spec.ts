@@ -6,12 +6,12 @@ import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { clamAvSettings } from '../../../src/config/env.validation.js';
-import { MAX_CATALOG_IMAGE_BYTES } from '../../../src/modules/files/constants/catalog-image-policy.js';
+import { MAX_CATALOG_IMAGE_BYTES } from '../../../src/files/constants/catalog-image-policy.js';
 import {
   CLAMAV_CATALOG_SCAN_POLICY,
   ClamAvCatalogImageScanner,
-} from '../../../src/modules/files/services/clamav-catalog-image-scanner.js';
-import { validateCatalogImage } from '../../../src/modules/files/validators/catalog-image-validation.js';
+} from '../../../src/files/services/clamav-catalog-image-scanner.js';
+import { validateCatalogImage } from '../../../src/files/validators/catalog-image-validation.js';
 
 const enabled = process.env.RUN_PRIVATE_CLAMAV_INTEGRATION === 'true';
 const mode = process.env.CLAMAV_TEST_MODE ?? 'ready';

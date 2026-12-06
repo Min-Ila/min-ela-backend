@@ -1,8 +1,8 @@
 import type { EntityManager } from 'typeorm';
 
-import { ServiceComponent } from '../../modules/catalog/entities/service-component.entity.js';
+import { ServiceComponent } from '../../catalog/entities/service-component.entity.js';
 
-import { ServiceComponentCode } from '../../modules/catalog/constants/service-component-code.js';
+import { ServiceComponentCode } from '../../catalog/constants/service-component-code.js';
 
 const serviceComponents = [
   {

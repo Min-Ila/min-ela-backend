@@ -37,7 +37,7 @@ import {
   STAFF_SMTP,
   type StaffSmtpTransport,
 } from '../../src/email/email.module.js';
-import { PRICING_HTTP_ADMISSION } from '../../src/modules/pricing/pricing-admin.guard.js';
+import { PRICING_HTTP_ADMISSION } from '../../src/pricing/pricing-admin.guard.js';
 import { SMS_PROVIDER } from '../../src/sms/sms.constants.js';
 import {
   BOOTSTRAP_APPROVAL_AUTHORITY,

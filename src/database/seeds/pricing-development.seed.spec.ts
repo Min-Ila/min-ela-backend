@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { ServiceSlug } from '../../modules/catalog/constants/service-components-by-slug.js';
-import { getCommercialRateRule } from '../../modules/pricing/commercial-rate-rules.js';
-import { RATE_REGISTRY } from '../../modules/pricing/rate-registry.js';
+import { ServiceSlug } from '../../catalog/constants/service-components-by-slug.js';
+import { getCommercialRateRule } from '../../pricing/commercial-rate-rules.js';
+import { RATE_REGISTRY } from '../../pricing/rate-registry.js';
 import { developmentRatePlan } from './pricing-development.seed.js';
 
 describe('development pricing fixture plan', () => {

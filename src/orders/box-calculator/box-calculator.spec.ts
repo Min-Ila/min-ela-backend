@@ -3,8 +3,8 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { describe, expect, it, vi } from 'vitest';
 import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
-import type { CatalogReader } from '../../modules/catalog/catalog-reader.js';
-import { ServiceSlug } from '../../modules/catalog/constants/service-components-by-slug.js';
+import type { CatalogReader } from '../../catalog/catalog-reader.js';
+import { ServiceSlug } from '../../catalog/constants/service-components-by-slug.js';
 import { UpdateDraftOrderDto } from '../dto/update-draft-order.dto.js';
 import { BoxCalculatorInputDto } from './box-calculator.dto.js';
 import {

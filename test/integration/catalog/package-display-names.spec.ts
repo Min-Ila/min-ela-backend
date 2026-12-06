@@ -6,8 +6,8 @@ import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
 import { seedDevelopmentPricing } from '../../../src/database/seeds/pricing-development.seed.js';
 import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
 import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
-import { PriceRate } from '../../../src/modules/pricing/entities/price-rate.entity.js';
+import { Package } from '../../../src/catalog/entities/package.entity.js';
+import { PriceRate } from '../../../src/pricing/entities/price-rate.entity.js';
 import {
   connectEmptyTestDatabase,
   migrateTestDatabase,

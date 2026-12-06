@@ -14,8 +14,8 @@ import {
 import type { Relation } from 'typeorm';
 
 import { WarehouseEntity } from '../../inventory/entities/warehouse.entity.js';
-import { Package } from '../../modules/catalog/entities/package.entity.js';
-import { Service } from '../../modules/catalog/entities/service.entity.js';
+import { Package } from '../../catalog/entities/package.entity.js';
+import { Service } from '../../catalog/entities/service.entity.js';
 import { UserEntity } from '../../users/user.entity.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 

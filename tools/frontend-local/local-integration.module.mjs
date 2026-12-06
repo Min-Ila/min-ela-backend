@@ -17,7 +17,7 @@ import {
 import { STAFF_MFA_KEYS } from '../../dist/auth/staff-security/staff-factor-envelopes.js';
 import { STAFF_AUTH0_MANAGEMENT } from '../../dist/auth0/staff-auth0.module.js';
 import { STAFF_SMTP } from '../../dist/email/email.module.js';
-import { PRICING_HTTP_ADMISSION } from '../../dist/modules/pricing/pricing-admin.guard.js';
+import { PRICING_HTTP_ADMISSION } from '../../dist/pricing/pricing-admin.guard.js';
 import { SMS_PROVIDER } from '../../dist/sms/sms.constants.js';
 import {
   BOOTSTRAP_APPROVAL_AUTHORITY,

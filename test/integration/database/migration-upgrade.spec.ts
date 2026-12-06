@@ -14,12 +14,12 @@ import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
 import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
 import { seedServices } from '../../../src/database/seeds/services.seed.js';
 import { Area } from '../../../src/geography/entities/area.entity.js';
-import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
-import { ServiceComponent } from '../../../src/modules/catalog/entities/service-component.entity.js';
-import { Service } from '../../../src/modules/catalog/entities/service.entity.js';
-import { CatalogImagePurpose } from '../../../src/modules/files/constants/catalog-image-policy.js';
-import { FileEntity } from '../../../src/modules/files/entities/file.entity.js';
-import { FileStatus } from '../../../src/modules/files/enums/file-status.enum.js';
+import { Package } from '../../../src/catalog/entities/package.entity.js';
+import { ServiceComponent } from '../../../src/catalog/entities/service-component.entity.js';
+import { Service } from '../../../src/catalog/entities/service.entity.js';
+import { CatalogImagePurpose } from '../../../src/files/constants/catalog-image-policy.js';
+import { FileEntity } from '../../../src/files/entities/file.entity.js';
+import { FileStatus } from '../../../src/files/enums/file-status.enum.js';
 import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
 import { PermissionRegistry } from '../../../src/permissions/permission-registry.js';
 import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
@@ -204,7 +204,7 @@ async function applyAndVerifyFileEvidence(db: DataSource, uploadedBy: string) {
   expect(await readOriginalColumns()).toEqual(before);
   expect(await db.showMigrations()).toBe(false);
   const { FileWorkflow } =
-    await import('../../../src/modules/files/services/file-workflow.service.js');
+    await import('../../../src/files/services/file-workflow.service.js');
   const { AuditService } = await import('../../../src/audit/audit.service.js');
   const workflow = new FileWorkflow(
     db,

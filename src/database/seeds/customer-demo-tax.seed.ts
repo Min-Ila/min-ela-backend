@@ -3,7 +3,7 @@ import {
   DEMO_SERVICE_TAX_CODE,
   DEMO_SERVICE_TAX_PERCENT,
 } from '../../demo/demo-tax-fixture.js';
-import { TaxRate } from '../../modules/pricing/entities/tax-rate.entity.js';
+import { TaxRate } from '../../pricing/entities/tax-rate.entity.js';
 
 /** Called only by the existing guarded local development seed runner. */
 export async function seedCustomerDemoTax(

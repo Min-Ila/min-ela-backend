@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CatalogImagePurpose } from '../modules/files/constants/catalog-image-policy.js';
+import { CatalogImagePurpose } from '../files/constants/catalog-image-policy.js';
 
 import { RoleCode } from '../roles/role-code.enum.js';
 import { UserStatus } from '../users/user-status.enum.js';

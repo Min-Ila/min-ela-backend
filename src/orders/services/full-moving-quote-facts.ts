@@ -1,4 +1,4 @@
-import { ServiceComponentCode as Component } from '../../modules/catalog/constants/service-component-code.js';
+import { ServiceComponentCode as Component } from '../../catalog/constants/service-component-code.js';
 import { HttpStatus } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { BusinessException } from '../../common/exceptions/business.exception.js';

@@ -3,8 +3,8 @@ import { z } from 'zod';
 import {
   PRICING_UNITS,
   RATE_REGISTRY,
-} from '../modules/pricing/rate-registry.js';
-import { QuoteStatus } from '../modules/quotes/quote.enums.js';
+} from '../pricing/rate-registry.js';
+import { QuoteStatus } from '../quotes/quote.enums.js';
 import { OrderStatus } from '../orders/enums/order-status.enum.js';
 
 const uuid = z.uuid();
