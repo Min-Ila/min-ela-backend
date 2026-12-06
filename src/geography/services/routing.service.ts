@@ -1,8 +1,8 @@
-import { HttpStatus, Injectable, Logger } from "@nestjs/common";
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 
-import { ConfigService } from "@nestjs/config";
+import { ConfigService } from '@nestjs/config';
 
-import { BusinessException } from "../../common/exceptions/business.exception.js";
+import { BusinessException } from '../../common/exceptions/business.exception.js';
 
 interface Coordinates {
   latitude: number;
@@ -39,8 +39,8 @@ export class RoutingService {
     this.assertCoordinates(delivery);
 
     const baseUrl = this.configService
-      .getOrThrow<string>("OSRM_BASE_URL")
-      .replace(/\/+$/, "");
+      .getOrThrow<string>('OSRM_BASE_URL')
+      .replace(/\/+$/, '');
 
     const coordinates =
       `${pickup.longitude},${pickup.latitude};` +
@@ -48,7 +48,7 @@ export class RoutingService {
 
     const url = new URL(
       `${baseUrl}/route/v1/driving/${coordinates}` +
-        "?overview=false&steps=false&alternatives=false&radiuses=200;200",
+        '?overview=false&steps=false&alternatives=false&radiuses=200;200',
     );
 
     for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
@@ -60,7 +60,7 @@ export class RoutingService {
       try {
         response = await fetch(url, {
           signal: AbortSignal.timeout(this.timeoutMs),
-          redirect: "error",
+          redirect: 'error',
         });
 
         if (response.status === 429 || response.status >= 500) {
@@ -74,7 +74,7 @@ export class RoutingService {
         this.logger.warn(
           `OSRM attempt ${attempt}/${this.maxAttempts} failed ` +
             `after ${Date.now() - startedAt}ms: ` +
-            (error instanceof Error ? error.message : "Unknown error"),
+            (error instanceof Error ? error.message : 'Unknown error'),
         );
 
         const permanentHttpError =
@@ -92,12 +92,12 @@ export class RoutingService {
         throw this.routingUnavailable();
       }
 
-      if (payload?.code === "NoRoute" || payload?.code === "NoSegment") {
+      if (payload?.code === 'NoRoute' || payload?.code === 'NoSegment') {
         this.logger.warn(`OSRM route rejected: ${payload.code}`);
 
         throw new BusinessException(
-          "ROUTE_NOT_FOUND",
-          "No routable road connection was found",
+          'ROUTE_NOT_FOUND',
+          'No routable road connection was found',
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       }
@@ -108,17 +108,17 @@ export class RoutingService {
 
       if (
         !response.ok ||
-        payload?.code !== "Ok" ||
-        typeof route?.distance !== "number" ||
+        payload?.code !== 'Ok' ||
+        typeof route?.distance !== 'number' ||
         !Number.isFinite(route.distance) ||
         route.distance < 0 ||
-        typeof route?.duration !== "number" ||
+        typeof route?.duration !== 'number' ||
         !Number.isFinite(route.duration) ||
         route.duration < 0
       ) {
         this.logger.error(
           `Invalid OSRM response: HTTP ${response.status}, ` +
-            `code=${payload?.code ?? "unknown"}`,
+            `code=${payload?.code ?? 'unknown'}`,
         );
 
         throw this.routingUnavailable();
@@ -145,8 +145,8 @@ export class RoutingService {
       point.longitude > 180
     ) {
       throw new BusinessException(
-        "INVALID_COORDINATES",
-        "Invalid routing coordinates",
+        'INVALID_COORDINATES',
+        'Invalid routing coordinates',
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -154,8 +154,8 @@ export class RoutingService {
 
   private routingUnavailable(): BusinessException {
     return new BusinessException(
-      "ROUTING_UNAVAILABLE",
-      "Road routing service is temporarily unavailable",
+      'ROUTING_UNAVAILABLE',
+      'Road routing service is temporarily unavailable',
       HttpStatus.SERVICE_UNAVAILABLE,
     );
   }

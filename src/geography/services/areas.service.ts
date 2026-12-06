@@ -1,30 +1,30 @@
-import { HttpStatus, Injectable } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
-import { DataSource, In, Repository } from "typeorm";
-import type { EntityManager } from "typeorm";
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, In, Repository } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 
-import { userAuditContext } from "../../audit/audit-event.js";
-import { AuditService } from "../../audit/audit.service.js";
-import { PermissionRegistry as P } from "../../permissions/permission-registry.js";
+import { userAuditContext } from '../../audit/audit-event.js';
+import { AuditService } from '../../audit/audit.service.js';
+import { PermissionRegistry as P } from '../../permissions/permission-registry.js';
 import {
   GeographyAccessService,
   type GeographyMutationContext,
-} from "./geography-access.service.js";
-import { BusinessException } from "../../common/exceptions/business.exception.js";
+} from './geography-access.service.js';
+import { BusinessException } from '../../common/exceptions/business.exception.js';
 
-import { Area } from "../entities/area.entity.js";
-import { Governorate } from "../entities/governorate.entity.js";
-import { DeliveryZone } from "../entities/delivery-zone.entity.js";
+import { Area } from '../entities/area.entity.js';
+import { Governorate } from '../entities/governorate.entity.js';
+import { DeliveryZone } from '../entities/delivery-zone.entity.js';
 
-import { AreaView } from "../dto/area-view.dto.js";
-import { AdminAreaView } from "../dto/admin-area-view.dto.js";
-import { AssignAreasToDeliveryZoneDto } from "../dto/assign-areas-to-delivery-zone.dto.js";
+import { AreaView } from '../dto/area-view.dto.js';
+import { AdminAreaView } from '../dto/admin-area-view.dto.js';
+import { AssignAreasToDeliveryZoneDto } from '../dto/assign-areas-to-delivery-zone.dto.js';
 
-import { CoverageService } from "./coverage.service.js";
-import { GeographicValidator } from "../validators/geographic.validator.js";
+import { CoverageService } from './coverage.service.js';
+import { GeographicValidator } from '../validators/geographic.validator.js';
 
-import { ResolveLocationDto } from "../dto/resolve-location.dto.js";
-import { ResolvedLocationView } from "../dto/resolved-location-view.dto.js";
+import { ResolveLocationDto } from '../dto/resolve-location.dto.js';
+import { ResolvedLocationView } from '../dto/resolved-location-view.dto.js';
 
 @Injectable()
 export class AreasService {
@@ -50,8 +50,8 @@ export class AreasService {
 
     if (!exists) {
       throw new BusinessException(
-        "GOVERNORATE_NOT_FOUND",
-        "Governorate not found",
+        'GOVERNORATE_NOT_FOUND',
+        'Governorate not found',
         HttpStatus.NOT_FOUND,
       );
     }
@@ -62,7 +62,7 @@ export class AreasService {
         governorate: true,
         deliveryZone: true,
       },
-      order: { id: "ASC" },
+      order: { id: 'ASC' },
     });
 
     return areas.map((area) =>
@@ -87,8 +87,8 @@ export class AreasService {
         deliveryZone: true,
       },
       order: {
-        governorateId: "ASC",
-        id: "ASC",
+        governorateId: 'ASC',
+        id: 'ASC',
       },
     });
 
@@ -102,7 +102,7 @@ export class AreasService {
     dto: AssignAreasToDeliveryZoneDto,
     context: GeographyMutationContext,
   ): Promise<AdminAreaView[]> {
-    return this.dataSource.transaction("READ COMMITTED", async (manager) => {
+    return this.dataSource.transaction('READ COMMITTED', async (manager) => {
       const actorId = await this.access.requireCurrentAdmin(
         manager,
         context.authentication,
@@ -119,8 +119,8 @@ export class AreasService {
 
         if (!exists) {
           throw new BusinessException(
-            "DELIVERY_ZONE_NOT_FOUND",
-            "Delivery zone not found",
+            'DELIVERY_ZONE_NOT_FOUND',
+            'Delivery zone not found',
             HttpStatus.NOT_FOUND,
           );
         }
@@ -129,8 +129,8 @@ export class AreasService {
       // Lock areas in numeric ID order, even when requests supply different orders.
       const areas = await areaRepository.find({
         where: { id: In(dto.areaIds) },
-        order: { id: "ASC" },
-        lock: { mode: "pessimistic_write" },
+        order: { id: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
       });
 
       // All requested areas must exist.
@@ -140,8 +140,8 @@ export class AreasService {
         const missingIds = dto.areaIds.filter((id) => !foundIds.has(id));
 
         throw new BusinessException(
-          "AREAS_NOT_FOUND",
-          "One or more areas were not found",
+          'AREAS_NOT_FOUND',
+          'One or more areas were not found',
           HttpStatus.NOT_FOUND,
           [{ areaIds: missingIds }],
         );
@@ -160,9 +160,9 @@ export class AreasService {
         for (const area of changedAreas) {
           await this.audit.append(manager, {
             ...userAuditContext(actorId, context.request),
-            eventCategory: "BUSINESS",
-            action: "AREA_DELIVERY_ZONE_ASSIGNMENT_CHANGED",
-            entityType: "area",
+            eventCategory: 'BUSINESS',
+            action: 'AREA_DELIVERY_ZONE_ASSIGNMENT_CHANGED',
+            entityType: 'area',
             entityId: area.id,
             beforeValue: { deliveryZoneId: area.deliveryZoneId },
             afterValue: { deliveryZoneId: dto.deliveryZoneId },
@@ -176,7 +176,7 @@ export class AreasService {
           governorate: true,
           deliveryZone: true,
         },
-        order: { id: "ASC" },
+        order: { id: 'ASC' },
       });
 
       return updatedAreas.map((area) =>
@@ -193,13 +193,13 @@ export class AreasService {
     manager?: EntityManager,
   ) {
     if (
-      typeof areaId !== "string" ||
+      typeof areaId !== 'string' ||
       !/^[1-9]\d{0,18}$/.test(areaId) ||
       BigInt(areaId) > 9223372036854775807n
     ) {
       throw new BusinessException(
-        "INVALID_AREA_ID",
-        "Invalid area ID",
+        'INVALID_AREA_ID',
+        'Invalid area ID',
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -216,8 +216,8 @@ export class AreasService {
 
     if (!area) {
       throw new BusinessException(
-        "AREA_NOT_FOUND",
-        "Area not found",
+        'AREA_NOT_FOUND',
+        'Area not found',
         HttpStatus.NOT_FOUND,
       );
     }
@@ -243,8 +243,8 @@ export class AreasService {
 
     if (!location.isCovered || location.deliveryZoneId === null) {
       throw new BusinessException(
-        "LOCATION_NOT_COVERED",
-        "Service is not available at this location",
+        'LOCATION_NOT_COVERED',
+        'Service is not available at this location',
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
@@ -262,9 +262,9 @@ export class AreasService {
     manager: EntityManager,
   ): Promise<Area | null> {
     if (!manager.queryRunner?.isTransactionActive) {
-      throw new Error("An active Geography transaction is required");
+      throw new Error('An active Geography transaction is required');
     }
-    const lock = { mode: "pessimistic_read" as const };
+    const lock = { mode: 'pessimistic_read' as const };
     const area = await manager.getRepository(Area).findOne({
       where: { id: areaId },
       lock,
@@ -276,7 +276,7 @@ export class AreasService {
       lock,
     });
     if (!governorate) {
-      throw new Error("Area governorate relation is missing");
+      throw new Error('Area governorate relation is missing');
     }
     area.governorate = governorate;
 
@@ -289,7 +289,7 @@ export class AreasService {
           });
 
     if (area.deliveryZoneId !== null && !area.deliveryZone) {
-      throw new Error("Area delivery zone relation is missing");
+      throw new Error('Area delivery zone relation is missing');
     }
     return area;
   }
@@ -304,8 +304,8 @@ export class AreasService {
 
     if (areaIds.length === 0) {
       throw new BusinessException(
-        "LOCATION_OUTSIDE_KNOWN_AREAS",
-        "Location is outside known areas",
+        'LOCATION_OUTSIDE_KNOWN_AREAS',
+        'Location is outside known areas',
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
@@ -316,13 +316,13 @@ export class AreasService {
         governorate: true,
         deliveryZone: true,
       },
-      order: { id: "ASC" },
+      order: { id: 'ASC' },
     });
 
     if (areas.length !== areaIds.length) {
       throw new BusinessException(
-        "LOCATION_DATA_INCONSISTENT",
-        "Location data is inconsistent",
+        'LOCATION_DATA_INCONSISTENT',
+        'Location data is inconsistent',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -333,8 +333,8 @@ export class AreasService {
 
     if (matches.length > 1) {
       throw new BusinessException(
-        "LOCATION_AMBIGUOUS",
-        "Location belongs to multiple areas",
+        'LOCATION_AMBIGUOUS',
+        'Location belongs to multiple areas',
         HttpStatus.CONFLICT,
         matches.map((match) => ({ ...match })),
       );

@@ -70,7 +70,10 @@ export class BookingController {
     description: 'Order, quote, price or time window changed',
   })
   @ApiUnprocessableEntityResponse({ type: OrderApiErrorResponseDto })
-  @ApiServiceUnavailableResponse({ type: OrderApiErrorResponseDto })
+  @ApiServiceUnavailableResponse({
+    type: OrderApiErrorResponseDto,
+    description: 'ROUTING_UNAVAILABLE or QUOTE_POLICY_NOT_CONFIGURED',
+  })
   accept(
     @CurrentIdentity() identity: JwtIdentity,
     @Param('orderId', ParseUUIDPipe) orderId: string,

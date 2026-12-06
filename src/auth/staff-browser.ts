@@ -89,11 +89,51 @@ export function assertStaffOrigin(
 }
 
 export function assertStaffHost(request: Request, origin: string) {
+  // Express selects the authority and protocol using the configured proxy trust.
+  // Reject ambiguous headers before using its first-value normalization.
+  for (const name of [
+    'host',
+    'x-forwarded-host',
+    'x-forwarded-proto',
+  ] as const) {
+    const value = request.headers[name];
+    if (
+      (request.headersDistinct?.[name]?.length ?? 0) > 1 ||
+      (value !== undefined && (!value || value.includes(',')))
+    )
+      throw new ForbiddenException('Invalid Staff host');
+  }
   if (
     request.protocol !== 'https' ||
-    request.host?.toLowerCase() !== new URL(origin).host
+    canonicalHttpsAuthority(request.host) !== new URL(origin).host
   )
     throw new ForbiddenException('Invalid Staff host');
+}
+
+function canonicalHttpsAuthority(authority: string | undefined) {
+  const match =
+    /^(\[[0-9a-f:.]+\]|[a-z0-9.-]{1,253})(?::([1-9][0-9]{0,4}))?$/i.exec(
+      authority ?? '',
+    );
+  if (!match) return undefined;
+  const [, hostname, port] = match;
+  if (port && Number(port) > 65535) return undefined;
+  if (
+    !hostname.startsWith('[') &&
+    hostname
+      .split('.')
+      .some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+  )
+    return undefined;
+  try {
+    const url = new URL(`https://${authority}`);
+    // Disallow URL parser aliases such as shorthand or octal IPv4.
+    if (!hostname.startsWith('[') && url.hostname !== hostname.toLowerCase())
+      return undefined;
+    return url.host;
+  } catch {
+    return undefined;
+  }
 }
 
 export function assertStaffCsrf(

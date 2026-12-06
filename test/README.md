@@ -15,7 +15,7 @@ Also run `npx --no-install tsc --noEmit`, `npm run lint`, and `npm run build`. U
 
 Redis defaults to `redis://127.0.0.1:6379/15`. Prefer a disposable Redis instance. Set `OTP_TEST_REDIS_URL` to override the port; the test only accepts loopback Redis on database 15. OTP keys use a random test namespace and cleanup only scans and removes that namespace. The HTTP limiter uses a random tag namespace and its counters expire.
 
-Start a fresh local test PostgreSQL server separate from development. Use empty databases owned and accessed by `min_ela_test`. The fixtures require an explicit loopback port other than 5432 and verify the database, owner and empty catalog before applying migrations. The integration suite checks all 35 migrations, foreign keys, concurrent uniqueness, TypeORM schema drift and the warehouse identity constraints. Two upgrade cases first apply the migration lists from the merge parents, insert fixture data and then apply the pending merged migrations.
+Start a fresh local test PostgreSQL server separate from development. Use empty databases owned and accessed by `min_ela_test`. The fixtures require an explicit loopback port other than 5432 and verify the database, owner and empty catalog before applying migrations. Integration checks compare the complete migration ledger to the source files and verify foreign keys, uniqueness, TypeORM schema drift, historical upgrades and warehouse identity constraints.
 
 The following PowerShell commands start disposable Docker services.
 
@@ -38,9 +38,11 @@ npm run test:e2e
 docker stop min-ela-test-redis min-ela-test-postgres
 ```
 
-With `POSTGRES_TEST_PORT` unset, Vitest skips the PostgreSQL cases and the database-backed HTTP suite. CI supplies the fresh databases and Redis. The database suite verifies that the test migration and entity lists match the source tree. The HTTP suite exercises the merged Nest application, checks all 69 default operations in the live OpenAPI document and Postman collection, and tests public access, address and quote ownership, quote rejection atomicity, Staff eligibility and the Admin MFA gates. It also checks IAM transaction and cleanup failures. It uses new Redis namespaces per run and removes only its own operation and OTP keys. HTTP rate keys expire on their own.
+With `POSTGRES_TEST_PORT` unset, Vitest skips the PostgreSQL cases and the database-backed HTTP suite. CI supplies the fresh databases and Redis. The database suite verifies that the test migration and entity lists match the source tree. The HTTP suite exercises the merged Nest application, checks all 70 default operations in the live OpenAPI document and Postman collection, and tests public access, address and quote ownership, quote rejection atomicity, Staff eligibility and the Admin MFA gates. It also checks IAM transaction and cleanup failures. It uses new Redis namespaces per run and removes only its own operation and OTP keys. HTTP rate keys expire on their own.
 
 Run `npm run test:e2e -- test/e2e/staff-browser.e2e-spec.ts` with the same disposable settings and an empty `min_ela_staff_browser_http_test` database for the Staff browser ceremony. The test exercises first-Admin bootstrap and an Operations invitation, the real Nest authorization path, persisted provider work and Audit, and encrypted TOTP and session records. The fixture substitutes Auth0, SMTP and SMS transports and follows the browser cookie and redirect exchange through the loopback HTTP boundary.
+
+The Customer Demo HTTP suite uses `min_ela_customer_demo_http_test`, disposable Redis and fixture Auth0 and OSRM responses. It uses persisted Catalog, Geography, Pricing, Orders, Quotes and Audit. The flow includes simulated assessment and resource confirmation.
 
 Contact tests exercise disabled flags, signed claim parsing, password regression, Google and Apple phone changes, Google email authority and freshness, token and operation binding, conflicting and concurrent confirmations, transaction rollback, ambiguous commit handling and dependency failures. OTP integration uses real Redis and fake SMS. It checks purpose isolation, the 300-second challenge and the 600-second social proof limit and earlier token deadline. The tests exercise the reserved recovery OTP purpose at the service layer. Phone Recovery is a Post-MVP workflow.
 

@@ -26,6 +26,8 @@ import {
   assessmentQuoteIssuedAudit,
   quoteRejectedAudit,
   quoteAcceptedAudit,
+  orderRecoveredForReschedulingAudit,
+  quoteWithdrawnForReschedulingAudit,
 } from './commerce-audit.js';
 import type {
   AuditChange,
@@ -714,6 +716,8 @@ const commerceAudit = z.discriminatedUnion('action', [
   assessmentQuoteIssuedAudit,
   quoteRejectedAudit,
   quoteAcceptedAudit,
+  orderRecoveredForReschedulingAudit,
+  quoteWithdrawnForReschedulingAudit,
 ]);
 
 function commerceChanges(row: DetailRow): AuditChange[] | undefined {
@@ -735,7 +739,11 @@ function commerceChanges(row: DetailRow): AuditChange[] | undefined {
         data.afterValue?.status ?? null,
       ),
     ];
-  if (data.action === 'QUOTE_REJECTED' || data.action === 'QUOTE_ACCEPTED')
+  if (
+    data.action === 'QUOTE_REJECTED' ||
+    data.action === 'QUOTE_ACCEPTED' ||
+    data.action === 'QUOTE_WITHDRAWN_FOR_RESCHEDULING'
+  )
     return [change('status', 'ACTIVE', data.afterValue.status)];
   if (
     data.action === 'QUOTE_ISSUED' ||

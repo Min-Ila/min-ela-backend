@@ -18,10 +18,16 @@ export class DraftContactDto {
   @Matches(/\S/, { message: 'contactName must not be blank' })
   contactName?: string | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true, example: '+963912345678' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '+963912345678',
+  })
   @IsOptional()
   @IsString()
-  @Matches(/^\+[1-9][0-9]{1,14}$/, { message: 'contactPhone must use E.164 format' })
+  @Matches(/^\+[1-9][0-9]{1,14}$/, {
+    message: 'contactPhone must use E.164 format',
+  })
   contactPhone?: string | null;
 }
 

@@ -5,6 +5,8 @@ Geography, Pricing, Audit and Idempotency modules, registers the quote entities,
 and mounts four Customer operations under `/v1/orders/{orderId}/quotes`.
 Customers can request, list, read or reject their own quotes. The [Orders handoff](../../FRONTEND_ORDERS_HANDOFF.md) describes the HTTP contracts.
 
+Default development issuance supports Furniture Moving Single Trip without add-ons. Customer Demo enables Box Rental, Box Rental + Moving, Full Moving and Furniture Moving consultation, plus acceptance of eligible FINAL quotes. Consultation goes through the assessment command. Customer Demo uses fixture pricing assumptions and simulated resource confirmation. Production quote issuance requires a Finance-approved policy.
+
 ## Internal integration
 
 - `QUOTE_ORDER_SOURCE` reuses the `OrderQuoteReader` exported by `OrdersModule`.
@@ -17,6 +19,12 @@ Customers can request, list, read or reject their own quotes. The [Orders handof
 - First issuance advances the order to `AWAITING_APPROVAL`. Quote lines, the
   order transition, status history, typed Audit and the issuance receipt commit
   together.
+- `OrderRecoveryController`/`OrderRecoveryService` (ORD-01) return an
+  unaccepted AWAITING_APPROVAL order whose appointment has started to DRAFT.
+  The service locks the order through `OrderQuoteReader`, then the ACTIVE
+  quote, marks that quote EXPIRED or SUPERSEDED with the
+  `QUOTE_WITHDRAWN_FOR_RESCHEDULING` audit, and lets Orders write the DRAFT
+  transition. Idempotency scope: `orders.rescheduling.recover`.
 
 The opt-in customer inspection flow runs a server-side worker that issues the
 final quote after a simulated assessment using the existing consultation Pricing

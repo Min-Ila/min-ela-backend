@@ -56,6 +56,7 @@ export const PRICE_RATE_REPLACE_SCOPE = 'pricing.rates.replace';
 export const PRICE_RATE_RETIRE_SCOPE = 'pricing.rates.retire';
 export const FURNITURE_QUOTE_ISSUE_SCOPE = 'quotes.furniture.issue';
 export const QUOTE_ACCEPT_SCOPE = 'quotes.accept';
+export const ORDER_RESCHEDULING_RECOVERY_SCOPE = 'orders.rescheduling.recover';
 
 // The original pair is shared across every OTP purpose so existing proof IDs
 // keep the same durable uniqueness guarantee after deployment.
@@ -313,7 +314,7 @@ export class IdempotencyService {
     const [batch]: { count: number }[] = await manager.query(
       `WITH expired AS (
         SELECT id FROM idempotency_keys
-        WHERE expires_at <= clock_timestamp()
+        WHERE expires_at <= statement_timestamp()
           AND ((status = 'COMPLETED' AND (
                  (actor_key LIKE 'auth0:%' AND scope = ANY($1::text[]))
                  OR (actor_key LIKE 'user:%' AND scope = ANY($2::text[]))
@@ -337,6 +338,7 @@ export class IdempotencyService {
           PRICE_RATE_RETIRE_SCOPE,
           FURNITURE_QUOTE_ISSUE_SCOPE,
           QUOTE_ACCEPT_SCOPE,
+          ORDER_RESCHEDULING_RECOVERY_SCOPE,
         ],
         userRequestScopes,
         FILE_UPLOAD_SCOPE,

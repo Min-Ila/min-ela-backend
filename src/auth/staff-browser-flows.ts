@@ -100,6 +100,12 @@ export interface BoundStaffFlow {
   state: StaffFlowState;
 }
 
+export class InvalidStaffFlow extends UnauthorizedException {
+  constructor(message = 'Staff flow is unavailable') {
+    super(message);
+  }
+}
+
 const compareAndSet = `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
 if ARGV[2] == '' then return redis.call('DEL', KEYS[1]) end
@@ -157,13 +163,41 @@ export class StaffBrowserFlows {
     if (cookie) {
       if (mode === 'unsafe')
         assertStaffCsrf(request, csrfKey, staffFlowCookie, cookie.value);
-      return this.load(cookie.value);
+      try {
+        return await this.load(cookie.value);
+      } catch (error) {
+        if (mode !== 'context' || !(error instanceof InvalidStaffFlow))
+          throw error;
+        return this.restart(response);
+      }
     }
     if (mode !== 'context')
       throw new UnauthorizedException('Staff flow is unavailable');
     const result = await this.create();
     this.sendCookie(response, result);
     return result;
+  }
+
+  async restart(response: Response, invalidated?: BoundStaffFlow) {
+    if (invalidated) {
+      const removed = await this.operation(() =>
+        this.redis
+          .getClient()
+          .eval(
+            compareAndSet,
+            1,
+            this.key(invalidated.state.id),
+            invalidated.serialized,
+            '',
+          ),
+      );
+      if (removed !== 1)
+        throw new UnauthorizedException('Staff flow has changed');
+    }
+    const flow = await this.create();
+    response.clearCookie(staffFlowCookie, staffCookieOptions);
+    this.sendCookie(response, flow);
+    return flow;
   }
 
   csrf(flow: BoundStaffFlow) {
@@ -207,27 +241,37 @@ export class StaffBrowserFlows {
   }
 
   private async load(credential: string): Promise<BoundStaffFlow> {
-    const { id } = parseStaffCredential(credential);
+    let id: string;
+    try {
+      ({ id } = parseStaffCredential(credential));
+    } catch (error) {
+      if (!(error instanceof UnauthorizedException)) throw error;
+      throw new InvalidStaffFlow();
+    }
     const serialized = await this.operation(() =>
       this.redis.getClient().get(this.key(id)),
     );
-    if (!serialized)
-      throw new UnauthorizedException('Staff flow is unavailable');
+    if (serialized === null) throw new InvalidStaffFlow();
+    let decoded: unknown;
     try {
-      const state = staffFlowState.parse(JSON.parse(serialized));
-      if (
-        state.id === id &&
-        state.expiresAt > Date.now() &&
-        timingSafeEqual(
-          Buffer.from(state.digest, 'ascii'),
-          Buffer.from(browserDigest(credential), 'ascii'),
-        )
-      )
-        return { credential, state, serialized };
-    } catch {
-      // Invalid persisted context is treated as unavailable.
+      decoded = JSON.parse(serialized);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new InvalidStaffFlow();
     }
-    throw new UnauthorizedException('Staff flow is unavailable');
+    const parsed = staffFlowState.safeParse(decoded);
+    if (!parsed.success) throw new InvalidStaffFlow();
+    const state = parsed.data;
+    if (
+      state.id !== id ||
+      state.expiresAt <= Date.now() ||
+      !timingSafeEqual(
+        Buffer.from(state.digest, 'ascii'),
+        Buffer.from(browserDigest(credential), 'ascii'),
+      )
+    )
+      throw new InvalidStaffFlow();
+    return { credential, state, serialized };
   }
 
   private async create(): Promise<BoundStaffFlow> {

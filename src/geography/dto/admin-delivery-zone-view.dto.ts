@@ -1,12 +1,12 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty } from '@nestjs/swagger';
 
-import type { DeliveryZone } from "../entities/delivery-zone.entity.js";
+import type { DeliveryZone } from '../entities/delivery-zone.entity.js';
 
 export class AdminDeliveryZoneView {
   @ApiProperty({ example: 1 })
   id!: number;
 
-  @ApiProperty({ example: "دمشق المركزية" })
+  @ApiProperty({ example: 'دمشق المركزية' })
   name!: string;
 
   @ApiProperty({ example: false })

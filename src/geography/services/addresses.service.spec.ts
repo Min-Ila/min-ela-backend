@@ -1,33 +1,33 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { HttpStatus } from "@nestjs/common";
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpStatus } from '@nestjs/common';
 import {
   DataSource,
   EntityManager,
   QueryFailedError,
   Repository,
-} from "typeorm";
+} from 'typeorm';
 
-import { BusinessException } from "../../common/exceptions/business.exception.js";
+import { BusinessException } from '../../common/exceptions/business.exception.js';
 
-import { Address } from "../entities/address.entity.js";
-import { Area } from "../entities/area.entity.js";
-import { Governorate } from "../entities/governorate.entity.js";
-import { DeliveryZone } from "../entities/delivery-zone.entity.js";
+import { Address } from '../entities/address.entity.js';
+import { Area } from '../entities/area.entity.js';
+import { Governorate } from '../entities/governorate.entity.js';
+import { DeliveryZone } from '../entities/delivery-zone.entity.js';
 
-import { ElevatorType, PropertyType } from "../constants/address.enums.js";
+import { ElevatorType, PropertyType } from '../constants/address.enums.js';
 
-import { CreateAddressDto } from "../dto/create-address.dto.js";
+import { CreateAddressDto } from '../dto/create-address.dto.js';
 
-import { AddressesService } from "./addresses.service.js";
-import type { AreasService } from "./areas.service.js";
-import { CoverageService } from "./coverage.service.js";
+import { AddressesService } from './addresses.service.js';
+import type { AreasService } from './areas.service.js';
+import { CoverageService } from './coverage.service.js';
 
-describe("AddressesService", () => {
+describe('AddressesService', () => {
   let service: AddressesService;
 
-  const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
-  const addressId = "11111111-1111-4111-8111-111111111111";
+  const addressId = '11111111-1111-4111-8111-111111111111';
 
   const addressRepository = {
     find: vi.fn(),
@@ -50,16 +50,16 @@ describe("AddressesService", () => {
   );
 
   const createDto: CreateAddressDto = {
-    areaId: "1",
-    label: "المنزل",
-    addressLine: "الشارع الرئيسي",
-    building: "بناء 10",
+    areaId: '1',
+    label: 'المنزل',
+    addressLine: 'الشارع الرئيسي',
+    building: 'بناء 10',
     floorNo: 2,
     elevatorType: ElevatorType.PASSENGER,
     propertyType: PropertyType.APARTMENT,
     latitude: 33.513807,
     longitude: 36.276528,
-    accessNotes: "بجانب الصيدلية",
+    accessNotes: 'بجانب الصيدلية',
   };
 
   function makeAddress(
@@ -68,19 +68,19 @@ describe("AddressesService", () => {
   ): Address {
     const governorate = Object.assign(new Governorate(), {
       id: 1,
-      name: "دمشق",
+      name: 'دمشق',
       isActive: true,
     });
 
     const deliveryZone = Object.assign(new DeliveryZone(), {
       id: 7,
-      name: "Test Zone",
+      name: 'Test Zone',
       isServiceable: covered,
     });
 
     const area = Object.assign(new Area(), {
-      id: "1",
-      name: "المزة",
+      id: '1',
+      name: 'المزة',
       governorateId: 1,
       governorate,
       deliveryZoneId: 7,
@@ -112,7 +112,7 @@ describe("AddressesService", () => {
     );
 
     areasService.validateLocation.mockResolvedValue({
-      areaId: "1",
+      areaId: '1',
       governorateId: 1,
       deliveryZoneId: 7,
       isCovered: true,
@@ -128,7 +128,7 @@ describe("AddressesService", () => {
 
   // Read addresses
 
-  it("returns only addresses belonging to the current user", async () => {
+  it('returns only addresses belonging to the current user', async () => {
     addressRepository.find.mockResolvedValue([makeAddress()]);
 
     const result = await service.findAll(userId);
@@ -142,12 +142,12 @@ describe("AddressesService", () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
       id: addressId,
-      areaId: "1",
+      areaId: '1',
       isCovered: true,
     });
   });
 
-  it("returns an owned address", async () => {
+  it('returns an owned address', async () => {
     addressRepository.findOne.mockResolvedValue(makeAddress());
 
     const result = await service.findOne(userId, addressId);
@@ -159,29 +159,29 @@ describe("AddressesService", () => {
     );
 
     expect(result.id).toBe(addressId);
-    expect(result).not.toHaveProperty("userId");
-    expect(result).not.toHaveProperty("deliveryZoneId");
+    expect(result).not.toHaveProperty('userId');
+    expect(result).not.toHaveProperty('deliveryZoneId');
   });
 
-  it("rejects an address not owned by the user", async () => {
+  it('rejects an address not owned by the user', async () => {
     addressRepository.findOne.mockResolvedValue(null);
 
     await expect(service.findOne(userId, addressId)).rejects.toMatchObject({
-      code: "ADDRESS_NOT_FOUND",
+      code: 'ADDRESS_NOT_FOUND',
     });
   });
 
-  it("rejects a missing user identity", async () => {
-    await expect(service.findAll("")).rejects.toMatchObject({
-      code: "UNAUTHENTICATED",
+  it('rejects a missing user identity', async () => {
+    await expect(service.findAll('')).rejects.toMatchObject({
+      code: 'UNAUTHENTICATED',
     });
 
     expect(addressRepository.find).not.toHaveBeenCalled();
   });
 
-  it("rejects an invalid address ID", async () => {
-    await expect(service.findOne(userId, "invalid")).rejects.toMatchObject({
-      code: "INVALID_ADDRESS_ID",
+  it('rejects an invalid address ID', async () => {
+    await expect(service.findOne(userId, 'invalid')).rejects.toMatchObject({
+      code: 'INVALID_ADDRESS_ID',
     });
 
     expect(addressRepository.findOne).not.toHaveBeenCalled();
@@ -190,10 +190,10 @@ describe("AddressesService", () => {
   // Create addresses
 
   it.each([true, false])(
-    "creates an address when coverage is %s",
+    'creates an address when coverage is %s',
     async (isCovered) => {
       areasService.validateLocation.mockResolvedValue({
-        areaId: "1",
+        areaId: '1',
         governorateId: 1,
         deliveryZoneId: 7,
         isCovered,
@@ -212,7 +212,7 @@ describe("AddressesService", () => {
       expect(addressRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({
           userId,
-          areaId: "1",
+          areaId: '1',
         }),
       );
 
@@ -222,10 +222,10 @@ describe("AddressesService", () => {
     },
   );
 
-  it("uses the trusted user ID instead of a supplied owner", async () => {
+  it('uses the trusted user ID instead of a supplied owner', async () => {
     const maliciousDto = {
       ...createDto,
-      userId: "22222222-2222-4222-8222-222222222222",
+      userId: '22222222-2222-4222-8222-222222222222',
     };
 
     addressRepository.findOne.mockResolvedValue(makeAddress());
@@ -239,17 +239,17 @@ describe("AddressesService", () => {
     );
   });
 
-  it("rejects invalid geographic coordinates before saving", async () => {
+  it('rejects invalid geographic coordinates before saving', async () => {
     areasService.validateLocation.mockRejectedValue(
       new BusinessException(
-        "LOCATION_OUTSIDE_AREA",
-        "Location is outside the selected area",
+        'LOCATION_OUTSIDE_AREA',
+        'Location is outside the selected area',
         HttpStatus.UNPROCESSABLE_ENTITY,
       ),
     );
 
     await expect(service.create(userId, createDto)).rejects.toMatchObject({
-      code: "LOCATION_OUTSIDE_AREA",
+      code: 'LOCATION_OUTSIDE_AREA',
     });
 
     expect(addressRepository.save).not.toHaveBeenCalled();
@@ -257,7 +257,7 @@ describe("AddressesService", () => {
 
   // Update addresses
 
-  it("validates the final coordinates during partial updates", async () => {
+  it('validates the final coordinates during partial updates', async () => {
     const newLatitude = 33.514;
 
     addressRepository.findOne
@@ -278,11 +278,11 @@ describe("AddressesService", () => {
 
     expect(addressRepository.findOne).toHaveBeenNthCalledWith(1, {
       where: { id: addressId, userId },
-      lock: { mode: "pessimistic_write" },
+      lock: { mode: 'pessimistic_write' },
     });
 
     expect(areasService.validateLocation).toHaveBeenCalledWith(
-      "1",
+      '1',
       newLatitude,
       createDto.longitude,
     );
@@ -304,10 +304,10 @@ describe("AddressesService", () => {
 
     await expect(
       service.update(userId, addressId, {
-        label: "المكتب",
+        label: 'المكتب',
       }),
     ).rejects.toMatchObject({
-      code: "ADDRESS_NOT_FOUND",
+      code: 'ADDRESS_NOT_FOUND',
     });
 
     expect(areasService.validateLocation).not.toHaveBeenCalled();
@@ -315,13 +315,13 @@ describe("AddressesService", () => {
     expect(addressRepository.save).not.toHaveBeenCalled();
   });
 
-  it("does not save an invalid location update", async () => {
+  it('does not save an invalid location update', async () => {
     addressRepository.findOne.mockResolvedValue(makeAddress());
 
     areasService.validateLocation.mockRejectedValue(
       new BusinessException(
-        "LOCATION_OUTSIDE_AREA",
-        "Location is outside the selected area",
+        'LOCATION_OUTSIDE_AREA',
+        'Location is outside the selected area',
         HttpStatus.UNPROCESSABLE_ENTITY,
       ),
     );
@@ -331,7 +331,7 @@ describe("AddressesService", () => {
         latitude: 0,
       }),
     ).rejects.toMatchObject({
-      code: "LOCATION_OUTSIDE_AREA",
+      code: 'LOCATION_OUTSIDE_AREA',
     });
 
     expect(addressRepository.save).not.toHaveBeenCalled();
@@ -339,7 +339,7 @@ describe("AddressesService", () => {
 
   // Delete addresses
 
-  it("deletes only an address owned by the user", async () => {
+  it('deletes only an address owned by the user', async () => {
     addressRepository.delete.mockResolvedValue({
       affected: 1,
     });
@@ -352,29 +352,29 @@ describe("AddressesService", () => {
     });
   });
 
-  it("rejects deletion of an address not owned by the user", async () => {
+  it('rejects deletion of an address not owned by the user', async () => {
     addressRepository.delete.mockResolvedValue({
       affected: 0,
     });
 
     await expect(service.remove(userId, addressId)).rejects.toMatchObject({
-      code: "ADDRESS_NOT_FOUND",
+      code: 'ADDRESS_NOT_FOUND',
     });
   });
 
-  it("rejects deletion when the address is referenced", async () => {
+  it('rejects deletion when the address is referenced', async () => {
     const error = new QueryFailedError(
-      "DELETE FROM addresses",
+      'DELETE FROM addresses',
       [],
-      Object.assign(new Error("Foreign key violation"), {
-        code: "23503",
+      Object.assign(new Error('Foreign key violation'), {
+        code: '23503',
       }),
     );
 
     addressRepository.delete.mockRejectedValue(error);
 
     await expect(service.remove(userId, addressId)).rejects.toMatchObject({
-      code: "ADDRESS_IN_USE",
+      code: 'ADDRESS_IN_USE',
     });
   });
 });

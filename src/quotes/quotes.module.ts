@@ -16,7 +16,9 @@ import {
   QUOTE_ORDER_SOURCE,
 } from './furniture-quote.contract.js';
 import { FurnitureQuoteIssuance } from './furniture-quote-issuance.js';
+import { OrderRecoveryController } from './controllers/order-recovery.controller.js';
 import { QuotesController } from './controllers/quotes.controller.js';
+import { OrderRecoveryService } from './services/order-recovery.service.js';
 import { QuotesService } from './services/quotes.service.js';
 
 @Module({
@@ -29,10 +31,11 @@ import { QuotesService } from './services/quotes.service.js';
     DemoCustomerFlowModule,
     IdempotencyModule,
   ],
-  controllers: [QuotesController],
+  controllers: [QuotesController, OrderRecoveryController],
   providers: [
     FurnitureQuoteIssuance,
     QuotesService,
+    OrderRecoveryService,
     {
       provide: QUOTE_ORDER_SOURCE,
       useExisting: OrderQuoteReader,

@@ -71,6 +71,16 @@ export class OrdersAuditAdapter implements OrderAuditPort {
       });
       return;
     }
+    if (event.action === 'ORDER_RECOVERED_FOR_RESCHEDULING') {
+      await this.audit.append(manager, {
+        ...context,
+        action: event.action,
+        entityId: event.after.id,
+        beforeValue: event.before,
+        afterValue: event.after,
+      });
+      return;
+    }
     if (event.action === 'ORDER_CONFIRMED') {
       await this.audit.append(manager, {
         ...context,

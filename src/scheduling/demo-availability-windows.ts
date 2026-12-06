@@ -1,5 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
 import { BusinessException } from '../common/exceptions/business.exception.js';
+import { isFutureBookableWindow } from '../common/time/bookable-window.js';
 import {
   type AvailabilityWindowView,
   AvailabilityPhase,
@@ -62,5 +63,5 @@ export function demoWindowsForDate(
       startAt: `${date}T${start}+03:00`,
       endAt: `${date}T${end}+03:00`,
     }))
-    .filter((window) => Date.parse(window.startAt) >= now.getTime());
+    .filter((window) => isFutureBookableWindow(window, now));
 }

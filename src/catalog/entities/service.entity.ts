@@ -14,14 +14,8 @@ import type { Relation } from 'typeorm';
 import { FileEntity } from '../../files/entities/file.entity.js';
 
 @Entity('services')
-@Check(
-  'chk_services_slug',
-  `"slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`,
-)
-@Check(
-  'chk_services_display_order',
-  '"display_order" >= 0',
-)
+@Check('chk_services_slug', `"slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`)
+@Check('chk_services_display_order', '"display_order" >= 0')
 @Index('idx_services_image_file_id', ['imageFileId'])
 export class Service {
   @PrimaryGeneratedColumn('identity', {

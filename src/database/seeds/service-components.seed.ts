@@ -9,13 +9,15 @@ const serviceComponents = [
     code: ServiceComponentCode.BOX_RENTAL,
     nameAr: 'استئجار الصناديق',
     nameEn: 'Box Rental',
-    description: 'توفير صناديق لنقل وتعبئة الأغراض خلال مدة التأجير المتفق عليها.',
+    description:
+      'توفير صناديق لنقل وتعبئة الأغراض خلال مدة التأجير المتفق عليها.',
   },
   {
     code: ServiceComponentCode.TRANSPORTATION,
     nameAr: 'النقل',
     nameEn: 'Transportation',
-    description: 'نقل الأغراض أو الصناديق أو الأثاث حسب نطاق الخدمة المتفق عليه.',
+    description:
+      'نقل الأغراض أو الصناديق أو الأثاث حسب نطاق الخدمة المتفق عليه.',
   },
   {
     code: ServiceComponentCode.PACKING,

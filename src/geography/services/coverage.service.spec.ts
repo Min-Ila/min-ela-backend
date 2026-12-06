@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from 'vitest';
 
-import { CoverageService } from "./coverage.service.js";
-import { Governorate } from "../entities/governorate.entity.js";
-import { DeliveryZone } from "../entities/delivery-zone.entity.js";
+import { CoverageService } from './coverage.service.js';
+import { Governorate } from '../entities/governorate.entity.js';
+import { DeliveryZone } from '../entities/delivery-zone.entity.js';
 
-describe("CoverageService", () => {
+describe('CoverageService', () => {
   const service = new CoverageService();
 
   it.each([
@@ -15,7 +15,7 @@ describe("CoverageService", () => {
     { active: true, serviceable: null, expected: false },
     { active: false, serviceable: null, expected: false },
   ])(
-    "governorate=$active, zone=$serviceable => $expected",
+    'governorate=$active, zone=$serviceable => $expected',
     ({ active, serviceable, expected }) => {
       const governorate = new Governorate();
       governorate.isActive = active;

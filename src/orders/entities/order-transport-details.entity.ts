@@ -13,8 +13,14 @@ import { TransportMode } from '../enums/transport-mode.enum.js';
 import { OrderEntity } from './order.entity.js';
 
 @Entity('order_transport_details')
-@Check('CHK_order_transport_details_count', '"trip_count" IS NULL OR "trip_count" >= 1')
-@Check('CHK_order_transport_details_standard', `"transport_mode" <> 'STANDARD' OR "trip_count" IS NULL`)
+@Check(
+  'CHK_order_transport_details_count',
+  '"trip_count" IS NULL OR "trip_count" >= 1',
+)
+@Check(
+  'CHK_order_transport_details_standard',
+  `"transport_mode" <> 'STANDARD' OR "trip_count" IS NULL`,
+)
 @Check('CHK_order_transport_details_updated_at', '"updated_at" >= "created_at"')
 export class OrderTransportDetailsEntity {
   @PrimaryColumn({ name: 'order_id', type: 'uuid' })

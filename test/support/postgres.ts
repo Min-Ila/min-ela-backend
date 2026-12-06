@@ -39,6 +39,7 @@ import { CreatePricingTables1796256000001 } from '../../src/database/migrations/
 import { GrantOrderDraftDelete1796342400000 } from '../../src/database/migrations/1796342400000-GrantOrderDraftDelete.js';
 import { CreateQuotes1796342400001 } from '../../src/database/migrations/1796342400001-CreateQuotes.js';
 import { RenameDefaultPackageDisplayNames1796342400002 } from '../../src/database/migrations/1796342400002-RenameDefaultPackageDisplayNames.js';
+import { IndexIdempotencyExpiration1796342400003 } from '../../src/database/migrations/1796342400003-IndexIdempotencyExpiration.js';
 import { Address } from '../../src/geography/entities/address.entity.js';
 import { Area } from '../../src/geography/entities/area.entity.js';
 import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
@@ -146,10 +147,24 @@ export const prePackageRenameMigrations = [
   ...adminMigrations,
   ...commerceMigrations,
 ];
-export const migrations = [
+export const preIdempotencyIndexMigrations = [
   ...prePackageRenameMigrations,
   RenameDefaultPackageDisplayNames1796342400002,
 ];
+export const migrations = [
+  ...preIdempotencyIndexMigrations,
+  IndexIdempotencyExpiration1796342400003,
+];
+
+// Historical rollback cases run on isolated fixtures that predate this index.
+export async function removeExpirationIndexFromFixture(db: DataSource) {
+  await db.transaction(async (manager) => {
+    await manager.query('DROP INDEX idx_idempotency_expiration');
+    await manager.query('DELETE FROM migrations WHERE name = $1', [
+      IndexIdempotencyExpiration1796342400003.name,
+    ]);
+  });
+}
 
 export const authMigrations = [
   CreateRbacTables1796043094837,
@@ -188,6 +203,7 @@ type TestDatabase =
   | 'min_ela_batch01_security_test'
   | 'min_ela_batch02_staff_test'
   | 'min_ela_staff_browser_http_test'
+  | 'min_ela_customer_demo_http_test'
   | 'min_ela_component_grant_upgrade_test'
   | 'min_ela_file_evidence_upgrade_test'
   | 'min_ela_auth_upgrade_test'

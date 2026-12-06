@@ -1,7 +1,7 @@
 # OrdersModule (M11) — customer orders
 
 The module exposes seven authenticated, versioned customer order routes under
-`/v1/orders`: create/resume, list, details, timeline, partial update, delete and restart.
+`/v1/orders`: create/resume, list, details, timeline, partial update, delete and restart. QuotesModule adds quote routes and the ORD-01 recovery command under the same prefix.
 AppModule registers OrdersModule; the global AccessGuard and OrdersService
 enforce CUSTOMER OWN permissions and ownership. All four write commands
 require an Idempotency-Key; successful mutations, audit and replay records
@@ -128,6 +128,22 @@ quote at the current version; no duplicate status event/version increment is
 written. The legacy draft-edit and draft-only inspection methods are unchanged.
 A same-key replay performs only authorization, not another transition. All
 quote, line, order, history, audit and idempotency writes commit together.
+
+## Quoted order recovery (ORD-01)
+
+`POST /v1/orders/{orderId}/recover-for-rescheduling` is mounted by QuotesModule
+(`OrderRecoveryController`, because it also withdraws the quote) and calls the Orders-owned
+`lockForRecovery` and `markRecovered` through `OrderQuoteReader`. Only an
+unaccepted AWAITING_APPROVAL order whose saved appointment has started (any
+stop window with start <= now) is eligible. The order row is locked before the
+quote row, matching acceptance and rejection. The order keeps its id and moves
+to DRAFT at version + 1; the stop windows, pending windows and demo assessment
+are cleared and an approved consultation trip count is reset. The ACTIVE quote
+becomes EXPIRED or SUPERSEDED (never deleted), and status history
+(`APPOINTMENT_EXPIRED_RECOVERY`), typed Audit and the idempotency receipt commit
+in the same transaction. Accepted, confirmed, cancelled, completed and other
+statuses are refused with `ORDER_RECOVERY_NOT_ELIGIBLE`; no financial record is
+changed. See [FRONTEND_ORDERS_HANDOFF.md](../../FRONTEND_ORDERS_HANDOFF.md).
 The development fixture allows end-to-end issuance with the seeded illustrative
 service tax when opted in, otherwise zero tax. Production
 issuance remains closed pending Finance policy. Resource reservation and

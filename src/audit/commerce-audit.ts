@@ -148,6 +148,28 @@ export const orderConfirmedAudit = z.strictObject({
   afterValue: draft.extend({ status: z.literal(OrderStatus.CONFIRMED) }),
 });
 
+export const orderRecoveredForReschedulingAudit = z.strictObject({
+  action: z.literal('ORDER_RECOVERED_FOR_RESCHEDULING'),
+  entityType: z.literal('order'),
+  entityId: uuid,
+  beforeValue: draft.extend({
+    status: z.literal(OrderStatus.AWAITING_APPROVAL),
+  }),
+  afterValue: draft.extend({ status: z.literal(OrderStatus.DRAFT) }),
+});
+
+export const quoteWithdrawnForReschedulingAudit = z.strictObject({
+  action: z.literal('QUOTE_WITHDRAWN_FOR_RESCHEDULING'),
+  entityType: z.literal('quote'),
+  entityId: uuid,
+  beforeValue: z.strictObject({ status: z.literal(QuoteStatus.ACTIVE) }),
+  afterValue: z.strictObject({
+    quoteNo: intId,
+    status: z.enum([QuoteStatus.EXPIRED, QuoteStatus.SUPERSEDED]),
+    reason: z.literal('APPOINTMENT_EXPIRED'),
+  }),
+});
+
 export const quoteAcceptedAudit = z.strictObject({
   action: z.literal('QUOTE_ACCEPTED'),
   entityType: z.literal('quote'),

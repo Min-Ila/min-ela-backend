@@ -1303,6 +1303,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'PATCH /v1/orders/{orderId}',
         'DELETE /v1/orders/{orderId}',
         'POST /v1/orders/{orderId}/restart',
+        'POST /v1/orders/{orderId}/recover-for-rescheduling',
         'POST /v1/orders/{orderId}/quotes',
         'GET /v1/orders/{orderId}/quotes',
         'GET /v1/orders/{orderId}/quotes/{quoteId}',
@@ -1592,12 +1593,18 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       });
       const collection = `/v1/orders/${orderId}/quotes`;
       const detail = `${collection}/${quoteId}`;
-      const command = { expectedVersion: 1, reason: 'Please revise the amount.' };
+      const command = {
+        expectedVersion: 1,
+        reason: 'Please revise the amount.',
+      };
       const reject = () =>
         http().post(`${detail}/reject`).set(owner.headers).send(command);
       await http().get(detail).expect(401);
       await http().get(detail).set(other.headers).expect(404);
-      const history = await http().get(collection).set(owner.headers).expect(200);
+      const history = await http()
+        .get(collection)
+        .set(owner.headers)
+        .expect(200);
       expect(history.body).toMatchObject([
         { id: quoteId, status: QuoteStatus.ACTIVE },
       ]);
@@ -1633,7 +1640,11 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         },
       ]);
       expect(toAuditDetails(events[0]).changes).toEqual([
-        { field: 'status', before: QuoteStatus.ACTIVE, after: QuoteStatus.REJECTED },
+        {
+          field: 'status',
+          before: QuoteStatus.ACTIVE,
+          after: QuoteStatus.REJECTED,
+        },
       ]);
       expect(
         await db.manager.findOneByOrFail(OrderEntity, { id: orderId }),

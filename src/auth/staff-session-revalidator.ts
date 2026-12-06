@@ -10,6 +10,9 @@ import type { EntityManager } from 'typeorm';
 import type { Environment } from '../config/env.validation.js';
 import { WarehouseEntity } from '../inventory/entities/warehouse.entity.js';
 import { RoleCode } from '../roles/role-code.enum.js';
+import type { PermissionScope } from '../roles/permission-scope.enum.js';
+import type { RolesService } from '../roles/roles.service.js';
+import type { PermissionCode } from '../permissions/permission-registry.js';
 import { RoleEntity } from '../roles/role.entity.js';
 import { StaffProfileEntity } from '../staff-records/staff-profile.entity.js';
 import { UserEntity } from '../users/user.entity.js';
@@ -23,6 +26,25 @@ import { sessionIsLive } from './staff-security/staff-session-records.service.js
 export const STAFF_PROVIDER_PAIR = Symbol('STAFF_PROVIDER_PAIR');
 
 type StaffSession = Extract<AuthenticationContext, { kind: 'staff-session' }>;
+
+// Call after locking and accepting the actor under the owning feature's policy.
+export async function revalidateStaffGrant(
+  manager: EntityManager,
+  session: StaffSession,
+  roles: Pick<RolesService, 'lockPermissionScope'>,
+  sessions: Pick<StaffSessionRevalidator, 'assertCurrent'>,
+  permission: PermissionCode,
+  expectedScope: PermissionScope,
+) {
+  const scope = await roles.lockPermissionScope(
+    manager,
+    session.account.roleId,
+    permission,
+  );
+  if (scope !== expectedScope) return false;
+  await sessions.assertCurrent(manager, session);
+  return true;
+}
 
 @Injectable()
 export class StaffSessionRevalidator {

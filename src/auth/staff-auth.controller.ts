@@ -35,7 +35,7 @@ import {
 import type { AuthRequest } from './auth-request.interface.js';
 import { HttpRateLimiter, RateLimit } from './http-rate-limiter.js';
 import { setStaffCeremonyHeaders } from './staff-browser.js';
-import { StaffBrowserFlows } from './staff-browser-flows.js';
+import { InvalidStaffFlow, StaffBrowserFlows } from './staff-browser-flows.js';
 import { StaffInteractiveAuth } from './staff-interactive-auth.js';
 import { StaffMfaEnrollment } from './staff-mfa-enrollment.js';
 import { StaffRecoveryEnrollment } from './staff-recovery-enrollment.js';
@@ -89,7 +89,12 @@ export class StaffAuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     const flow = await this.flows.browser(request, response, 'context');
-    return this.onboarding.view(flow);
+    try {
+      return await this.onboarding.view(flow);
+    } catch (error) {
+      if (!(error instanceof InvalidStaffFlow)) throw error;
+      return this.onboarding.view(await this.flows.restart(response, flow));
+    }
   }
 
   @Post('login')

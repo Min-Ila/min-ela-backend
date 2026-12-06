@@ -184,6 +184,12 @@
       "description": "Unique key for a new draft restart command. Keep the same key and request for a retry."
     },
     {
+      "key": "orderRecoveryKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new quoted-order recovery command. Keep the same key and request for a retry."
+    },
+    {
       "key": "rateId",
       "value": "",
       "type": "string",
@@ -2932,6 +2938,38 @@
             ],
             "url": "{{baseUrl}}/v1/orders/{{orderId}}/restart",
             "description": "Explicit action only. Atomically discard and create an empty draft for the same service. 201; save the new id and version.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Recover quoted order for rescheduling",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderRecoveryKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/recover-for-rescheduling",
+            "description": "ORD-01. Only an AWAITING_APPROVAL order with no accepted quote whose saved appointment has passed. 200 with the same id, status DRAFT and the next version. The active quote can no longer be accepted. Choose new windows, then request a new quote.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",

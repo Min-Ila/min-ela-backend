@@ -13,6 +13,7 @@ import {
   migrateTestDatabase,
   migrations,
   prePackageRenameMigrations,
+  removeExpirationIndexFromFixture,
 } from '../../support/postgres.js';
 
 const existingNames = [
@@ -90,6 +91,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         await db.initialize();
         expect((await db.runMigrations()).map(({ name }) => name)).toEqual([
           RenameDefaultPackageDisplayNames1796342400002.name,
+          'IndexIdempotencyExpiration1796342400003',
         ]);
         expect(await packageNames(db)).toEqual(newNames);
         expect(await packageAttributes(db)).toEqual(attributes);
@@ -104,6 +106,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
           { code: 'HOME_SMALL' },
           { nameEn: 'Edited by Admin' },
         );
+        await removeExpirationIndexFromFixture(db);
         await db.undoLastMigration();
         expect(await packageNames(db)).toEqual(
           existingNames.map((names) =>
@@ -129,6 +132,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         expect(await packageNames(db)).toEqual(newNames);
         const attributes = await packageAttributes(db);
 
+        await removeExpirationIndexFromFixture(db);
         await db.undoLastMigration();
         expect(await packageNames(db)).toEqual(existingNames);
         expect(await packageAttributes(db)).toEqual(attributes);

@@ -11,12 +11,14 @@ import {
   orderAssessmentQuoteIssuedAudit,
   orderConfirmedAudit,
   orderDemoExecutionAudit,
+  orderRecoveredForReschedulingAudit,
   priceRateCreatedAudit,
   priceRateReplacedAudit,
   quoteIssuedAudit,
   assessmentQuoteIssuedAudit,
   quoteRejectedAudit,
   quoteAcceptedAudit,
+  quoteWithdrawnForReschedulingAudit,
 } from './commerce-audit.js';
 import {
   auditDisclosurePurposes,
@@ -175,6 +177,8 @@ const auditEventSchema = z
     assessmentQuoteIssuedAudit.extend(assessmentSystemEvent),
     quoteRejectedAudit.extend(businessEvent),
     quoteAcceptedAudit.extend(businessEvent),
+    orderRecoveredForReschedulingAudit.extend(businessEvent),
+    quoteWithdrawnForReschedulingAudit.extend(businessEvent),
     z.strictObject({
       ...securityEvent,
       ...userTarget,

@@ -18,6 +18,9 @@ export function databaseConfig(
     username: env.DB_USERNAME,
     password: env.DB_PASSWORD,
     database: env.DB_DATABASE,
+    ssl: env.DB_TLS
+      ? { rejectUnauthorized: true, ca: env.DB_TLS_CA_PEM }
+      : false,
 
     entities: [join(currentDir, '..', '**', `*.entity${extension}`)],
 

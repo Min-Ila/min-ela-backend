@@ -145,7 +145,7 @@
             }
           }
         },
-        "summary": "Check PostgreSQL and Redis readiness",
+        "summary": "Check PostgreSQL schema and Redis readiness",
         "tags": [
           "Health"
         ],
@@ -5748,7 +5748,7 @@
             }
           },
           "503": {
-            "description": "Location data or request protection is unavailable"
+            "description": "LOCATION_DATA_INCONSISTENT or RATE_LIMIT_SERVICE_UNAVAILABLE"
           }
         },
         "summary": "Resolve a map pin against public area boundaries without saving an address",
@@ -5837,7 +5837,7 @@
             "description": "LOCATION_OUTSIDE_AREA"
           },
           "503": {
-            "description": ""
+            "description": "AREA_BOUNDARY_UNAVAILABLE"
           }
         },
         "security": [
@@ -5949,7 +5949,7 @@
             "description": "LOCATION_OUTSIDE_AREA"
           },
           "503": {
-            "description": ""
+            "description": "AREA_BOUNDARY_UNAVAILABLE"
           }
         },
         "security": [
@@ -14577,6 +14577,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "BOX_CALCULATOR_UNAVAILABLE or AREA_BOUNDARY_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16252,7 +16262,7 @@
     },
     "/v1/orders/{orderId}/quotes": {
       "post": {
-        "description": "CUS-016. Requires quotes.request OWN. The backend calculates and persists the quote; the client supplies only expectedVersion. Current automatic issuance supports Furniture Moving Single Trip without add-ons.",
+        "description": "CUS-016. Requires quotes.request OWN. The client supplies only expectedVersion. The development policy supports Furniture Moving Single Trip without add-ons. Customer Demo also supports Box Rental, Box Rental + Moving, and Full Moving packages. Furniture consultation starts with assessment. Production issuance requires an approved policy.",
         "operationId": "QuotesController_issue_v1",
         "parameters": [
           {
@@ -16356,7 +16366,7 @@
             }
           },
           "503": {
-            "description": "Production quote policy is not configured or a required dependency is unavailable",
+            "description": "QUOTE_POLICY_NOT_CONFIGURED or ROUTING_UNAVAILABLE",
             "content": {
               "application/json": {
                 "schema": {
@@ -16676,6 +16686,115 @@
           "Customer - Quotes"
         ],
         "x-permission": "quotes.reject OWN",
+        "x-authentication-intent": "customer-protected"
+      }
+    },
+    "/v1/orders/{orderId}/recover-for-rescheduling": {
+      "post": {
+        "description": "ORD-01. Requires orders.update OWN and the current expectedVersion. Eligible only while the order is AWAITING_APPROVAL with no accepted quote and at least one saved appointment window is no longer bookable. The same order returns to DRAFT with the next version. Saved windows are cleared; the active quote becomes SUPERSEDED, or EXPIRED when past its own expiry, and can no longer be accepted. Earlier quotes, status history and Audit are kept. A development inspection result is cleared so the inspection is requested again. Choose new windows, then request a new quote.",
+        "operationId": "OrderRecoveryController_recover_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse the same key only for a retry of the same command (24 hours).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The same order, now DRAFT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSummaryResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request input or missing Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active CUSTOMER and required OWN permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found or not owned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ORDER_VERSION_CONFLICT, ORDER_RECOVERY_NOT_ELIGIBLE, ORDER_APPOINTMENT_NOT_EXPIRED, ORDER_RECOVERY_DRAFT_EXISTS or ORDER_RECOVERY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderApiErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Return my quoted order to draft after its appointment passed",
+        "tags": [
+          "Customer - Orders"
+        ],
+        "x-permission": "orders.update OWN",
         "x-authentication-intent": "customer-protected"
       }
     }

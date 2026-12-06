@@ -28,6 +28,7 @@ import { HttpRateLimiter, RateLimit } from './http-rate-limiter.js';
 import { StaffSessions } from './staff-sessions.js';
 import { StaffBrowserFlows } from './staff-browser-flows.js';
 import { setStaffCeremonyHeaders } from './staff-browser.js';
+import { revalidateStaffGrant } from './staff-session-revalidator.js';
 
 @Injectable()
 export class AccessGuard implements CanActivate {
@@ -175,14 +176,16 @@ export class AccessGuard implements CanActivate {
           )
             throw this.forbidden();
           if (
-            (await this.roles.lockPermissionScope(
+            !(await revalidateStaffGrant(
               manager,
-              account.roleId,
+              session,
+              this.roles,
+              sessions,
               policy.code,
-            )) !== scope
+              scope,
+            ))
           )
             throw this.forbidden();
-          await sessions.assertCurrent(manager, session);
         };
       }
       request.account = account;

@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -19,6 +20,7 @@ export const IDEMPOTENCY_REQUEST_UNIQUE = 'UQ_idempotency_actor_scope_request';
 
 @Entity('idempotency_keys')
 @Unique(IDEMPOTENCY_REQUEST_UNIQUE, ['actorKey', 'scope', 'requestKey'])
+@Index('idx_idempotency_expiration', ['expiresAt', 'id'])
 export class IdempotencyKeyEntity {
   @PrimaryGeneratedColumn('uuid', {
     primaryKeyConstraintName: 'PK_idempotency_keys',

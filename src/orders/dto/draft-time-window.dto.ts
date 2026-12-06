@@ -36,16 +36,28 @@ class EndAfterStartConstraint implements ValidatorConstraintInterface {
 
 /** A requested time window, not a booking or availability guarantee. */
 export class DraftTimeWindowDto {
-  @ApiProperty({ type: String, format: 'date-time', example: '2026-12-10T09:00:00+03:00' })
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    example: '2026-12-10T09:00:00+03:00',
+  })
   @IsString()
   @IsISO8601({ strict: true, strictSeparator: true })
-  @Matches(ISO_TIMESTAMP_WITH_OFFSET, { message: 'startAt must include a time-zone offset or Z' })
+  @Matches(ISO_TIMESTAMP_WITH_OFFSET, {
+    message: 'startAt must include a time-zone offset or Z',
+  })
   startAt!: string;
 
-  @ApiProperty({ type: String, format: 'date-time', example: '2026-12-10T11:00:00+03:00' })
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    example: '2026-12-10T11:00:00+03:00',
+  })
   @IsString()
   @IsISO8601({ strict: true, strictSeparator: true })
-  @Matches(ISO_TIMESTAMP_WITH_OFFSET, { message: 'endAt must include a time-zone offset or Z' })
+  @Matches(ISO_TIMESTAMP_WITH_OFFSET, {
+    message: 'endAt must include a time-zone offset or Z',
+  })
   @Validate(EndAfterStartConstraint)
   endAt!: string;
 }
