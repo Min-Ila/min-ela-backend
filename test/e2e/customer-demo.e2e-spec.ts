@@ -495,5 +495,345 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       },
       35_000,
     );
+
+    // ORD-01 (DEC-01). Time passing is represented by moving the persisted
+    // appointment into the past; quote content and expiry stay untouched.
+    it.each(['box-rental-moving', 'furniture-moving'] as const)(
+      'recovers a quoted $0 order whose appointment passed and books a new quote',
+      async (slug) => {
+        const scenario = scenarios.find((item) => item.slug === slug)!;
+        const owner = authorization('owner');
+        const { id: serviceId } = await db.manager.findOneByOrFail(Service, {
+          slug,
+        });
+        const futureWindows = async (offsetDays: number) =>
+          Object.fromEntries(
+            await Promise.all(
+              scenario.phases.map(async (phase, index) => {
+                const date = new Date(
+                  Date.now() + (index + offsetDays) * 86_400_000,
+                )
+                  .toISOString()
+                  .slice(0, 10);
+                const { body } = await http
+                  .get('/v1/availability/windows')
+                  .set(owner)
+                  .query({ serviceId, areaId, phase, date })
+                  .expect(200);
+                return [
+                  phase,
+                  (body as { startAt: string; endAt: string }[])[0],
+                ] as const;
+              }),
+            ),
+          );
+        const start = await http
+          .post('/v1/orders')
+          .set(owner)
+          .set('Idempotency-Key', randomUUID())
+          .send({ serviceId })
+          .expect(201);
+        const { id, version } = (
+          start.body as { order: { id: string; version: number } }
+        ).order;
+        const order = `/v1/orders/${id}`;
+        const quotes = `${order}/quotes`;
+        const recover = `${order}/recover-for-rescheduling`;
+        const estimate = {
+          propertyType: 'HOME',
+          roomsCount: 2,
+          density: 'medium',
+        };
+        const saved = await http
+          .patch(order)
+          .set(owner)
+          .set('Idempotency-Key', randomUUID())
+          .send({
+            expectedVersion: version,
+            addresses: { originAddressId, destinationAddressId },
+            windows: await futureWindows(2),
+            ...(scenario.calculator && {
+              boxQuantity: 10,
+              boxCalculator: estimate,
+            }),
+            ...(scenario.assessment && { inspectionRequested: true }),
+          })
+          .expect(200);
+
+        // Issue the current FINAL quote, through the inspection for Furniture.
+        const issueQuote = async (expectedVersion: number) => {
+          if (!scenario.assessment) {
+            const { body } = await http
+              .post(quotes)
+              .set(owner)
+              .set('Idempotency-Key', randomUUID())
+              .send({ expectedVersion })
+              .expect(201);
+            return body as QuoteViewDto;
+          }
+          await http
+            .post(`${order}/assessment-request`)
+            .set(owner)
+            .send({ expectedVersion })
+            .expect(200);
+          // The polling worker resumes after its keyset cursor wraps.
+          for (let pass = 0; pass < 3; pass++) {
+            const clock = vi
+              .spyOn(Date, 'now')
+              .mockReturnValue(Date.now() + 11_000);
+            try {
+              await app.get(DemoAssessmentWorker).runOnce();
+            } finally {
+              clock.mockRestore();
+            }
+            const { body } = await http.get(quotes).set(owner).expect(200);
+            const active = (body as QuoteViewDto[]).find(
+              ({ status }) => status === 'ACTIVE',
+            );
+            if (active) return active;
+          }
+          throw new Error('The development assessment did not issue a quote');
+        };
+        const quote = await issueQuote(
+          (saved.body as { order: { version: number } }).order.version,
+        );
+        expect(quote).toMatchObject({ status: 'ACTIVE', quoteType: 'FINAL' });
+        const quotedVersion = quote.baseOrderVersion;
+        const accept = (offer: QuoteViewDto) =>
+          http
+            .post(`${quotes}/${offer.id}/accept`)
+            .set(owner)
+            .set('Idempotency-Key', randomUUID())
+            .send({
+              expectedVersion: offer.baseOrderVersion,
+              requestHash: offer.requestHash,
+              consent: true,
+            });
+
+        // A future appointment is not recoverable; accept or reject instead.
+        await http
+          .post(recover)
+          .set(owner)
+          .set('Idempotency-Key', randomUUID())
+          .send({ expectedVersion: quotedVersion })
+          .expect(409)
+          .expect(({ body }) =>
+            expect(body.error.code).toBe('ORDER_APPOINTMENT_NOT_EXPIRED'),
+          );
+
+        await db.query(
+          `UPDATE order_stops
+              SET window_start_at = now() - interval '2 days',
+                  window_end_at = now() - interval '2 days' + interval '2 hours'
+            WHERE order_id = $1`,
+          [id],
+        );
+        // The original audit defect: the order cannot be confirmed any more.
+        await accept(quote)
+          .expect(422)
+          .expect(({ body }) =>
+            expect(body.error).toMatchObject({
+              code: 'DRAFT_VALIDATION_FAILED',
+              details: expect.arrayContaining([
+                expect.objectContaining({ code: 'WINDOW_IN_PAST' }),
+              ]),
+            }),
+          );
+
+        await http
+          .post(recover)
+          .set(owner)
+          .send({ expectedVersion: quotedVersion })
+          .expect(400);
+        await http
+          .post(recover)
+          .set(authorization('other'))
+          .set('Idempotency-Key', randomUUID())
+          .send({ expectedVersion: quotedVersion })
+          .expect(404);
+        await http
+          .post(recover)
+          .set(owner)
+          .set('Idempotency-Key', randomUUID())
+          .send({ expectedVersion: quotedVersion - 1 })
+          .expect(409)
+          .expect(({ body }) =>
+            expect(body.error.code).toBe('ORDER_VERSION_CONFLICT'),
+          );
+
+        // One DRAFT per customer and service: never overwrite another draft.
+        const competing = await http
+          .post('/v1/orders')
+          .set(owner)
+          .set('Idempotency-Key', randomUUID())
+          .send({ serviceId })
+          .expect(201);
+        const competingOrder = (
+          competing.body as { order: { id: string; version: number } }
+        ).order;
+        expect(competingOrder.id).not.toBe(id);
+        await http
+          .post(recover)
+          .set(owner)
+          .set('Idempotency-Key', randomUUID())
+          .send({ expectedVersion: quotedVersion })
+          .expect(409)
+          .expect(({ body }) =>
+            expect(body.error.code).toBe('ORDER_RECOVERY_DRAFT_EXISTS'),
+          );
+        await http
+          .delete(`/v1/orders/${competingOrder.id}`)
+          .set(owner)
+          .set('Idempotency-Key', randomUUID())
+          .query({ expectedVersion: competingOrder.version })
+          .expect(204);
+
+        // Concurrent recoveries serialize on the order lock.
+        const key = randomUUID();
+        const otherKey = randomUUID();
+        const send = (
+          idempotencyKey: string,
+          expectedVersion = quotedVersion,
+        ) =>
+          http
+            .post(recover)
+            .set(owner)
+            .set('Idempotency-Key', idempotencyKey)
+            .send({ expectedVersion });
+        const raced = await Promise.all([send(key), send(otherKey)]);
+        expect(raced.map(({ status }) => status).sort((x, y) => x - y)).toEqual(
+          [200, 409],
+        );
+        const recovered = raced.find(({ status }) => status === 200)!;
+        const winner = raced[0].status === 200 ? key : otherKey;
+        expect(recovered.body).toMatchObject({
+          id,
+          serviceId,
+          status: 'DRAFT',
+          version: quotedVersion + 1,
+        });
+        await send(winner).expect(200, recovered.body);
+        await send(winner, quotedVersion + 1)
+          .expect(409)
+          .expect(({ body }) =>
+            expect(body.error.code).toBe('IDEMPOTENCY_KEY_CONFLICT'),
+          );
+        await send(randomUUID(), quotedVersion + 1)
+          .expect(409)
+          .expect(({ body }) =>
+            expect(body.error.code).toBe('ORDER_RECOVERY_NOT_ELIGIBLE'),
+          );
+
+        // The withdrawn offer stays in history and can never be accepted.
+        const withdrawn = await http
+          .get(`${quotes}/${quote.id}`)
+          .set(owner)
+          .expect(200);
+        expect(withdrawn.body).toMatchObject({
+          id: quote.id,
+          status: 'SUPERSEDED',
+          grandTotal: quote.grandTotal,
+          requestHash: quote.requestHash,
+        });
+        await accept(quote).expect(409);
+        const stops: { window_start_at: Date | null }[] = await db.query(
+          'SELECT window_start_at FROM order_stops WHERE order_id = $1',
+          [id],
+        );
+        expect(stops.length).toBeGreaterThan(0);
+        expect(stops.every((stop) => stop.window_start_at === null)).toBe(true);
+        const [persisted]: {
+          request_config: Record<string, unknown>;
+          trip_count: number | null;
+        }[] = await db.query(
+          `SELECT o.request_config, t.trip_count
+             FROM orders o LEFT JOIN order_transport_details t ON t.order_id = o.id
+            WHERE o.id = $1`,
+          [id],
+        );
+        expect(persisted.request_config).not.toHaveProperty('demoAssessment');
+        expect(persisted.request_config).not.toHaveProperty('pendingWindows');
+        if (scenario.assessment) {
+          expect(persisted.request_config).toMatchObject({
+            inspectionRequested: true,
+          });
+          expect(persisted.trip_count).toBeNull();
+        }
+        const history: { action_code: string; order_version: number }[] =
+          await db.query(
+            `SELECT action_code, order_version FROM order_status_history
+              WHERE order_id = $1 AND from_status = 'AWAITING_APPROVAL'
+                AND to_status = 'DRAFT'`,
+            [id],
+          );
+        expect(history).toEqual([
+          {
+            action_code: 'APPOINTMENT_EXPIRED_RECOVERY',
+            order_version: quotedVersion + 1,
+          },
+        ]);
+        expect(
+          await db.manager.countBy(AuditLogEntity, {
+            entityId: id,
+            action: 'ORDER_RECOVERED_FOR_RESCHEDULING',
+          }),
+        ).toBe(1);
+        expect(
+          await db.manager.countBy(AuditLogEntity, {
+            entityId: quote.id,
+            action: 'QUOTE_WITHDRAWN_FOR_RESCHEDULING',
+          }),
+        ).toBe(1);
+        const timeline = await http
+          .get(`${order}/timeline`)
+          .set(owner)
+          .expect(200);
+        expect(timeline.body).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              fromStatus: 'AWAITING_APPROVAL',
+              status: 'DRAFT',
+            }),
+          ]),
+        );
+
+        // New appointment, recalculated FINAL quote and fresh consent.
+        const rescheduled = await http
+          .patch(order)
+          .set(owner)
+          .set('Idempotency-Key', randomUUID())
+          .send({
+            expectedVersion: quotedVersion + 1,
+            windows: await futureWindows(5),
+          })
+          .expect(200);
+        const replacement = await issueQuote(
+          (rescheduled.body as { order: { version: number } }).order.version,
+        );
+        expect(replacement.id).not.toBe(quote.id);
+        expect(replacement.quoteNo).toBeGreaterThan(quote.quoteNo);
+        expect(replacement.requestHash).not.toBe(quote.requestHash);
+        const confirmed = await accept(replacement).expect(200);
+        expect(confirmed.body).toMatchObject({
+          orderId: id,
+          status: 'CONFIRMED',
+          acceptedQuoteId: replacement.id,
+        });
+        const history2 = await http.get(quotes).set(owner).expect(200);
+        expect(
+          (history2.body as QuoteViewDto[]).map(({ id: quoteId, status }) => [
+            quoteId,
+            status,
+          ]),
+        ).toEqual(
+          expect.arrayContaining([
+            [quote.id, 'SUPERSEDED'],
+            [replacement.id, 'ACCEPTED'],
+          ]),
+        );
+        expect(history2.body).toHaveLength(2);
+      },
+      35_000,
+    );
   },
 );

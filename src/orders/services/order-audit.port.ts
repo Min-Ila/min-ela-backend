@@ -56,6 +56,13 @@ export type DraftAuditEvent =
             after: DraftAuditReference & { status: OrderStatus.CONFIRMED };
           }
         | {
+            action: 'ORDER_RECOVERED_FOR_RESCHEDULING';
+            before: DraftAuditReference & {
+              status: OrderStatus.AWAITING_APPROVAL;
+            };
+            after: DraftAuditReference & { status: OrderStatus.DRAFT };
+          }
+        | {
             action: 'DRAFT_RESTARTED';
             before: DraftAuditReference;
             after: DraftAuditReference;

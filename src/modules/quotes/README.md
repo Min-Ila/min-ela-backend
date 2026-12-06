@@ -19,6 +19,12 @@ Default development issuance supports Furniture Moving Single Trip without add-o
 - First issuance advances the order to `AWAITING_APPROVAL`. Quote lines, the
   order transition, status history, typed Audit and the issuance receipt commit
   together.
+- `OrderRecoveryController`/`OrderRecoveryService` (ORD-01) return an
+  unaccepted AWAITING_APPROVAL order whose appointment has started to DRAFT.
+  The service locks the order through `OrderQuoteReader`, then the ACTIVE
+  quote, marks that quote EXPIRED or SUPERSEDED with the
+  `QUOTE_WITHDRAWN_FOR_RESCHEDULING` audit, and lets Orders write the DRAFT
+  transition. Idempotency scope: `orders.rescheduling.recover`.
 
 The opt-in customer inspection flow runs a server-side worker that issues the
 final quote after a simulated assessment using the existing consultation Pricing

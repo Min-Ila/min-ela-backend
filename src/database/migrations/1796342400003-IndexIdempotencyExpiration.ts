@@ -9,7 +9,9 @@ export class IndexIdempotencyExpiration1796342400003 implements MigrationInterfa
     );
   }
 
-  async down(): Promise<void> {
-    throw new Error('Idempotency expiration index is a forward-only migration');
+  // Supports cleanup ordered by (expires_at, id). Dropping it only slows
+  // cleanup, so a release rollback may revert it without data loss.
+  async down(queryRunner: QueryRunner) {
+    await queryRunner.query('DROP INDEX idx_idempotency_expiration');
   }
 }

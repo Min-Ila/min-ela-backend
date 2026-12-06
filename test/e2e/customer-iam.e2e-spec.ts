@@ -1303,6 +1303,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         'PATCH /v1/orders/{orderId}',
         'DELETE /v1/orders/{orderId}',
         'POST /v1/orders/{orderId}/restart',
+        'POST /v1/orders/{orderId}/recover-for-rescheduling',
         'POST /v1/orders/{orderId}/quotes',
         'GET /v1/orders/{orderId}/quotes',
         'GET /v1/orders/{orderId}/quotes/{quoteId}',

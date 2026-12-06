@@ -472,3 +472,249 @@ describe('OrdersService draft creation and customer reads', () => {
     expect(result.items[0]).not.toHaveProperty('internalNotes');
   });
 });
+
+describe('OrdersService quoted order recovery (ORD-01)', () => {
+  const NOW = new Date('2026-12-10T09:00:00.000Z');
+  const quoted = {
+    ...saved,
+    status: OrderStatus.AWAITING_APPROVAL,
+    version: 6,
+    acceptedQuoteId: null,
+    requestConfig: { schema_version: 2 },
+  };
+  const stop = (startAt: Date) => ({
+    id: 'stop',
+    windowStartAt: startAt,
+    windowEndAt: new Date(startAt.getTime() + 7_200_000),
+  });
+
+  function recovering(
+    order: Record<string, unknown> | null,
+    stops: unknown[],
+    otherDraft: unknown = null,
+  ) {
+    const ctx = setup();
+    const find = vi.fn().mockResolvedValue(stops);
+    Object.assign(ctx.transactionRepository, { find });
+    ctx.transactionRepository.findOne
+      .mockResolvedValueOnce(order)
+      .mockResolvedValueOnce(otherDraft);
+    const lock = () =>
+      ctx.service.lockQuotedOrderForRecovery(
+        identity,
+        ORDER,
+        6,
+        ctx.manager as unknown as EntityManager,
+        NOW,
+      );
+    return { ctx, find, lock };
+  }
+
+  it('is eligible exactly at the appointment start under orders.update OWN', async () => {
+    const { ctx, lock } = recovering(quoted, [stop(NOW)]);
+    await expect(lock()).resolves.toEqual({
+      orderId: ORDER,
+      customerId: CUSTOMER,
+      version: 6,
+      status: OrderStatus.AWAITING_APPROVAL,
+    });
+    expect(ctx.roles.lockPermissionScope).toHaveBeenCalledWith(
+      ctx.manager,
+      5,
+      P.ORDERS_UPDATE.code,
+    );
+    expect(ctx.transactionRepository.findOne).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ lock: { mode: 'pessimistic_write' } }),
+    );
+  });
+
+  it('rejects while every appointment is still bookable, even by one millisecond', async () => {
+    const { lock } = recovering(quoted, [
+      stop(new Date(NOW.getTime() + 1)),
+      stop(new Date(NOW.getTime() + 86_400_000)),
+    ]);
+    await expect(lock()).rejects.toMatchObject({
+      code: 'ORDER_APPOINTMENT_NOT_EXPIRED',
+      status: HttpStatus.CONFLICT,
+    });
+  });
+
+  it('is eligible when any one of several appointments has passed', async () => {
+    const { lock } = recovering(quoted, [
+      stop(new Date(NOW.getTime() - 1)),
+      stop(new Date(NOW.getTime() + 86_400_000)),
+    ]);
+    await expect(lock()).resolves.toMatchObject({ version: 6 });
+  });
+
+  it('rejects orders without a persisted appointment', async () => {
+    const { lock } = recovering(quoted, [
+      { id: 'stop', windowStartAt: null, windowEndAt: null },
+    ]);
+    await expect(lock()).rejects.toMatchObject({
+      code: 'ORDER_APPOINTMENT_NOT_EXPIRED',
+    });
+  });
+
+  it.each([
+    ['DRAFT', { status: OrderStatus.DRAFT }],
+    ['CONFIRMED', { status: OrderStatus.CONFIRMED }],
+    ['CANCELLED', { status: OrderStatus.CANCELLED }],
+    ['COMPLETED', { status: OrderStatus.COMPLETED }],
+    ['accepted quote', { acceptedQuoteId: ORDER }],
+  ])('never recovers an ineligible %s order', async (_label, change) => {
+    const { find, lock } = recovering({ ...quoted, ...change }, [
+      stop(new Date(NOW.getTime() - 86_400_000)),
+    ]);
+    await expect(lock()).rejects.toMatchObject({
+      code: 'ORDER_RECOVERY_NOT_ELIGIBLE',
+    });
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it('checks ownership and the optimistic version before reading appointments', async () => {
+    const missing = recovering(null, []);
+    await expect(missing.lock()).rejects.toMatchObject({
+      code: 'ORDER_NOT_FOUND',
+    });
+    const stale = recovering({ ...quoted, version: 7 }, []);
+    await expect(stale.lock()).rejects.toMatchObject({
+      code: 'ORDER_VERSION_CONFLICT',
+    });
+    expect(stale.find).not.toHaveBeenCalled();
+  });
+
+  it('refuses recovery while another draft of the same service exists', async () => {
+    const { lock } = recovering(quoted, [stop(new Date(NOW.getTime() - 1))], {
+      ...saved,
+      id: CUSTOMER,
+    });
+    await expect(lock()).rejects.toMatchObject({
+      code: 'ORDER_RECOVERY_DRAFT_EXISTS',
+    });
+  });
+
+  it('requires the caller transaction', async () => {
+    const ctx = setup();
+    ctx.manager.queryRunner = { isTransactionActive: false };
+    await expect(
+      ctx.service.lockQuotedOrderForRecovery(
+        identity,
+        ORDER,
+        6,
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toThrow('An active transaction is required');
+  });
+
+  it('maps a concurrent DRAFT unique violation to a recovery conflict', async () => {
+    const ctx = setup();
+    ctx.transactionRepository.findOne.mockResolvedValueOnce(quoted);
+    Object.assign(ctx.transactionRepository, {
+      update: vi.fn().mockRejectedValue(
+        new QueryFailedError('UPDATE', [], {
+          code: '23505',
+          constraint: 'UQ_orders_customer_service_draft',
+        } as unknown as Error),
+      ),
+    });
+    await expect(
+      ctx.service.markRecoveredForRescheduling(
+        {
+          orderId: ORDER,
+          customerId: CUSTOMER,
+          version: 6,
+          status: OrderStatus.AWAITING_APPROVAL,
+        },
+        REQUEST_ID,
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).rejects.toMatchObject({ code: 'ORDER_RECOVERY_DRAFT_EXISTS' });
+    expect(ctx.audit.appendDraftAudit).not.toHaveBeenCalled();
+  });
+
+  it('clears appointments and the consultation, then records history and Audit', async () => {
+    const ctx = setup();
+    const consultation = {
+      ...quoted,
+      requestConfig: {
+        schema_version: 2,
+        inspectionRequested: true,
+        demoAssessment: {
+          status: 'APPROVED',
+          source: 'DEVELOPMENT_SIMULATED',
+          requestVersion: 4,
+          approvedTripCount: 2,
+        },
+      },
+    };
+    const update = vi.fn().mockResolvedValue({ affected: 1 });
+    const insert = vi.fn().mockResolvedValue({});
+    const findOneOrFail = vi
+      .fn()
+      .mockResolvedValue({ ...saved, version: 7, status: OrderStatus.DRAFT });
+    Object.assign(ctx.transactionRepository, { update, insert, findOneOrFail });
+    ctx.transactionRepository.findOne.mockResolvedValueOnce(consultation);
+
+    await expect(
+      ctx.service.markRecoveredForRescheduling(
+        {
+          orderId: ORDER,
+          customerId: CUSTOMER,
+          version: 6,
+          status: OrderStatus.AWAITING_APPROVAL,
+        },
+        REQUEST_ID,
+        ctx.manager as unknown as EntityManager,
+      ),
+    ).resolves.toMatchObject({ id: ORDER, status: 'DRAFT', version: 7 });
+
+    expect(update).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        id: ORDER,
+        status: OrderStatus.AWAITING_APPROVAL,
+        version: 6,
+      }),
+      {
+        status: OrderStatus.DRAFT,
+        version: 7,
+        requestConfig: { schema_version: 2, inspectionRequested: true },
+      },
+    );
+    expect(update).toHaveBeenNthCalledWith(
+      2,
+      { orderId: ORDER },
+      { windowStartAt: null, windowEndAt: null },
+    );
+    expect(update).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({ orderId: ORDER, tripCount: 2 }),
+      { tripCount: null },
+    );
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fromStatus: OrderStatus.AWAITING_APPROVAL,
+        toStatus: OrderStatus.DRAFT,
+        orderVersion: 7,
+        changedBy: CUSTOMER,
+        actionCode: 'APPOINTMENT_EXPIRED_RECOVERY',
+      }),
+    );
+    expect(ctx.audit.appendDraftAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ORDER_RECOVERED_FOR_RESCHEDULING',
+        before: expect.objectContaining({
+          status: OrderStatus.AWAITING_APPROVAL,
+          version: 6,
+        }),
+        after: expect.objectContaining({
+          status: OrderStatus.DRAFT,
+          version: 7,
+        }),
+      }),
+      ctx.manager,
+    );
+  });
+});

@@ -156,7 +156,7 @@ export const migrations = [
   IndexIdempotencyExpiration1796342400003,
 ];
 
-// Historical rollback cases run on isolated fixtures before this forward-only migration.
+// Historical rollback cases run on isolated fixtures that predate this index.
 export async function removeExpirationIndexFromFixture(db: DataSource) {
   await db.transaction(async (manager) => {
     await manager.query('DROP INDEX idx_idempotency_expiration');

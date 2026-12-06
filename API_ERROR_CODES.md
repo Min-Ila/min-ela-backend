@@ -75,6 +75,7 @@
 | 503  | `REGISTRATION_RETRY`, `CONTACT_CHANGE_RETRY`, `EMAIL_SYNC_RETRY`                                                               | أعد الطلب نفسه بالمفتاح نفسه بعد فترة قصيرة، مع الحفاظ على بيانات المحاولة. راجع حالة الحساب عند انتهاء التوكن أو عدم اتضاح النتيجة |
 
 لا تفترض أن انقطاع الشبكة أو مهلة العميل يعنيان فشل الالتزام. اقرأ `GET /v1/me` للتحقق من نتيجة الاتصال، أو `/v1/auth/registration-status` للتسجيل. الطلب المطابق المؤكد بـIdempotency يعيد نتيجة سابقة بدل إعادة الكتابة. [معرّفات الطلبات](FRONTEND_INTEGRATION.md#المعرّفات-وإعادة-المحاولة)
+
 ## Public policy and dependency errors
 
 The following server errors use HTTP 503 with the normal error envelope, empty `details`, and an `X-Request-Id` response header.
@@ -87,3 +88,22 @@ The following server errors use HTTP 503 with the normal error envelope, empty `
 | `LOCATION_DATA_INCONSISTENT` | Location data is inconsistent |
 | `ASSESSMENT_UNAVAILABLE` | Inspection requests are unavailable. |
 | `BOX_CALCULATOR_UNAVAILABLE` | The box calculator is unavailable. |
+
+`NOT_READY` also covers a database whose migration history or schema does not match the running build. The response stays generic. Operators read the logged reason (`DATABASE_EMPTY`, `DATABASE_BEHIND`, `DATABASE_INCOMPATIBLE`, `DATABASE_UNAVAILABLE`, `REDIS_UNAVAILABLE` or `TIMEOUT`).
+
+## Quoted order recovery (ORD-01)
+
+`POST /v1/orders/{orderId}/recover-for-rescheduling` returns these errors in the normal envelope with `X-Request-Id`.
+
+| HTTP | Code | Frontend action |
+| --- | --- | --- |
+| 400 | `INVALID_IDEMPOTENCY_KEY`, `VALIDATION_ERROR` | Send a valid `Idempotency-Key` and an integer `expectedVersion`. |
+| 404 | `ORDER_NOT_FOUND` | The order does not exist or belongs to another customer. |
+| 409 | `ORDER_VERSION_CONFLICT` | Reload the order and retry with its current version. |
+| 409 | `ORDER_RECOVERY_NOT_ELIGIBLE` | The order is not awaiting quote approval or a quote was already accepted. Reload the order. |
+| 409 | `ORDER_APPOINTMENT_NOT_EXPIRED` | Every saved appointment is still bookable. Accept or reject the current quote instead. |
+| 409 | `ORDER_RECOVERY_DRAFT_EXISTS` | Another draft of the same service exists. Finish or discard it first. |
+| 409 | `ORDER_RECOVERY_CONFLICT`, `QUOTE_STATE_CONFLICT` | A concurrent change occurred. Retry the same request with the same key. |
+| 409 | `ORDER_RECOVERY_REPLAY_INVALID`, `IDEMPOTENCY_KEY_CONFLICT` | The key was used for a different request. Do not retry automatically. |
+
+Accepting a quote whose saved appointment has passed returns `422 DRAFT_VALIDATION_FAILED` with a `WINDOW_IN_PAST` detail from the exact start instant onward, or `409 BOOKING_WINDOW_UNAVAILABLE` if the start passes while the acceptance is being processed. Offer recovery for those responses.

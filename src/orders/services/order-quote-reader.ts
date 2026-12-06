@@ -11,7 +11,10 @@ import type {
   QuoteDecisionOrderReference,
   QuoteOwnerPermission,
   ReadFurnitureQuoteCommand,
+  RecoverableQuoteOrderReference,
 } from './order-quote-reader.types.js';
+import type { OrderSummaryResponseDto } from '../dto/order-summary-response.dto.js';
+import { PermissionRegistry } from '../../permissions/permission-registry.js';
 import { OrdersService } from './orders.service.js';
 
 /**
@@ -61,6 +64,46 @@ export class OrderQuoteReader {
       identity,
       orderId,
       expectedVersion,
+      manager,
+    );
+  }
+
+  /** ORD-01. Authorize the owner before an idempotent replay. */
+  readOwnedForRecovery(
+    orderId: string,
+    identity: JwtIdentity,
+    manager: EntityManager,
+  ): Promise<OwnedQuoteOrderReference> {
+    return this.orders.getOwnedQuoteOrderReference(
+      identity,
+      orderId,
+      PermissionRegistry.ORDERS_UPDATE.code,
+      manager,
+    );
+  }
+
+  lockForRecovery(
+    orderId: string,
+    identity: JwtIdentity,
+    expectedVersion: number,
+    manager: EntityManager,
+  ): Promise<RecoverableQuoteOrderReference> {
+    return this.orders.lockQuotedOrderForRecovery(
+      identity,
+      orderId,
+      expectedVersion,
+      manager,
+    );
+  }
+
+  markRecovered(
+    reference: RecoverableQuoteOrderReference,
+    requestId: string,
+    manager: EntityManager,
+  ): Promise<OrderSummaryResponseDto> {
+    return this.orders.markRecoveredForRescheduling(
+      reference,
+      requestId,
       manager,
     );
   }

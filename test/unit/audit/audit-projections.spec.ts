@@ -1124,3 +1124,87 @@ describe('Catalog audit writer and reader', () => {
     ).toEqual([]);
   });
 });
+
+describe('ORD-01 recovery Audit round-trip', () => {
+  const orderId = '00000000-0000-4000-8000-0000000000a1';
+  const quoteId = '00000000-0000-4000-8000-0000000000a2';
+  const order = {
+    id: orderId,
+    orderNumber: 'ORD-000042',
+    serviceId: 3,
+    packageId: null,
+  };
+  const recovered = {
+    ...userAuditContext(actorId, request),
+    action: 'ORDER_RECOVERED_FOR_RESCHEDULING',
+    entityType: 'order',
+    entityId: orderId,
+    eventCategory: 'BUSINESS',
+    beforeValue: { ...order, status: 'AWAITING_APPROVAL', version: 6 },
+    afterValue: { ...order, status: 'DRAFT', version: 7 },
+  } as const;
+  const withdrawn = {
+    ...userAuditContext(actorId, request),
+    action: 'QUOTE_WITHDRAWN_FOR_RESCHEDULING',
+    entityType: 'quote',
+    entityId: quoteId,
+    eventCategory: 'BUSINESS',
+    beforeValue: { status: 'ACTIVE' },
+    afterValue: {
+      quoteNo: 1,
+      status: 'SUPERSEDED',
+      reason: 'APPOINTMENT_EXPIRED',
+    },
+  } as const;
+
+  it('projects the order and quote status changes', () => {
+    expect(
+      toAuditDetails(persisted(projectAuditEvent(recovered))).changes,
+    ).toEqual([
+      { field: 'status', before: 'AWAITING_APPROVAL', after: 'DRAFT' },
+    ]);
+    expect(
+      toAuditDetails(persisted(projectAuditEvent(withdrawn))).changes,
+    ).toEqual([{ field: 'status', before: 'ACTIVE', after: 'SUPERSEDED' }]);
+  });
+
+  it.each([
+    [
+      'a non-DRAFT recovery target',
+      {
+        ...recovered,
+        afterValue: { ...recovered.afterValue, status: 'CONFIRMED' },
+      },
+    ],
+    [
+      'a recovery from DRAFT',
+      {
+        ...recovered,
+        beforeValue: { ...recovered.beforeValue, status: 'DRAFT' },
+      },
+    ],
+    [
+      'an ACCEPTED withdrawal',
+      {
+        ...withdrawn,
+        afterValue: { ...withdrawn.afterValue, status: 'ACCEPTED' },
+      },
+    ],
+    [
+      'an unapproved reason',
+      {
+        ...withdrawn,
+        afterValue: { ...withdrawn.afterValue, reason: 'OTHER' },
+      },
+    ],
+    [
+      'an extra field',
+      {
+        ...withdrawn,
+        afterValue: { ...withdrawn.afterValue, total: '1.0000' },
+      },
+    ],
+  ])('rejects %s', (_label, event) => {
+    expect(() => projectAuditEvent(event)).toThrow('Invalid typed audit event');
+  });
+});

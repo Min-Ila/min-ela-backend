@@ -2,35 +2,35 @@
   "formatVersion": 1,
   "target": {
     "file": "openapi.target.json",
-    "paths": 92,
-    "operations": 106,
+    "paths": 93,
+    "operations": 107,
     "schemas": 153,
     "adminOperations": 51,
-    "uniqueOperationIds": 106,
+    "uniqueOperationIds": 107,
     "unresolvedReferences": [],
     "componentsSha256": "96b7c6b2456c17e29a3eb8231db025f4445846a742f553e0b1b8d2c676f6835b"
   },
   "controlled": {
     "file": "openapi.controlled.json",
-    "paths": 92,
-    "operations": 106,
+    "paths": 93,
+    "operations": 107,
     "schemas": 109,
     "adminOperations": 51,
-    "uniqueOperationIds": 106,
+    "uniqueOperationIds": 107,
     "unresolvedReferences": []
   },
   "current": {
     "file": "openapi.current.json",
-    "paths": 58,
-    "operations": 69,
+    "paths": 59,
+    "operations": 70,
     "schemas": 102,
     "adminOperations": 30,
-    "uniqueOperationIds": 69,
+    "uniqueOperationIds": 70,
     "unresolvedReferences": []
   },
   "postman": {
     "file": "postman_collection.json",
-    "requests": 107
+    "requests": 108
   },
   "comparison": {
     "basis": "Repository target compared with generated controlled and default Nest OpenAPI and repository Postman.",
@@ -4135,6 +4135,52 @@
       "targetOperationSha256": "bd2c6f95f6517fb46f5ddc427af8c6c0fa55e280be889c6598e14f7257d7854d",
       "postmanRequests": [
         "Reject active quote"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/orders/{orderId}/recover-for-rescheduling",
+      "operationId": "OrderRecoveryController_recover_v1",
+      "mountedByDefault": true,
+      "permission": "orders.update OWN",
+      "role": null,
+      "authenticationIntent": "customer-protected",
+      "security": [
+        {
+          "bearer": []
+        }
+      ],
+      "releaseGate": null,
+      "releaseOpenByDefault": null,
+      "releaseOpenInControlled": null,
+      "requestFields": [
+        "expectedVersion"
+      ],
+      "successResponseFields": {
+        "200": [
+          "createdAt",
+          "id",
+          "orderNumber",
+          "packageId",
+          "serviceId",
+          "status",
+          "updatedAt",
+          "version"
+        ]
+      },
+      "targetStatusCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "controlledOnlyStatusCodes": [],
+      "targetOnlyStatusCodes": [],
+      "targetOperationSha256": "e6ddc2fb4ce04eb45dfa677ca634a01be9f85a17f397ba3d313560e5f35d034c",
+      "postmanRequests": [
+        "Recover quoted order for rescheduling"
       ]
     },
     {

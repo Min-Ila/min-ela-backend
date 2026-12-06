@@ -52,6 +52,7 @@ import {
   toFurnitureMovingSingleTripFacts,
 } from './furniture-moving-quote-facts.js';
 import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
+import { isFutureBookableWindow } from '../../common/time/bookable-window.js';
 import { readDraftConfig } from './draft-request-config.js';
 import {
   startDemoExecution,
@@ -81,6 +82,7 @@ import type {
   DemoAssessmentJob,
   OwnedQuoteOrderReference,
   QuoteDecisionOrderReference,
+  RecoverableQuoteOrderReference,
 } from './order-quote-reader.types.js';
 import { OrderStatus } from '../enums/order-status.enum.js';
 import {
@@ -97,6 +99,14 @@ import type { OrderCatalogPort } from './order-catalog.port.js';
 /** The partial unique index already declared on OrderEntity. */
 const DRAFT_UNIQUE_INDEX = 'UQ_orders_customer_service_draft';
 const MAX_INT = 2147483647;
+
+function draftAlreadyExists() {
+  return new BusinessException(
+    'ORDER_RECOVERY_DRAFT_EXISTS',
+    'Finish or discard your other draft for this service before rescheduling this order',
+    HttpStatus.CONFLICT,
+  );
+}
 const SUMMARY_SELECT = {
   id: true,
   orderNumber: true,
@@ -1643,6 +1653,193 @@ export class OrdersService {
       version: next.version,
       acceptedQuoteId: quoteId,
     };
+  }
+
+  /**
+   * ORD-01. Quotes orchestrates recovery and Orders owns eligibility. Lock the
+   * order before any quote row so recovery serializes with acceptance,
+   * rejection and issuance. Eligibility is the complement of the Booking
+   * window rule: at least one persisted appointment is no longer bookable.
+   */
+  async lockQuotedOrderForRecovery(
+    identity: JwtIdentity,
+    orderId: string,
+    expectedVersion: number,
+    manager: EntityManager,
+    now = new Date(),
+  ): Promise<RecoverableQuoteOrderReference> {
+    if (!manager.queryRunner?.isTransactionActive) {
+      throw new Error('An active transaction is required');
+    }
+    const customer = await this.requireCustomer(
+      identity,
+      PermissionRegistry.ORDERS_UPDATE.code,
+      manager,
+    );
+    this.assertMutationInput(orderId, expectedVersion);
+    const orders = manager.getRepository(OrderEntity);
+    const order = await orders.findOne({
+      where: { id: orderId.toLowerCase(), customerId: customer.id },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!order) {
+      throw new BusinessException(
+        'ORDER_NOT_FOUND',
+        'Order was not found',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    if (
+      order.status !== OrderStatus.AWAITING_APPROVAL ||
+      order.acceptedQuoteId != null
+    ) {
+      throw new BusinessException(
+        'ORDER_RECOVERY_NOT_ELIGIBLE',
+        'Only an unconfirmed quoted order can be recovered for rescheduling',
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (order.version !== expectedVersion) throw versionConflict();
+    if (order.version >= MAX_INT) {
+      throw new BusinessException(
+        'ORDER_VERSION_EXHAUSTED',
+        'Order version is exhausted',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const stops = await manager.getRepository(OrderStopEntity).find({
+      where: { orderId: order.id },
+      select: { id: true, windowStartAt: true, windowEndAt: true },
+    });
+    const windows = stops.flatMap(({ windowStartAt, windowEndAt }) =>
+      windowStartAt && windowEndAt
+        ? [
+            {
+              startAt: windowStartAt.toISOString(),
+              endAt: windowEndAt.toISOString(),
+            },
+          ]
+        : [],
+    );
+    if (windows.every((window) => isFutureBookableWindow(window, now))) {
+      throw new BusinessException(
+        'ORDER_APPOINTMENT_NOT_EXPIRED',
+        'The scheduled appointment is still available. Accept or reject the current quote instead.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (await this.findDraft(orders, customer.id, order.serviceId)) {
+      throw draftAlreadyExists();
+    }
+    return {
+      orderId: order.id,
+      customerId: customer.id,
+      version: order.version,
+      status: OrderStatus.AWAITING_APPROVAL,
+    };
+  }
+
+  /**
+   * ORD-01. Return the same order to DRAFT and invalidate the obsolete
+   * appointment. Quote history, status history and Audit stay append-only.
+   * The approved development assessment is tied to the old schedule, so the
+   * customer requests it again under the existing draft rules.
+   */
+  async markRecoveredForRescheduling(
+    reference: RecoverableQuoteOrderReference,
+    requestId: string,
+    manager: EntityManager,
+  ): Promise<OrderSummaryResponseDto> {
+    if (!manager.queryRunner?.isTransactionActive) {
+      throw new Error('An active transaction is required');
+    }
+    const orders = manager.getRepository(OrderEntity);
+    const order = await orders.findOne({
+      where: { id: reference.orderId, customerId: reference.customerId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (
+      !order ||
+      order.status !== OrderStatus.AWAITING_APPROVAL ||
+      order.acceptedQuoteId != null ||
+      order.version !== reference.version
+    ) {
+      throw versionConflict();
+    }
+    const config = readDraftConfig(order.requestConfig);
+    const approvedTripCount =
+      config.demoAssessment?.status === 'APPROVED'
+        ? config.demoAssessment.approvedTripCount
+        : undefined;
+    const retained = { ...config };
+    delete retained.demoAssessment;
+    delete retained.pendingWindows;
+    const nextVersion = order.version + 1;
+    let updated;
+    try {
+      updated = await orders.update(
+        {
+          id: order.id,
+          customerId: reference.customerId,
+          status: OrderStatus.AWAITING_APPROVAL,
+          version: order.version,
+          acceptedQuoteId: IsNull(),
+        },
+        {
+          status: OrderStatus.DRAFT,
+          version: nextVersion,
+          requestConfig: retained,
+        },
+      );
+    } catch (error) {
+      if (this.isDraftConflict(error)) throw draftAlreadyExists();
+      throw error;
+    }
+    if (updated.affected !== 1) throw versionConflict();
+    await manager
+      .getRepository(OrderStopEntity)
+      .update(
+        { orderId: order.id },
+        { windowStartAt: null, windowEndAt: null },
+      );
+    if (approvedTripCount !== undefined) {
+      await manager.getRepository(OrderTransportDetailsEntity).update(
+        {
+          orderId: order.id,
+          transportMode: TransportMode.TRIP_BASED,
+          tripCount: approvedTripCount,
+        },
+        { tripCount: null },
+      );
+    }
+    await manager.getRepository(OrderStatusHistoryEntity).insert({
+      orderId: order.id,
+      fromStatus: OrderStatus.AWAITING_APPROVAL,
+      toStatus: OrderStatus.DRAFT,
+      orderVersion: nextVersion,
+      actorType: WorkflowActorType.USER,
+      changedBy: reference.customerId,
+      actionCode: 'APPOINTMENT_EXPIRED_RECOVERY',
+      reason: null,
+    });
+    const next = await orders.findOneOrFail({
+      where: { id: order.id, customerId: reference.customerId },
+      select: SUMMARY_SELECT,
+    });
+    await this.audit.appendDraftAudit(
+      {
+        action: 'ORDER_RECOVERED_FOR_RESCHEDULING',
+        actorId: reference.customerId,
+        requestId,
+        before: {
+          ...draftAuditReference(order),
+          status: OrderStatus.AWAITING_APPROVAL,
+        },
+        after: { ...draftAuditReference(next), status: OrderStatus.DRAFT },
+      },
+      manager,
+    );
+    return this.toSummary(next);
   }
 
   private async lockOwnedQuoteCandidate(

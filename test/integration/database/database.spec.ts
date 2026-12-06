@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { glob, readdir } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -87,11 +87,13 @@ describe.skipIf(testPort === undefined)(
 
     beforeAll(async () => {
       db = await connectEmptyTestDatabase('min_ela_test');
-      const { hasCompatibleSchema } =
+      const { hasCompatibleSchema, inspectSchemaReadiness } =
         await import('../../../src/database/schema-readiness.js');
       expect(await hasCompatibleSchema(db)).toBe(false);
+      expect(await inspectSchemaReadiness(db)).toBe('EMPTY');
       migrated = (await db.runMigrations()).map(({ name }) => name);
       expect(await hasCompatibleSchema(db)).toBe(true);
+      expect(await inspectSchemaReadiness(db)).toBe('CURRENT');
       roleId = (
         await db
           .getRepository(RoleEntity)
@@ -109,6 +111,9 @@ describe.skipIf(testPort === undefined)(
       ]);
       try {
         expect(await hasCompatibleSchema(db)).toBe(false);
+        const { inspectSchemaReadiness } =
+          await import('../../../src/database/schema-readiness.js');
+        expect(await inspectSchemaReadiness(db)).toBe('INCOMPATIBLE');
       } finally {
         await db.query('UPDATE migrations SET name = $1 WHERE name = $2', [
           current,
@@ -116,6 +121,61 @@ describe.skipIf(testPort === undefined)(
         ]);
       }
       expect(await hasCompatibleSchema(db)).toBe(true);
+    });
+
+    it('reverts and reapplies the idempotency expiration index', async () => {
+      const { inspectSchemaReadiness } =
+        await import('../../../src/database/schema-readiness.js');
+      const index = async () =>
+        (
+          await db.query(
+            `SELECT indexdef FROM pg_indexes
+              WHERE schemaname = 'public' AND indexname = 'idx_idempotency_expiration'`,
+          )
+        ).map(({ indexdef }: { indexdef: string }) => indexdef);
+      expect(await index()).toEqual([
+        'CREATE INDEX idx_idempotency_expiration ON public.idempotency_keys USING btree (expires_at, id)',
+      ]);
+      await db.undoLastMigration();
+      try {
+        expect(await index()).toEqual([]);
+        expect(await inspectSchemaReadiness(db)).toBe('BEHIND');
+      } finally {
+        expect((await db.runMigrations()).map(({ name }) => name)).toEqual([
+          'IndexIdempotencyExpiration1796342400003',
+        ]);
+      }
+      expect(await index()).toHaveLength(1);
+      expect(await inspectSchemaReadiness(db)).toBe('CURRENT');
+      expect((await db.driver.createSchemaBuilder().log()).upQueries).toEqual(
+        [],
+      );
+    });
+
+    it('classifies a recorded prefix as BEHIND and a gap as INCOMPATIBLE', async () => {
+      const { inspectSchemaReadiness } =
+        await import('../../../src/database/schema-readiness.js');
+      const [latest, first]: { id: number; timestamp: string; name: string }[] =
+        await db.query(
+          `(SELECT id, timestamp::text, name FROM migrations ORDER BY timestamp DESC LIMIT 1)
+           UNION ALL
+           (SELECT id, timestamp::text, name FROM migrations ORDER BY timestamp ASC LIMIT 1)`,
+        );
+      for (const [row, reason] of [
+        [latest, 'BEHIND'],
+        [first, 'INCOMPATIBLE'],
+      ] as const) {
+        await db.query('DELETE FROM migrations WHERE id = $1', [row.id]);
+        try {
+          expect(await inspectSchemaReadiness(db)).toBe(reason);
+        } finally {
+          await db.query(
+            'INSERT INTO migrations (id, timestamp, name) VALUES ($1, $2, $3)',
+            [row.id, row.timestamp, row.name],
+          );
+        }
+      }
+      expect(await inspectSchemaReadiness(db)).toBe('CURRENT');
     });
 
     afterAll(async () => {
@@ -1142,6 +1202,257 @@ describe.skipIf(testPort === undefined)(
           service.recordProofConsumption(manager, proofId),
         ),
       ).rejects.toMatchObject({ code: 'PHONE_VERIFICATION_ALREADY_USED' });
+    });
+
+    describe('expired request cleanup (DB-02)', () => {
+      type PlanNode = Record<string, unknown> & { Plans?: PlanNode[] };
+      const flatten = (node: PlanNode): PlanNode[] => [
+        node,
+        ...(node.Plans ?? []).flatMap(flatten),
+      ];
+
+      async function cleanupStatement() {
+        let captured: { sql: string; params: unknown[] } | undefined;
+        const recorder = {
+          query: (sql: string, params: unknown[]) => {
+            captured = { sql, params };
+            return Promise.resolve([{ count: 0 }]);
+          },
+        } as unknown as EntityManager;
+        await new IdempotencyService().cleanupExpiredRequests(recorder, 100);
+        if (!captured) throw new Error('Cleanup issued no statement');
+        return captured;
+      }
+
+      async function rolledBack(
+        work: (manager: EntityManager) => Promise<void>,
+      ) {
+        const runner = db.createQueryRunner();
+        await runner.connect();
+        await runner.startTransaction();
+        try {
+          // Earlier cases may leave eligible rows; start from none.
+          const service = new IdempotencyService();
+          while (
+            (await service.cleanupExpiredRequests(runner.manager, 1000)) > 0
+          );
+          await work(runner.manager);
+        } finally {
+          await runner.rollbackTransaction();
+          await runner.release();
+        }
+      }
+
+      async function analyzedPlan(manager: EntityManager) {
+        const { sql, params } = await cleanupStatement();
+        // TIMING off keeps the reported row counts deterministic.
+        const [row]: { 'QUERY PLAN': [{ Plan: PlanNode }] }[] =
+          await manager.query(
+            `EXPLAIN (ANALYZE, TIMING OFF, COSTS OFF, FORMAT JSON) ${sql}`,
+            params,
+          );
+        const nodes = flatten(row['QUERY PLAN'][0].Plan);
+        const scans = nodes.filter(
+          (node) => node['Index Name'] === 'idx_idempotency_expiration',
+        );
+        expect(scans).toHaveLength(1);
+        const [scan] = scans;
+        expect(scan['Node Type']).toBe('Index Scan');
+        expect(scan['Scan Direction']).toBe('Forward');
+        expect(scan['Index Cond']).toBe(
+          '(expires_at <= statement_timestamp())',
+        );
+        expect(
+          nodes.filter(
+            (node) =>
+              node['Node Type'] === 'Sort' ||
+              (node['Node Type'] === 'Seq Scan' &&
+                node['Relation Name'] === 'idempotency_keys'),
+          ),
+        ).toEqual([]);
+        return {
+          matched: Number(scan['Actual Rows']),
+          removedByFilter: Number(scan['Rows Removed by Filter'] ?? 0),
+        };
+      }
+
+      const eligible = (prefix: string) =>
+        `SELECT count(*)::int AS count FROM idempotency_keys
+         WHERE request_key LIKE '${prefix}%' AND scope = 'account.phone.change'
+           AND expires_at <= statement_timestamp()`;
+
+      it('keeps the security-sensitive expiry checks on clock_timestamp()', async () => {
+        const { sql } = await cleanupStatement();
+        expect(sql).toContain('WHERE expires_at <= statement_timestamp()');
+        expect(sql).not.toContain('clock_timestamp');
+        expect(sql).toContain('FOR UPDATE SKIP LOCKED');
+        const source = IdempotencyService.prototype;
+        expect(source.begin.toString()).toContain(
+          'WHERE idempotency_keys.expires_at <= clock_timestamp()',
+        );
+        expect(source.findCompletedRequest.toString()).toContain(
+          '> clock_timestamp()',
+        );
+      });
+
+      it('bounds a sparse expiry scan to the expired index range', async () => {
+        await rolledBack(async (manager) => {
+          await manager.query(
+            `INSERT INTO idempotency_keys
+             (actor_key, scope, request_key, request_hash, status, expires_at)
+             SELECT 'auth0:sparse-' || (g % 50), 'account.phone.change',
+                    'sparse-live-' || g, repeat('a', 64), 'COMPLETED'::idempotency_status_enum,
+                    statement_timestamp() + interval '1 day' + g * interval '1 millisecond'
+             FROM generate_series(1, 100000) AS g
+             UNION ALL
+             SELECT 'auth0:sparse', 'account.phone.change',
+                    'sparse-expired-' || g, repeat('a', 64), 'COMPLETED'::idempotency_status_enum,
+                    statement_timestamp() - interval '1 hour' - g * interval '1 millisecond'
+             FROM generate_series(1, 9) AS g`,
+          );
+          await manager.query('ANALYZE idempotency_keys');
+          const [expired]: { count: number }[] = await manager.query(
+            'SELECT count(*)::int AS count FROM idempotency_keys WHERE expires_at <= statement_timestamp()',
+          );
+          const scan = await analyzedPlan(manager);
+          // Only the expired index range is visited, not the 100,000 live rows:
+          // the nine eligible entries plus any ineligible expired rows that
+          // earlier cases retained (pending, internal or unrelated scopes).
+          expect(scan.matched).toBe(9);
+          expect(scan.matched + scan.removedByFilter).toBe(expired.count);
+          expect(expired.count).toBeLessThan(100);
+          const [left]: { count: number }[] = await manager.query(
+            eligible('sparse-'),
+          );
+          expect(left.count).toBe(0);
+          const [live]: { count: number }[] = await manager.query(
+            `SELECT count(*)::int AS count FROM idempotency_keys
+             WHERE request_key LIKE 'sparse-live-%'`,
+          );
+          expect(live.count).toBe(100_000);
+        });
+      });
+
+      it('takes a dense expiry batch from the index without sorting and drains it', async () => {
+        await rolledBack(async (manager) => {
+          // Every fifth row is an expired internal receipt, every fifth+1 is live.
+          await manager.query(
+            `INSERT INTO idempotency_keys
+             (actor_key, scope, request_key, request_hash, status, expires_at)
+             SELECT CASE g % 5 WHEN 0 THEN 'system:staff-receipts' ELSE 'auth0:dense-' || (g % 50) END,
+                    CASE g % 5 WHEN 0 THEN 'internal.staff.login' ELSE 'account.phone.change' END,
+                    'dense-' || g, repeat('a', 64), 'COMPLETED'::idempotency_status_enum,
+                    CASE g % 5 WHEN 1 THEN statement_timestamp() + interval '1 day'
+                         ELSE statement_timestamp() - interval '1 day' + g * interval '1 millisecond' END
+             FROM generate_series(1, 100000) AS g`,
+          );
+          await manager.query('ANALYZE idempotency_keys');
+          const scan = await analyzedPlan(manager);
+          // A full batch of 100 with only the interleaved receipts filtered out.
+          expect(scan.matched).toBe(100);
+          expect(scan.removedByFilter).toBeGreaterThan(0);
+          expect(scan.removedByFilter).toBeLessThanOrEqual(50);
+
+          const service = new IdempotencyService();
+          let removed = 100;
+          for (let batch = 1; batch > 0; removed += batch) {
+            batch = await service.cleanupExpiredRequests(manager, 1000);
+          }
+          expect(removed).toBe(60_000);
+          const counts: { scope: string; live: boolean; count: number }[] =
+            await manager.query(
+              `SELECT scope, expires_at > statement_timestamp() AS live, count(*)::int AS count
+               FROM idempotency_keys WHERE request_key LIKE 'dense-%'
+               GROUP BY 1, 2 ORDER BY 1, 2`,
+            );
+          expect(counts).toEqual([
+            { scope: 'account.phone.change', live: true, count: 20_000 },
+            { scope: 'internal.staff.login', live: false, count: 20_000 },
+          ]);
+        });
+      });
+
+      it('drains concurrently with SKIP LOCKED and preserves live, pending, locked and internal records', async () => {
+        const service = new IdempotencyService();
+        const tag = `conc-${randomUUID()}`;
+        // Exact totals below require that no earlier case left eligible rows.
+        while ((await service.cleanupExpiredRequests(db.manager, 1000)) > 0);
+        await db.query(
+          `INSERT INTO idempotency_keys
+           (actor_key, scope, request_key, request_hash, status, expires_at)
+           SELECT 'auth0:' || $1, 'account.phone.change', $1 || '-expired-' || g,
+                  repeat('a', 64), 'COMPLETED'::idempotency_status_enum,
+                  statement_timestamp() - interval '1 day' + g * interval '1 millisecond'
+           FROM generate_series(1, 2000) AS g
+           UNION ALL
+           SELECT 'user:' || $1, 'files.upload', $1 || '-upload-' || g,
+                  repeat('a', 64), 'IN_PROGRESS'::idempotency_status_enum, statement_timestamp() - interval '1 hour'
+           FROM generate_series(1, 200) AS g
+           UNION ALL
+           SELECT 'auth0:' || $1, 'account.phone.change', $1 || '-live-' || g,
+                  repeat('a', 64), 'COMPLETED'::idempotency_status_enum, statement_timestamp() + interval '1 hour'
+           FROM generate_series(1, 300) AS g
+           UNION ALL
+           SELECT 'auth0:' || $1, 'customer.provision', $1 || '-pending-' || g,
+                  repeat('a', 64), 'IN_PROGRESS'::idempotency_status_enum, statement_timestamp() - interval '1 hour'
+           FROM generate_series(1, 100) AS g
+           UNION ALL
+           SELECT actor, scope, $1 || '-internal-' || scope || '-' || g,
+                  repeat('a', 64), 'COMPLETED'::idempotency_status_enum, statement_timestamp() - interval '1 day'
+           FROM generate_series(1, 100) AS g,
+                (VALUES ('system:staff-receipts', 'internal.staff.login'),
+                        ('system:staff-receipts', 'internal.staff.recovery'),
+                        ('auth0:' || $1, 'internal.otp.registration.consume'),
+                        ('user:' || $1, 'internal.staff.activation')) AS internal(actor, scope)`,
+          [tag],
+        );
+        const locker = db.createQueryRunner();
+        await locker.connect();
+        try {
+          await locker.startTransaction();
+          await locker.query(
+            'SELECT id FROM idempotency_keys WHERE request_key = $1 FOR UPDATE',
+            [`${tag}-expired-1`],
+          );
+          const workers = await Promise.all(
+            Array.from({ length: 6 }, async () => {
+              let total = 0;
+              for (;;) {
+                const batch = await service.cleanupExpiredRequests(
+                  db.manager,
+                  97,
+                );
+                if (batch === 0) return total;
+                total += batch;
+              }
+            }),
+          );
+          expect(workers.reduce((sum, count) => sum + count, 0)).toBe(2_199);
+          await locker.commitTransaction();
+          expect(await service.cleanupExpiredRequests(db.manager, 1000)).toBe(
+            1,
+          );
+          const counts: { kind: string; count: number }[] = await db.query(
+            `SELECT split_part(substr(request_key, length($1) + 2), '-', 1) AS kind,
+                    count(*)::int AS count
+             FROM idempotency_keys WHERE request_key LIKE $1 || '-%'
+             GROUP BY 1 ORDER BY 1`,
+            [tag],
+          );
+          expect(counts).toEqual([
+            { kind: 'internal', count: 400 },
+            { kind: 'live', count: 300 },
+            { kind: 'pending', count: 100 },
+          ]);
+        } finally {
+          if (locker.isTransactionActive) await locker.rollbackTransaction();
+          await locker.release();
+          await db.query(
+            `DELETE FROM idempotency_keys WHERE request_key LIKE $1 || '-%'`,
+            [tag],
+          );
+        }
+      });
     });
 
     it('runs customer draft commands atomically with real audit, RBAC, idempotency and reference protection', async () => {

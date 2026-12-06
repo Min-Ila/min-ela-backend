@@ -1,3 +1,4 @@
+import { isFutureBookableWindow } from '../../common/time/bookable-window.js';
 import {
   checkStorageRequirements,
   validateStoragePatch,
@@ -140,8 +141,9 @@ function checkFields<T extends object>(
   return issues;
 }
 
+// Same eligibility as Scheduling, Booking and Order Recovery: now < start < end.
 function past(window: DraftTimeWindowState, now: Date): boolean {
-  return Date.parse(window.startAt) < now.getTime();
+  return !isFutureBookableWindow(window, now);
 }
 
 function phaseOrderIssues(

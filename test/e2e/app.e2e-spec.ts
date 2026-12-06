@@ -194,9 +194,9 @@ describe('HTTP application (e2e)', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     databaseQuery.mockImplementation(async (sql: string) =>
-      sql.includes('public.migrations')
+      sql.includes('FROM public.migrations')
         ? [{ name: 'Current1796342400003', timestamp: '1796342400003' }]
-        : [{ served: true }],
+        : [{ ledger: true, served: true }],
     );
     redis.ping.mockResolvedValue(true);
     evalQuota.mockResolvedValue(0);

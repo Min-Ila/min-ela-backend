@@ -38,6 +38,7 @@ The default root OpenAPI and Admin contract files remain separate.
 | PATCH /v1/orders/:orderId | JSON `{expectedVersion, ...changedFields}` | 200: `{changed,order,requirements,temporaryStorage}` |
 | DELETE /v1/orders/:orderId?expectedVersion=1 | No body | 204, no response body |
 | POST /v1/orders/:orderId/restart | JSON `{"expectedVersion":1}` | 201: new order summary |
+| POST /v1/orders/:orderId/recover-for-rescheduling | JSON `{"expectedVersion":6}` + `Idempotency-Key` | 200: same order summary, `DRAFT` |
 | POST /v1/orders/:orderId/quotes | JSON `{"expectedVersion":6}` + `Idempotency-Key` | 201: `QuoteView` |
 | GET /v1/orders/:orderId/quotes?page=1&limit=20 | Pagination query | 200: `QuoteView[]`, newest first |
 | GET /v1/orders/:orderId/quotes/:quoteId | Quote UUID | 200: `QuoteView` |
@@ -117,6 +118,36 @@ listing can filter any known status. Maximum limit is 100.
   consent. On success, the returned order is CONFIRMED.
 - Accepted quotes expose agreementSummary; otherwise it is null. Expired ACTIVE
   quotes are returned as EXPIRED on reads; the read does not mutate DB status.
+
+## Recovering a quoted order after its appointment passed (ORD-01)
+
+An `AWAITING_APPROVAL` order whose saved appointment has started can no longer
+be accepted. Acceptance returns `422 DRAFT_VALIDATION_FAILED` with a
+`WINDOW_IN_PAST` detail from the exact start instant onward, or
+`409 BOOKING_WINDOW_UNAVAILABLE` if the start passes while the acceptance is
+being processed. Offer an explicit "choose a new time" action that calls:
+
+- `POST /v1/orders/:orderId/recover-for-rescheduling` with
+  `{"expectedVersion": <current order version>}` and a new `Idempotency-Key`.
+  Reuse the key only for a retry of the same request. Requires `orders.update`
+  OWN; it is mounted by default and does not need the demo flag.
+- Success returns `200` with the same order ID, `status: "DRAFT"` and the next
+  version. Draft restart is different: it deletes the draft and creates a new ID.
+  Recovery never deletes or replaces the order.
+- All saved windows are cleared. Choose new windows with PATCH, then request a
+  new quote. For a Furniture Moving inspection, request the inspection again.
+- The previously active quote becomes `SUPERSEDED`, or `EXPIRED` when it is past
+  its own expiry. It stays in quote history, keeps its amounts and can never be
+  accepted. Earlier rejected or expired quotes are unchanged. Consent is given
+  again when accepting the new quote.
+- The timeline shows a `STATUS_CHANGED` event from `AWAITING_APPROVAL` to
+  `DRAFT`.
+- Recovery is refused with `409` when every saved appointment is still bookable
+  (`ORDER_APPOINTMENT_NOT_EXPIRED`), when the order is not awaiting approval or
+  has an accepted quote (`ORDER_RECOVERY_NOT_ELIGIBLE`), or when another draft
+  of the same service exists (`ORDER_RECOVERY_DRAFT_EXISTS`). Confirmed,
+  cancelled, completed and closed orders are never recoverable. See the
+  [error registry](API_ERROR_CODES.md#quoted-order-recovery-ord-01).
 
 ## Tracking after confirmation (T08–T09)
 
@@ -244,7 +275,7 @@ Errors use the existing response envelope `{error:{code,message,details}}`.
 - 409: version conflict, state conflict, disabled service, protected references
   or same idempotency key with different payload.
 - 422: supplied business-rule-invalid draft data; no partial save.
-- Re-read on conflict and use the latest order version and quote status. Expired appointments can prevent acceptance after a quote is issued. Draft restart applies to drafts. Recovery of an unconfirmed quoted order into an editable state requires a lifecycle decision.
+- Re-read on conflict and use the latest order version and quote status. Expired appointments can prevent acceptance after a quote is issued. Draft restart applies to drafts. Use recovery for an unconfirmed quoted order whose appointment passed.
 - DELETE failure never means the user must lose their draft. Audit is retained
   on deletion/restart. Never automatically delete/restart without confirmation.
 

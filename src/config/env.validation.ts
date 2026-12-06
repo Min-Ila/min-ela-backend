@@ -100,6 +100,10 @@ function loopbackHost(host: string) {
   );
 }
 
+// Node disables certificate verification process-wide for '0'. Only the
+// default verified behavior is accepted, by the application and every CLI.
+const verifiedTlsOnly = z.literal('1').optional();
+
 const caBundle = z
   .string()
   .trim()
@@ -279,7 +283,7 @@ const envSchema = databaseSchema
         }
       }),
     REDIS_TLS_CA_PEM: caBundle.optional(),
-    NODE_TLS_REJECT_UNAUTHORIZED: z.literal('1').optional(),
+    NODE_TLS_REJECT_UNAUTHORIZED: verifiedTlsOnly,
     MSGPLUS_BASE_URL: z.literal('https://sms.msgplus.tech/api/v1'),
     MSGPLUS_API_KEY: z.string().trim().min(1),
     MSGPLUS_SENDER_NAME: z.string().trim().min(1),
@@ -490,9 +494,17 @@ export function validateEnv(config: Record<string, unknown>): Environment {
 export function validateDatabaseEnv(
   config: Record<string, unknown>,
 ): DatabaseEnvironment {
-  const { NODE_ENV: _environment, ...database } = validate(
+  // The migration and File preparation CLIs use this path, not validateEnv.
+  const {
+    NODE_ENV: _environment,
+    NODE_TLS_REJECT_UNAUTHORIZED: _verifiedTls,
+    ...database
+  } = validate(
     databaseSchema
-      .extend({ NODE_ENV: nodeEnvironment })
+      .extend({
+        NODE_ENV: nodeEnvironment,
+        NODE_TLS_REJECT_UNAUTHORIZED: verifiedTlsOnly,
+      })
       .superRefine(validateDatabaseTransport),
     config,
   );

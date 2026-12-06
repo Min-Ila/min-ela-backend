@@ -1,6 +1,6 @@
 # Min-Ila frontend integration, Batch 03
 
-The Batch 03 Staff target covers 106 operations, including 51 under `/v1/admin`. The default application mounts 69 operations, including 30 Admin operations with closed gates. The combined local target covers 110 operations with the four nonproduction Customer Demo routes. [Staff target](openapi.target.json) · [Default mount](openapi.current.json) · [Controlled Staff Swagger](openapi.controlled.json) · [Combined target](../customer-demo/openapi.target.json) · [Contract changelog](CONTRACT_CHANGELOG.md)
+The Batch 03 Staff target covers 107 operations, including 51 under `/v1/admin`. The default application mounts 70 operations, including 30 Admin operations with closed gates. The combined local target covers 111 operations with the four nonproduction Customer Demo routes. [Staff target](openapi.target.json) · [Default mount](openapi.current.json) · [Controlled Staff Swagger](openapi.controlled.json) · [Combined target](../customer-demo/openapi.target.json) · [Contract changelog](CONTRACT_CHANGELOG.md)
 
 Use the [machine-readable verification inventory](contract-verification.json) to compare routes, authorization, release gates, schema declarations and Postman coverage with an external handoff. The inventory includes fingerprints for the target operations and components.
 

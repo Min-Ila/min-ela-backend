@@ -109,6 +109,65 @@ describe('Environment Validation', () => {
     expect(() => validateEnv({ ...production, ...overrides })).toThrow(field);
   });
 
+  it.each(['development', 'test', 'production'])(
+    'rejects disabled certificate verification for the %s migration CLI',
+    (NODE_ENV) => {
+      const database = {
+        NODE_ENV,
+        DB_HOST: '127.0.0.1',
+        DB_PORT: '5432',
+        DB_USERNAME: 'migrator',
+        DB_PASSWORD: 'local-only',
+        DB_DATABASE: 'min_ela',
+      };
+      for (const value of ['0', '', 'false'])
+        expect(() =>
+          validateDatabaseEnv({
+            ...database,
+            NODE_TLS_REJECT_UNAUTHORIZED: value,
+          }),
+        ).toThrow(/NODE_TLS_REJECT_UNAUTHORIZED/);
+      const accepted = validateDatabaseEnv({
+        ...database,
+        NODE_TLS_REJECT_UNAUTHORIZED: '1',
+      });
+      expect(accepted).not.toHaveProperty('NODE_TLS_REJECT_UNAUTHORIZED');
+      expect(accepted).not.toHaveProperty('NODE_ENV');
+      expect(() =>
+        validateEnv({
+          ...production,
+          NODE_ENV,
+          NODE_TLS_REJECT_UNAUTHORIZED: '0',
+        }),
+      ).toThrow(/NODE_TLS_REJECT_UNAUTHORIZED/);
+    },
+  );
+
+  it('admits plaintext only for loopback production PostgreSQL in the migration CLI', () => {
+    const database = {
+      NODE_ENV: 'production',
+      DB_PORT: '5432',
+      DB_USERNAME: 'migrator',
+      DB_PASSWORD: 'local-only',
+      DB_DATABASE: 'min_ela',
+    };
+    for (const DB_HOST of ['127.0.0.1', 'localhost', '::1'])
+      expect(validateDatabaseEnv({ ...database, DB_HOST })).toMatchObject({
+        DB_HOST,
+      });
+    for (const DB_HOST of ['10.0.0.2', 'db.internal', '127.0.0.2'])
+      expect(() => validateDatabaseEnv({ ...database, DB_HOST })).toThrow(
+        /DB_TLS/,
+      );
+    expect(
+      validateDatabaseEnv({
+        ...database,
+        DB_HOST: 'db.internal',
+        DB_TLS: 'true',
+      }),
+    ).toMatchObject({ DB_TLS: true });
+  });
+
   const scannerEnv = {
     CLAMAV_HOST: 'clamd.internal',
     CLAMAV_SCAN_TIMEOUT_MS: '15000',

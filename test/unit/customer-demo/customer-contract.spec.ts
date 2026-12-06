@@ -176,8 +176,8 @@ it('exports the real enabled customer routes, schemas and matching Postman examp
     const newPaths = operations.filter(
       ([method, path]) => !baselineByKey.has(operationKey(method, path)),
     );
-    expect(operations).toHaveLength(110);
-    expect(contractOperations(runtime)).toHaveLength(73);
+    expect(operations).toHaveLength(111);
+    expect(contractOperations(runtime)).toHaveLength(74);
     expect(
       newPaths.map(([method, path]) => operationKey(method, path)).sort(),
     ).toEqual(keys.filter((key) => !oldKeys.includes(key)).sort());

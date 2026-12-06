@@ -161,7 +161,7 @@ describe('Admin module composition', () => {
     const controllers = await collectControllers(AppModule);
     expect(controllers.has(RolesController)).toBe(false);
     expect(controllers.has(PermissionsController)).toBe(false);
-    expect(countOperations(controllers)).toEqual({ all: 69, admin: 30 });
+    expect(countOperations(controllers)).toEqual({ all: 70, admin: 30 });
     expect(countOperations([RolesController, PermissionsController])).toEqual({
       all: 3,
       admin: 3,
@@ -313,6 +313,6 @@ describe('Admin module composition', () => {
           methods.includes(method),
         ),
       ),
-    ).toHaveLength(69);
+    ).toHaveLength(70);
   });
 });
