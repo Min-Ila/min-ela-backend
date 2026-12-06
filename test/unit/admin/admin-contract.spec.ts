@@ -1,9 +1,9 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import request from 'supertest';
-import { productionAdminRelease } from '../../../src/admin/admin-release.js';
+import { productionAdminRelease } from '../../../project/src/admin/admin-release.js';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { afterAll, expect, it, vi } from 'vitest';
-import { createApiDocument } from '../../../src/config/swagger.config.js';
+import { createApiDocument } from '../../../project/src/config/swagger.config.js';
 import {
   controlledRelease,
   createContractApp,

@@ -1,13 +1,13 @@
 import type { DataSource } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 
-import { RenameDefaultPackageDisplayNames1796342400002 } from '../../../src/database/migrations/1796342400002-RenameDefaultPackageDisplayNames.js';
-import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
-import { seedDevelopmentPricing } from '../../../src/database/seeds/pricing-development.seed.js';
-import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
-import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { Package } from '../../../src/catalog/entities/package.entity.js';
-import { PriceRate } from '../../../src/pricing/entities/price-rate.entity.js';
+import { RenameDefaultPackageDisplayNames1796342400002 } from '../../../project/src/database/migrations/1796342400002-RenameDefaultPackageDisplayNames.js';
+import { seedPackages } from '../../../project/src/database/seeds/packages.seed.js';
+import { seedDevelopmentPricing } from '../../../project/src/database/seeds/pricing-development.seed.js';
+import { seedServiceComponents } from '../../../project/src/database/seeds/service-components.seed.js';
+import { seedServices } from '../../../project/src/database/seeds/services.seed.js';
+import { Package } from '../../../project/src/catalog/entities/package.entity.js';
+import { PriceRate } from '../../../project/src/pricing/entities/price-rate.entity.js';
 import {
   connectEmptyTestDatabase,
   migrateTestDatabase,

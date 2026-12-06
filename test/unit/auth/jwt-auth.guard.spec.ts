@@ -2,15 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HttpStatus, type ExecutionContext } from '@nestjs/common';
 
-import { BusinessException } from '../../../src/common/exceptions/business.exception.js';
+import { BusinessException } from '../../../project/src/common/exceptions/business.exception.js';
 
-import { JwtAuthGuard } from '../../../src/auth/jwt-auth.guard.js';
+import { JwtAuthGuard } from '../../../project/src/auth/jwt-auth.guard.js';
 
-import type { JwtVerificationService } from '../../../src/auth/jwt-verification.service.js';
+import type { JwtVerificationService } from '../../../project/src/auth/jwt-verification.service.js';
 
-import type { JwtIdentity } from '../../../src/auth/jwt-identity.interface.js';
+import type { JwtIdentity } from '../../../project/src/auth/jwt-identity.interface.js';
 
-import type { AuthRequest } from '../../../src/auth/auth-request.interface.js';
+import type { AuthRequest } from '../../../project/src/auth/auth-request.interface.js';
 
 describe('JwtAuthGuard', () => {
   let guard: JwtAuthGuard;

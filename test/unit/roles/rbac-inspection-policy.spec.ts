@@ -20,29 +20,29 @@ import {
   AccessPolicy,
   AuthenticationIntent,
   type ProtectedAuthenticationIntent,
-} from '../../../src/auth/access-policy.js';
-import { AccessGuard } from '../../../src/auth/access.guard.js';
-import { AccountAccessService } from '../../../src/auth/account-access.service.js';
+} from '../../../project/src/auth/access-policy.js';
+import { AccessGuard } from '../../../project/src/auth/access.guard.js';
+import { AccountAccessService } from '../../../project/src/auth/account-access.service.js';
 import type {
   AuthRequest,
   AuthenticationContext,
   BearerIdentityContext,
-} from '../../../src/auth/auth-request.interface.js';
-import { JwtAuthGuard } from '../../../src/auth/jwt-auth.guard.js';
-import type { JwtVerificationService } from '../../../src/auth/jwt-verification.service.js';
-import { HttpRateLimiter } from '../../../src/auth/http-rate-limiter.js';
-import { configureApp } from '../../../src/config/configure-app.js';
-import type { Environment } from '../../../src/config/env.validation.js';
-import { PermissionsController } from '../../../src/permissions/permissions.controller.js';
-import { PermissionsService } from '../../../src/permissions/permissions.service.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RbacInspectionGuard } from '../../../src/roles/rbac-inspection.guard.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RolesController } from '../../../src/roles/roles.controller.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import type { UsersService } from '../../../src/users/users.service.js';
+} from '../../../project/src/auth/auth-request.interface.js';
+import { JwtAuthGuard } from '../../../project/src/auth/jwt-auth.guard.js';
+import type { JwtVerificationService } from '../../../project/src/auth/jwt-verification.service.js';
+import { HttpRateLimiter } from '../../../project/src/auth/http-rate-limiter.js';
+import { configureApp } from '../../../project/src/config/configure-app.js';
+import type { Environment } from '../../../project/src/config/env.validation.js';
+import { PermissionsController } from '../../../project/src/permissions/permissions.controller.js';
+import { PermissionsService } from '../../../project/src/permissions/permissions.service.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RbacInspectionGuard } from '../../../project/src/roles/rbac-inspection.guard.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RolesController } from '../../../project/src/roles/roles.controller.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import type { UsersService } from '../../../project/src/users/users.service.js';
 
 const rolesPath = '/v1/admin/roles';
 const permissionsPath = '/v1/admin/permissions';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizePhoneNumber } from '../../../src/common/utils/phone-number.js';
+import { normalizePhoneNumber } from '../../../project/src/common/utils/phone-number.js';
 
 describe('normalizePhoneNumber', () => {
   const expected = '+963944123456';

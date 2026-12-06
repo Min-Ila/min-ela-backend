@@ -9,49 +9,49 @@ import type {
 } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AuditService } from '../../../src/audit/audit.service.js';
-import { AuditLogEntity } from '../../../src/audit/audit-log.entity.js';
-import type { JwtIdentity } from '../../../src/auth/jwt-identity.interface.js';
-import { ElevatorType } from '../../../src/geography/constants/address.enums.js';
-import { RoutingService } from '../../../src/geography/services/routing.service.js';
-import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
-import { RedisService } from '../../../src/redis/redis.service.js';
-import { seedDevelopmentPricing } from '../../../src/database/seeds/pricing-development.seed.js';
-import { PricingModule } from '../../../src/pricing/pricing.module.js';
-import { PricingService } from '../../../src/pricing/pricing.service.js';
-import { FurnitureQuoteIssuance } from '../../../src/quotes/furniture-quote-issuance.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
+import { AuditLogEntity } from '../../../project/src/audit/audit-log.entity.js';
+import type { JwtIdentity } from '../../../project/src/auth/jwt-identity.interface.js';
+import { ElevatorType } from '../../../project/src/geography/constants/address.enums.js';
+import { RoutingService } from '../../../project/src/geography/services/routing.service.js';
+import { IdempotencyService } from '../../../project/src/idempotency/idempotency.service.js';
+import { RedisService } from '../../../project/src/redis/redis.service.js';
+import { seedDevelopmentPricing } from '../../../project/src/database/seeds/pricing-development.seed.js';
+import { PricingModule } from '../../../project/src/pricing/pricing.module.js';
+import { PricingService } from '../../../project/src/pricing/pricing.service.js';
+import { FurnitureQuoteIssuance } from '../../../project/src/quotes/furniture-quote-issuance.js';
 import type {
   QuoteIssuancePolicy,
   QuoteOrderFacts,
   QuoteOrderSource,
   QuoteTaxTreatment,
-} from '../../../src/quotes/furniture-quote.contract.js';
-import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
-import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { Package } from '../../../src/catalog/entities/package.entity.js';
-import { Service } from '../../../src/catalog/entities/service.entity.js';
-import { PriceRate } from '../../../src/pricing/entities/price-rate.entity.js';
-import { TaxRate } from '../../../src/pricing/entities/tax-rate.entity.js';
-import { QuoteEntity } from '../../../src/quotes/entities/quote.entity.js';
-import { QuoteLineEntity } from '../../../src/quotes/entities/quote-line.entity.js';
+} from '../../../project/src/quotes/furniture-quote.contract.js';
+import { seedPackages } from '../../../project/src/database/seeds/packages.seed.js';
+import { seedServices } from '../../../project/src/database/seeds/services.seed.js';
+import { Package } from '../../../project/src/catalog/entities/package.entity.js';
+import { Service } from '../../../project/src/catalog/entities/service.entity.js';
+import { PriceRate } from '../../../project/src/pricing/entities/price-rate.entity.js';
+import { TaxRate } from '../../../project/src/pricing/entities/tax-rate.entity.js';
+import { QuoteEntity } from '../../../project/src/quotes/entities/quote.entity.js';
+import { QuoteLineEntity } from '../../../project/src/quotes/entities/quote-line.entity.js';
 import {
   QuoteLineSource,
   QuoteLineType,
   QuoteStatus,
   QuoteType,
-} from '../../../src/quotes/quote.enums.js';
-import { OrderStatusHistoryEntity } from '../../../src/orders/entities/order-status-history.entity.js';
-import { OrdersService } from '../../../src/orders/services/orders.service.js';
-import { OrdersAuditAdapter } from '../../../src/orders/adapters/audit.adapter.js';
-import type { UsersService } from '../../../src/users/users.service.js';
-import type { RolesService } from '../../../src/roles/roles.service.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import { OrderEntity } from '../../../src/orders/entities/order.entity.js';
-import { OrderStatus } from '../../../src/orders/enums/order-status.enum.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
+} from '../../../project/src/quotes/quote.enums.js';
+import { OrderStatusHistoryEntity } from '../../../project/src/orders/entities/order-status-history.entity.js';
+import { OrdersService } from '../../../project/src/orders/services/orders.service.js';
+import { OrdersAuditAdapter } from '../../../project/src/orders/adapters/audit.adapter.js';
+import type { UsersService } from '../../../project/src/users/users.service.js';
+import type { RolesService } from '../../../project/src/roles/roles.service.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import { OrderEntity } from '../../../project/src/orders/entities/order.entity.js';
+import { OrderStatus } from '../../../project/src/orders/enums/order-status.enum.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
 import {
   migrateTestDatabase,
   removeExpirationIndexFromFixture,

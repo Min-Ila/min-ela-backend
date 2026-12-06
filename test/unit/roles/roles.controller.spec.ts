@@ -1,10 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { RolesController } from '../../../src/roles/roles.controller.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
+import { RolesController } from '../../../project/src/roles/roles.controller.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
 
 describe('RolesController', () => {
   let controller: RolesController;

@@ -6,7 +6,7 @@
     "incremental": false
   },
   "include": [
-    "src/**/*.ts",
+    "project/src/**/*.ts",
     "test/smoke/**/*.ts"
   ],
   "exclude": [

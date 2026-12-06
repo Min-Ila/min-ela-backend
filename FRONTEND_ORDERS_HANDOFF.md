@@ -309,7 +309,7 @@ Historical v1 snapshots remain readable but are not accepted as new inputs.
 A quantity-only PATCH retains the estimate; `boxCalculator: null` clears
 the estimate. Existing manual quantity requests remain compatible.
 The estimator requires the opt-in non-production customer flow and does not
-check or reserve stock or calculate prices. See src/orders/box-calculator/README.md.
+check or reserve stock or calculate prices. See project/src/orders/box-calculator/README.md.
 
 
 ## Box services: quote and confirmation (T06a)

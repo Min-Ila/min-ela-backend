@@ -26,18 +26,18 @@ import {
   ActiveAccount,
   IdentityOnly,
   RequirePermission,
-} from '../../src/auth/access-policy.js';
-import { Auth0Service } from '../../src/auth0/auth0.service.js';
-import { RateLimit } from '../../src/auth/http-rate-limiter.js';
-import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
-import { BusinessException } from '../../src/common/exceptions/business.exception.js';
-import { configureApp } from '../../src/config/configure-app.js';
-import { RedisService } from '../../src/redis/redis.service.js';
-import { PermissionScope } from '../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../src/roles/role-code.enum.js';
-import { RolesService } from '../../src/roles/roles.service.js';
-import { UserStatus } from '../../src/users/user-status.enum.js';
-import { UsersService } from '../../src/users/users.service.js';
+} from '../../project/src/auth/access-policy.js';
+import { Auth0Service } from '../../project/src/auth0/auth0.service.js';
+import { RateLimit } from '../../project/src/auth/http-rate-limiter.js';
+import { JwtVerificationService } from '../../project/src/auth/jwt-verification.service.js';
+import { BusinessException } from '../../project/src/common/exceptions/business.exception.js';
+import { configureApp } from '../../project/src/config/configure-app.js';
+import { RedisService } from '../../project/src/redis/redis.service.js';
+import { PermissionScope } from '../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../project/src/roles/role-code.enum.js';
+import { RolesService } from '../../project/src/roles/roles.service.js';
+import { UserStatus } from '../../project/src/users/user-status.enum.js';
+import { UsersService } from '../../project/src/users/users.service.js';
 
 class SampleBody {
   @IsString()
@@ -157,7 +157,7 @@ describe('HTTP application (e2e)', () => {
     for (const [key, value] of Object.entries(environment))
       vi.stubEnv(key, value);
 
-    const { AppModule } = await import('../../src/app.module.js');
+    const { AppModule } = await import('../../project/src/app.module.js');
     const module = await Test.createTestingModule({
       imports: [AppModule],
       controllers: [TestController],

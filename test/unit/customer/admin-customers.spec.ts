@@ -19,31 +19,31 @@ import {
   vi,
 } from 'vitest';
 
-import { AccessGuard } from '../../../src/auth/access.guard.js';
+import { AccessGuard } from '../../../project/src/auth/access.guard.js';
 import {
   AccessPolicy,
   AuthenticationIntent,
-} from '../../../src/auth/access-policy.js';
-import { AccountAccessService } from '../../../src/auth/account-access.service.js';
-import type { AuthenticationContext } from '../../../src/auth/auth-request.interface.js';
-import { HttpRateLimiter } from '../../../src/auth/http-rate-limiter.js';
-import { JwtAuthGuard } from '../../../src/auth/jwt-auth.guard.js';
-import type { JwtIdentity } from '../../../src/auth/jwt-identity.interface.js';
-import type { JwtVerificationService } from '../../../src/auth/jwt-verification.service.js';
-import { configureApp } from '../../../src/config/configure-app.js';
-import type { Environment } from '../../../src/config/env.validation.js';
-import { AdminCustomerDirectoryService } from '../../../src/customer/admin-customer-directory.service.js';
-import { AdminCustomerDisclosureService } from '../../../src/customer/admin-customer-disclosure.service.js';
-import { AdminCustomersController } from '../../../src/customer/admin-customers.controller.js';
-import { CustomerModule } from '../../../src/customer/customer.module.js';
-import { DirectoryQuery } from '../../../src/customer/dto/admin-customer.dto.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import type { UsersService } from '../../../src/users/users.service.js';
+} from '../../../project/src/auth/access-policy.js';
+import { AccountAccessService } from '../../../project/src/auth/account-access.service.js';
+import type { AuthenticationContext } from '../../../project/src/auth/auth-request.interface.js';
+import { HttpRateLimiter } from '../../../project/src/auth/http-rate-limiter.js';
+import { JwtAuthGuard } from '../../../project/src/auth/jwt-auth.guard.js';
+import type { JwtIdentity } from '../../../project/src/auth/jwt-identity.interface.js';
+import type { JwtVerificationService } from '../../../project/src/auth/jwt-verification.service.js';
+import { configureApp } from '../../../project/src/config/configure-app.js';
+import type { Environment } from '../../../project/src/config/env.validation.js';
+import { AdminCustomerDirectoryService } from '../../../project/src/customer/admin-customer-directory.service.js';
+import { AdminCustomerDisclosureService } from '../../../project/src/customer/admin-customer-disclosure.service.js';
+import { AdminCustomersController } from '../../../project/src/customer/admin-customers.controller.js';
+import { CustomerModule } from '../../../project/src/customer/customer.module.js';
+import { DirectoryQuery } from '../../../project/src/customer/dto/admin-customer.dto.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import type { UsersService } from '../../../project/src/users/users.service.js';
 import { httpTestConfig } from '../../support/http.js';
 
 const directoryPath = '/v1/admin/customers';

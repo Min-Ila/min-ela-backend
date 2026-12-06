@@ -1,6 +1,6 @@
-import { GeographyAccessService } from '../../../src/geography/services/geography-access.service.js';
-import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
-import { FileWorkflow } from '../../../src/files/services/file-workflow.service.js';
+import { GeographyAccessService } from '../../../project/src/geography/services/geography-access.service.js';
+import { IdempotencyService } from '../../../project/src/idempotency/idempotency.service.js';
+import { FileWorkflow } from '../../../project/src/files/services/file-workflow.service.js';
 import { randomUUID } from 'node:crypto';
 import type { DataSource, EntityManager } from 'typeorm';
 import {
@@ -14,43 +14,43 @@ import {
   vi,
 } from 'vitest';
 
-import { AuditCorrelation } from '../../../src/audit/audit-event.js';
+import { AuditCorrelation } from '../../../project/src/audit/audit-event.js';
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../../src/audit/audit-log.entity.js';
-import { toAuditDetails } from '../../../src/audit/audit-read-projections.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
-import { StaffSessionRevalidator } from '../../../src/auth/staff-session-revalidator.js';
-import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
-import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
-import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { CatalogAuditAdapter } from '../../../src/catalog/catalog-audit.adapter.js';
-import { CatalogImagesService } from '../../../src/catalog/catalog-images.service.js';
+} from '../../../project/src/audit/audit-log.entity.js';
+import { toAuditDetails } from '../../../project/src/audit/audit-read-projections.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
+import { StaffSessionRevalidator } from '../../../project/src/auth/staff-session-revalidator.js';
+import { seedPackages } from '../../../project/src/database/seeds/packages.seed.js';
+import { seedServiceComponents } from '../../../project/src/database/seeds/service-components.seed.js';
+import { seedServices } from '../../../project/src/database/seeds/services.seed.js';
+import { CatalogAuditAdapter } from '../../../project/src/catalog/catalog-audit.adapter.js';
+import { CatalogImagesService } from '../../../project/src/catalog/catalog-images.service.js';
 import {
   CatalogAccessService,
   type CatalogMutationContext,
-} from '../../../src/catalog/controllers/admin-catalog.guard.js';
-import { Package } from '../../../src/catalog/entities/package.entity.js';
-import { ServiceComponent } from '../../../src/catalog/entities/service-component.entity.js';
-import { Service } from '../../../src/catalog/entities/service.entity.js';
-import { PackagesService } from '../../../src/catalog/packages.service.js';
-import { ServiceComponentsService } from '../../../src/catalog/service-components.service.js';
-import { ServicesService } from '../../../src/catalog/services.service.js';
-import { CatalogImagePurpose } from '../../../src/files/constants/catalog-image-policy.js';
-import { FileEntity } from '../../../src/files/entities/file.entity.js';
-import { FileStatus } from '../../../src/files/enums/file-status.enum.js';
-import type { CloudinaryStorageService } from '../../../src/files/services/cloudinary-storage.service.js';
-import { FilesService } from '../../../src/files/services/files.service.js';
-import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import { UsersService } from '../../../src/users/users.service.js';
+} from '../../../project/src/catalog/controllers/admin-catalog.guard.js';
+import { Package } from '../../../project/src/catalog/entities/package.entity.js';
+import { ServiceComponent } from '../../../project/src/catalog/entities/service-component.entity.js';
+import { Service } from '../../../project/src/catalog/entities/service.entity.js';
+import { PackagesService } from '../../../project/src/catalog/packages.service.js';
+import { ServiceComponentsService } from '../../../project/src/catalog/service-components.service.js';
+import { ServicesService } from '../../../project/src/catalog/services.service.js';
+import { CatalogImagePurpose } from '../../../project/src/files/constants/catalog-image-policy.js';
+import { FileEntity } from '../../../project/src/files/entities/file.entity.js';
+import { FileStatus } from '../../../project/src/files/enums/file-status.enum.js';
+import type { CloudinaryStorageService } from '../../../project/src/files/services/cloudinary-storage.service.js';
+import { FilesService } from '../../../project/src/files/services/files.service.js';
+import { PermissionEntity } from '../../../project/src/permissions/permission.entity.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import { UsersService } from '../../../project/src/users/users.service.js';
 import {
   testFilePublicationAuthority,
   trustedFileEvidence,

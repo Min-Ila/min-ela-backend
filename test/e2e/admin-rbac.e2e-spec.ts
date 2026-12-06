@@ -13,30 +13,30 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AuthenticationIntent,
   type ProtectedAuthenticationIntent,
-} from '../../src/auth/access-policy.js';
-import { AccountAccessService } from '../../src/auth/account-access.service.js';
+} from '../../project/src/auth/access-policy.js';
+import { AccountAccessService } from '../../project/src/auth/account-access.service.js';
 import type {
   AuthRequest,
   AuthenticationContext,
   BearerIdentityContext,
-} from '../../src/auth/auth-request.interface.js';
-import { JwtAuthGuard } from '../../src/auth/jwt-auth.guard.js';
-import type { JwtIdentity } from '../../src/auth/jwt-identity.interface.js';
-import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
-import { configureApp } from '../../src/config/configure-app.js';
-import type { Environment } from '../../src/config/env.validation.js';
-import { PermissionsController } from '../../src/permissions/permissions.controller.js';
-import { PermissionEntity } from '../../src/permissions/permission.entity.js';
-import { PermissionsModule } from '../../src/permissions/permissions.module.js';
-import { RedisService } from '../../src/redis/redis.service.js';
-import { PermissionScope } from '../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../src/roles/role-code.enum.js';
-import { RolePermissionEntity } from '../../src/roles/role-permission.entity.js';
-import { RoleEntity } from '../../src/roles/role.entity.js';
-import { RolesController } from '../../src/roles/roles.controller.js';
-import { RolesModule } from '../../src/roles/roles.module.js';
-import { UserEntity } from '../../src/users/user.entity.js';
-import { UsersService } from '../../src/users/users.service.js';
+} from '../../project/src/auth/auth-request.interface.js';
+import { JwtAuthGuard } from '../../project/src/auth/jwt-auth.guard.js';
+import type { JwtIdentity } from '../../project/src/auth/jwt-identity.interface.js';
+import { JwtVerificationService } from '../../project/src/auth/jwt-verification.service.js';
+import { configureApp } from '../../project/src/config/configure-app.js';
+import type { Environment } from '../../project/src/config/env.validation.js';
+import { PermissionsController } from '../../project/src/permissions/permissions.controller.js';
+import { PermissionEntity } from '../../project/src/permissions/permission.entity.js';
+import { PermissionsModule } from '../../project/src/permissions/permissions.module.js';
+import { RedisService } from '../../project/src/redis/redis.service.js';
+import { PermissionScope } from '../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../project/src/roles/role-code.enum.js';
+import { RolePermissionEntity } from '../../project/src/roles/role-permission.entity.js';
+import { RoleEntity } from '../../project/src/roles/role.entity.js';
+import { RolesController } from '../../project/src/roles/roles.controller.js';
+import { RolesModule } from '../../project/src/roles/roles.module.js';
+import { UserEntity } from '../../project/src/users/user.entity.js';
+import { UsersService } from '../../project/src/users/users.service.js';
 import {
   directoryFixtures as fixture,
   prepareAdminCustomerDatabase,
@@ -96,7 +96,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       request(testApp.getHttpServer()).get(path).set('Cookie', cookie);
 
     async function createApp(futureRbac: boolean) {
-      const { AppModule } = await import('../../src/app.module.js');
+      const { AppModule } = await import('../../project/src/app.module.js');
       const builder = Test.createTestingModule({
         imports: futureRbac
           ? [AppModule, RbacInspectionTestModule]

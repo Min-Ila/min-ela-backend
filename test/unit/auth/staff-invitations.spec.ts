@@ -1,23 +1,23 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
-import { AuditCorrelation } from '../../../src/audit/audit-event.js';
-import type { AuditService } from '../../../src/audit/audit.service.js';
-import type { AuthenticationContext } from '../../../src/auth/auth-request.interface.js';
-import type { ProviderIntents } from '../../../src/auth/provider-operations/provider-operations.module.js';
-import type { StaffFactorRecords } from '../../../src/auth/staff-security/staff-security-records.module.js';
-import type { GeographyAccessService } from '../../../src/geography/services/geography-access.service.js';
+import { AuditCorrelation } from '../../../project/src/audit/audit-event.js';
+import type { AuditService } from '../../../project/src/audit/audit.service.js';
+import type { AuthenticationContext } from '../../../project/src/auth/auth-request.interface.js';
+import type { ProviderIntents } from '../../../project/src/auth/provider-operations/provider-operations.module.js';
+import type { StaffFactorRecords } from '../../../project/src/auth/staff-security/staff-security-records.module.js';
+import type { GeographyAccessService } from '../../../project/src/geography/services/geography-access.service.js';
 import {
   IdempotencyStatus,
   type IdempotencyKeyEntity,
-} from '../../../src/idempotency/idempotency-key.entity.js';
-import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { AdminInvitations } from '../../../src/staff-onboarding/admin-invitations.service.js';
-import { InvitationCredentials } from '../../../src/staff-onboarding/invitation-credentials.js';
-import { StaffOnboardingEntity } from '../../../src/staff-onboarding/staff-onboarding.entity.js';
-import type { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
+} from '../../../project/src/idempotency/idempotency-key.entity.js';
+import { IdempotencyService } from '../../../project/src/idempotency/idempotency.service.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { AdminInvitations } from '../../../project/src/staff-onboarding/admin-invitations.service.js';
+import { InvitationCredentials } from '../../../project/src/staff-onboarding/invitation-credentials.js';
+import { StaffOnboardingEntity } from '../../../project/src/staff-onboarding/staff-onboarding.entity.js';
+import type { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
 
 const actor = randomUUID(),
   request = AuditCorrelation.fromResponse({ getHeader: () => randomUUID() });

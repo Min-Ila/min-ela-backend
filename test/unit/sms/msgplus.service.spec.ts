@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { MsgPlusService } from '../../../src/sms/msgplus.service.js';
+import { MsgPlusService } from '../../../project/src/sms/msgplus.service.js';
 
 describe('MsgPlusService', () => {
   let service: MsgPlusService;

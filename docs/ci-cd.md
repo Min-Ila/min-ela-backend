@@ -7,7 +7,7 @@ The [Backend CI workflow](../.github/workflows/ci.yml) runs on pushes to `develo
 | Stage | What runs |
 | --- | --- |
 | Setup | Check out the repository, select Node 24 from [`.nvmrc`](../.nvmrc), enable npm caching, and install locked dependencies with `npm ci`. |
-| Static checks and unit tests | Run `npx --no-install tsc --noEmit`, `npm run lint`, and `npm test`. The [unit configuration](../vitest.config.ts) discovers specs in `test/unit/` and `src/`. |
+| Static checks and unit tests | Run `npx --no-install tsc --noEmit`, `npm run lint`, and `npm test`. The [unit configuration](../vitest.config.ts) discovers specs in `test/unit/` and `project/src/`. |
 | Database provisioning | Create five additional isolated PostgreSQL databases for Customer IAM, Geography auditing, warehouse persistence, and the two migration upgrade paths. |
 | HTTP end-to-end tests | Run `npm run test:e2e` with the [E2E configuration](../vitest.config.e2e.ts), isolated PostgreSQL settings, and loopback Redis on database 15. The database-backed IAM suite uses Auth0 and SMS test doubles. |
 | Integration tests | Run `npm run test:integration` with the same service settings. The [integration configuration](../vitest.config.integration.ts) includes PostgreSQL, Geography audit, OTP, and warehouse tests. |

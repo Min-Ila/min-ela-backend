@@ -185,7 +185,7 @@ The scanner command reports 3 skips in `ready` and 6 in each of the three single
 
 | Area | Files changed during blocker resolution |
 | --- | --- |
-| Swagger | `src/auth/staff-auth.controller.ts`, `docs/frontend/batch-03/openapi.controlled.json` |
+| Swagger | `project/src/auth/staff-auth.controller.ts`, `docs/frontend/batch-03/openapi.controlled.json` |
 | Staff HTTP test and provisioning | `test/e2e/staff-browser.e2e-spec.ts`, `test/support/staff-browser-fixtures.ts`, `test/support/postgres.ts`, `test/README.md` |
 | Contract verification | `test/support/admin-contract-artifacts.ts`, `test/unit/admin/admin-contract.spec.ts`, `docs/frontend/batch-03/contract-verification.json` |
 | Handoff and report | `FRONTEND_INTEGRATION.md`, `docs/frontend/batch-03/FRONTEND_INTEGRATION.md`, `docs/frontend/batch-03/FINAL_VERIFICATION_REPORT.md` |

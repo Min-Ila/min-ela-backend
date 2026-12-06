@@ -18,36 +18,36 @@ import { expect, vi } from 'vitest';
 import {
   AdminModule,
   AdminReleaseHttpModule,
-} from '../../src/admin/admin.module.js';
-import { productionAdminRelease } from '../../src/admin/admin-release.js';
-import { AuditModule } from '../../src/audit/audit.module.js';
-import { STAFF_BROWSER_SETTINGS } from '../../src/auth/staff-browser-flows.js';
-import { STAFF_INTERACTIVE_PROVIDER } from '../../src/auth/staff-interactive-provider.js';
+} from '../../project/src/admin/admin.module.js';
+import { productionAdminRelease } from '../../project/src/admin/admin-release.js';
+import { AuditModule } from '../../project/src/audit/audit.module.js';
+import { STAFF_BROWSER_SETTINGS } from '../../project/src/auth/staff-browser-flows.js';
+import { STAFF_INTERACTIVE_PROVIDER } from '../../project/src/auth/staff-interactive-provider.js';
 import {
   ProviderOperationsModule,
   ProviderOperationWorker,
   STAFF_PROVIDER_DISPATCH,
-} from '../../src/auth/provider-operations/provider-operations.module.js';
-import { STAFF_MFA_KEYS } from '../../src/auth/staff-security/staff-factor-envelopes.js';
-import { STAFF_AUTH0_MANAGEMENT } from '../../src/auth0/staff-auth0.module.js';
-import { StaffAuth0Management } from '../../src/auth0/staff-auth0-management.js';
-import { StaffAuth0Oidc } from '../../src/auth0/staff-auth0-oidc.js';
-import { configureApp } from '../../src/config/configure-app.js';
+} from '../../project/src/auth/provider-operations/provider-operations.module.js';
+import { STAFF_MFA_KEYS } from '../../project/src/auth/staff-security/staff-factor-envelopes.js';
+import { STAFF_AUTH0_MANAGEMENT } from '../../project/src/auth0/staff-auth0.module.js';
+import { StaffAuth0Management } from '../../project/src/auth0/staff-auth0-management.js';
+import { StaffAuth0Oidc } from '../../project/src/auth0/staff-auth0-oidc.js';
+import { configureApp } from '../../project/src/config/configure-app.js';
 import {
   STAFF_SMTP,
   type StaffSmtpTransport,
-} from '../../src/email/email.module.js';
-import { PRICING_HTTP_ADMISSION } from '../../src/pricing/pricing-admin.guard.js';
-import { SMS_PROVIDER } from '../../src/sms/sms.constants.js';
+} from '../../project/src/email/email.module.js';
+import { PRICING_HTTP_ADMISSION } from '../../project/src/pricing/pricing-admin.guard.js';
+import { SMS_PROVIDER } from '../../project/src/sms/sms.constants.js';
 import {
   BOOTSTRAP_APPROVAL_AUTHORITY,
   BootstrapService,
-} from '../../src/staff-onboarding/bootstrap.service.js';
-import { STAFF_INVITATION_KEYS } from '../../src/staff-onboarding/invitation-credentials.js';
+} from '../../project/src/staff-onboarding/bootstrap.service.js';
+import { STAFF_INVITATION_KEYS } from '../../project/src/staff-onboarding/invitation-credentials.js';
 import {
   STAFF_BOOTSTRAP_VERIFIER,
   type StaffBootstrapVerifier,
-} from '../../src/staff-onboarding/staff-onboarding-ceremony.js';
+} from '../../project/src/staff-onboarding/staff-onboarding-ceremony.js';
 
 export const portalOrigin = 'https://staff.fixture.example';
 const domain = 'identity.fixture.example';
@@ -283,7 +283,7 @@ export async function staffBrowserApp(db: DataSource, redis: URL) {
       );
     },
   };
-  const { AppModule } = await import('../../src/app.module.js');
+  const { AppModule } = await import('../../project/src/app.module.js');
   const mfaKey = randomBytes(32);
   const verifierKey = randomBytes(32);
   const deliveryKey = randomBytes(32);

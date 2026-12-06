@@ -1,7 +1,7 @@
 import type { QueryRunner } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
-import { EnforceAuditWrites1796219017812 } from '../../../src/database/migrations/1796219017812-EnforceAuditWrites.js';
+import { EnforceAuditWrites1796219017812 } from '../../../project/src/database/migrations/1796219017812-EnforceAuditWrites.js';
 
 const migration = new EnforceAuditWrites1796219017812();
 

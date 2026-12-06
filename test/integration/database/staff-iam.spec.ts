@@ -1,17 +1,17 @@
-import { AdminAccounts } from '../../../src/admin/admin-accounts.service.js';
+import { AdminAccounts } from '../../../project/src/admin/admin-accounts.service.js';
 import {
   ProviderIntents,
   ProviderOperationWorker,
   type StaffProviderPort,
-} from '../../../src/auth/provider-operations/provider-operations.module.js';
-import { GeographyAccessService } from '../../../src/geography/services/geography-access.service.js';
-import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
-import { WarehouseEntity } from '../../../src/inventory/entities/warehouse.entity.js';
-import { WarehouseReferences } from '../../../src/inventory/warehouse-references.service.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import type { UsersService } from '../../../src/users/users.service.js';
+} from '../../../project/src/auth/provider-operations/provider-operations.module.js';
+import { GeographyAccessService } from '../../../project/src/geography/services/geography-access.service.js';
+import { IdempotencyService } from '../../../project/src/idempotency/idempotency.service.js';
+import { WarehouseEntity } from '../../../project/src/inventory/entities/warehouse.entity.js';
+import { WarehouseReferences } from '../../../project/src/inventory/warehouse-references.service.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import type { UsersService } from '../../../project/src/users/users.service.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
@@ -19,42 +19,42 @@ import { Redis } from 'ioredis';
 import { generateSync } from 'otplib';
 import type { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AuditCorrelation } from '../../../src/audit/audit-event.js';
-import { AuditLogEntity } from '../../../src/audit/audit-log.entity.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
+import { AuditCorrelation } from '../../../project/src/audit/audit-event.js';
+import { AuditLogEntity } from '../../../project/src/audit/audit-log.entity.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
 import {
   staffFlowCookie,
   staffSessionCookie,
-} from '../../../src/auth/staff-browser.js';
+} from '../../../project/src/auth/staff-browser.js';
 import {
   StaffBrowserFlows,
   type BoundStaffFlow,
-} from '../../../src/auth/staff-browser-flows.js';
-import { assertStaffAttemptFence } from '../../../src/auth/staff-interactive-auth.js';
-import { StaffSessionRevalidator } from '../../../src/auth/staff-session-revalidator.js';
-import { StaffSessions } from '../../../src/auth/staff-sessions.js';
-import { lockAdminEligibility } from '../../../src/auth/staff-security/admin-eligibility-lock.js';
-import { AuthAccountSecurityEntity } from '../../../src/auth/staff-security/auth-account-security.entity.js';
-import { AuthMfaFactorEntity } from '../../../src/auth/staff-security/auth-mfa-factor.entity.js';
-import { AuthSessionEntity } from '../../../src/auth/staff-security/auth-session.entity.js';
-import { StaffAccountSecurity } from '../../../src/auth/staff-security/staff-account-security.service.js';
-import { StaffFactorEnvelopes } from '../../../src/auth/staff-security/staff-factor-envelopes.js';
-import { StaffFactorRecords } from '../../../src/auth/staff-security/staff-security-records.module.js';
-import { StaffSessionRecords } from '../../../src/auth/staff-security/staff-session-records.service.js';
+} from '../../../project/src/auth/staff-browser-flows.js';
+import { assertStaffAttemptFence } from '../../../project/src/auth/staff-interactive-auth.js';
+import { StaffSessionRevalidator } from '../../../project/src/auth/staff-session-revalidator.js';
+import { StaffSessions } from '../../../project/src/auth/staff-sessions.js';
+import { lockAdminEligibility } from '../../../project/src/auth/staff-security/admin-eligibility-lock.js';
+import { AuthAccountSecurityEntity } from '../../../project/src/auth/staff-security/auth-account-security.entity.js';
+import { AuthMfaFactorEntity } from '../../../project/src/auth/staff-security/auth-mfa-factor.entity.js';
+import { AuthSessionEntity } from '../../../project/src/auth/staff-security/auth-session.entity.js';
+import { StaffAccountSecurity } from '../../../project/src/auth/staff-security/staff-account-security.service.js';
+import { StaffFactorEnvelopes } from '../../../project/src/auth/staff-security/staff-factor-envelopes.js';
+import { StaffFactorRecords } from '../../../project/src/auth/staff-security/staff-security-records.module.js';
+import { StaffSessionRecords } from '../../../project/src/auth/staff-security/staff-session-records.service.js';
 import {
   StaffTotp,
   staffTotpLibrary,
-} from '../../../src/auth/staff-security/staff-totp.js';
-import { staffDatabaseTime } from '../../../src/auth/staff-security/staff-transaction.js';
-import type { Environment } from '../../../src/config/env.validation.js';
-import { InternalStaffReceipts } from '../../../src/idempotency/internal-staff-receipts.js';
-import type { RedisService } from '../../../src/redis/redis.service.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { StaffActivation } from '../../../src/staff-onboarding/staff-activation.js';
-import { StaffOnboardingEntity } from '../../../src/staff-onboarding/staff-onboarding.entity.js';
-import { StaffRecords } from '../../../src/staff-records/staff-records.module.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
+} from '../../../project/src/auth/staff-security/staff-totp.js';
+import { staffDatabaseTime } from '../../../project/src/auth/staff-security/staff-transaction.js';
+import type { Environment } from '../../../project/src/config/env.validation.js';
+import { InternalStaffReceipts } from '../../../project/src/idempotency/internal-staff-receipts.js';
+import type { RedisService } from '../../../project/src/redis/redis.service.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { StaffActivation } from '../../../project/src/staff-onboarding/staff-activation.js';
+import { StaffOnboardingEntity } from '../../../project/src/staff-onboarding/staff-onboarding.entity.js';
+import { StaffRecords } from '../../../project/src/staff-records/staff-records.module.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
 import { migrateTestDatabase } from '../../support/postgres.js';
 
 const request = () =>

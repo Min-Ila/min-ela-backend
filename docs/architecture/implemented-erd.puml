@@ -14,7 +14,7 @@ skinparam packageStyle rectangle
 left to right direction
 
 package "Identity and access" #EEF5FF {
-  ' Entity: src/roles/role.entity.ts
+  ' Entity: project/src/roles/role.entity.ts
   entity "roles" as roles {
     {field} * id : integer <<PK>>
     {field} * code : varchar(50)
@@ -23,7 +23,7 @@ package "Identity and access" #EEF5FF {
     {field} UNIQUE (code)
     {field} UNIQUE (name)
   }
-  ' Entity: src/permissions/permission.entity.ts
+  ' Entity: project/src/permissions/permission.entity.ts
   entity "permissions" as permissions {
     {field} * id : integer <<PK>>
     {field} * code : varchar(100)
@@ -32,13 +32,13 @@ package "Identity and access" #EEF5FF {
     {field} UNIQUE (code)
     {field} UNIQUE (name)
   }
-  ' Entity: src/roles/role-permission.entity.ts
+  ' Entity: project/src/roles/role-permission.entity.ts
   entity "role_permissions" as role_permissions {
     {field} * role_id : integer <<PK>> <<FK>>
     {field} * permission_id : integer <<PK>> <<FK>>
     {field} * scope : permission_scope_enum
   }
-  ' Entity: src/users/user.entity.ts
+  ' Entity: project/src/users/user.entity.ts
   entity "users" as users {
     {field} * id : uuid <<PK>>
     {field} * auth0_id : varchar(255)
@@ -55,7 +55,7 @@ package "Identity and access" #EEF5FF {
     {field} UNIQUE (phone)
     {field} UNIQUE (lower(email))
   }
-  ' Entity: src/audit/audit-log.entity.ts
+  ' Entity: project/src/audit/audit-log.entity.ts
   entity "audit_logs" as audit_logs {
     {field} * id : uuid <<PK>>
     {field}   actor_id : uuid <<FK>>
@@ -69,7 +69,7 @@ package "Identity and access" #EEF5FF {
     {field}   request_id : varchar(100)
     {field} * created_at : timestamptz
   }
-  ' Entity: src/idempotency/idempotency-key.entity.ts
+  ' Entity: project/src/idempotency/idempotency-key.entity.ts
   entity "idempotency_keys" as idempotency_keys {
     {field} * id : uuid <<PK>>
     {field}   user_id : uuid <<FK>>
@@ -89,7 +89,7 @@ package "Identity and access" #EEF5FF {
 }
 
 package "Geography and inventory" #EFF8F4 {
-  ' Entity: src/geography/entities/governorate.entity.ts
+  ' Entity: project/src/geography/entities/governorate.entity.ts
   entity "governorates" as governorates {
     {field} * id : integer <<PK>>
     {field} * name : varchar(100)
@@ -101,7 +101,7 @@ package "Geography and inventory" #EFF8F4 {
     {field} UNIQUE (name)
     {field} UNIQUE (code)
   }
-  ' Entity: src/geography/entities/delivery-zone.entity.ts
+  ' Entity: project/src/geography/entities/delivery-zone.entity.ts
   entity "delivery_zones" as delivery_zones {
     {field} * id : integer <<PK>>
     {field} * name : varchar(100)
@@ -111,7 +111,7 @@ package "Geography and inventory" #EFF8F4 {
     --
     {field} UNIQUE (name)
   }
-  ' Entity: src/geography/entities/area.entity.ts
+  ' Entity: project/src/geography/entities/area.entity.ts
   entity "areas" as areas {
     {field} * id : bigint <<PK>>
     {field} * governorate_id : integer <<FK>>
@@ -122,7 +122,7 @@ package "Geography and inventory" #EFF8F4 {
     --
     {field} UNIQUE (governorate_id, name)
   }
-  ' Entity: src/geography/entities/address.entity.ts
+  ' Entity: project/src/geography/entities/address.entity.ts
   entity "addresses" as addresses {
     {field} * id : uuid <<PK>>
     {field} * user_id : uuid <<FK>>
@@ -139,7 +139,7 @@ package "Geography and inventory" #EFF8F4 {
     {field} * created_at : timestamptz
     {field} * updated_at : timestamptz
   }
-  ' Entity: src/inventory/entities/warehouse.entity.ts
+  ' Entity: project/src/inventory/entities/warehouse.entity.ts
   entity "warehouses" as warehouses {
     {field} * id : uuid <<PK>>
     {field} * area_id : bigint <<FK>>
@@ -157,7 +157,7 @@ package "Geography and inventory" #EFF8F4 {
 }
 
 package "Catalog and files" #F3F4FC {
-  ' Entity: src/files/entities/file.entity.ts
+  ' Entity: project/src/files/entities/file.entity.ts
   entity "files" as files {
     {field} * id : uuid <<PK>>
     {field}   uploaded_by : uuid <<FK>>
@@ -173,7 +173,7 @@ package "Catalog and files" #F3F4FC {
     --
     {field} UNIQUE (storage_key)
   }
-  ' Entity: src/catalog/entities/service.entity.ts
+  ' Entity: project/src/catalog/entities/service.entity.ts
   entity "services" as services {
     {field} * id : integer <<PK>>
     {field} * name_ar : varchar(150)
@@ -188,7 +188,7 @@ package "Catalog and files" #F3F4FC {
     --
     {field} UNIQUE (slug)
   }
-  ' Entity: src/catalog/entities/package.entity.ts
+  ' Entity: project/src/catalog/entities/package.entity.ts
   entity "packages" as packages {
     {field} * id : integer <<PK>>
     {field} * service_id : integer <<FK>>
@@ -218,7 +218,7 @@ package "Catalog and files" #F3F4FC {
     {field} UNIQUE (code)
     {field} UNIQUE (id, service_id)
   }
-  ' Entity: src/catalog/entities/service-component.entity.ts
+  ' Entity: project/src/catalog/entities/service-component.entity.ts
   entity "service_components" as service_components {
     {field} * id : integer <<PK>>
     {field} * code : varchar(50)
@@ -233,7 +233,7 @@ package "Catalog and files" #F3F4FC {
 }
 
 package "Orders schema - HTTP routes unregistered" #FFF4E1 {
-  ' Entity: src/orders/entities/order.entity.ts
+  ' Entity: project/src/orders/entities/order.entity.ts
   entity "orders" as orders {
     {field} * id : uuid <<PK>>
     {field} * order_number : varchar(30)
@@ -260,7 +260,7 @@ package "Orders schema - HTTP routes unregistered" #FFF4E1 {
     {field} UNIQUE (order_number)
     {field} UNIQUE (customer_id, service_id) for DRAFT
   }
-  ' Entity: src/orders/entities/order-stop.entity.ts
+  ' Entity: project/src/orders/entities/order-stop.entity.ts
   entity "order_stops" as order_stops {
     {field} * id : uuid <<PK>>
     {field} * order_id : uuid <<FK>>
@@ -278,14 +278,14 @@ package "Orders schema - HTTP routes unregistered" #FFF4E1 {
     {field} UNIQUE (id, order_id)
     {field} UNIQUE (order_id, sequence_no)
   }
-  ' Entity: src/orders/entities/order-box-details.entity.ts
+  ' Entity: project/src/orders/entities/order-box-details.entity.ts
   entity "order_box_details" as order_box_details {
     {field} * order_id : uuid <<PK>> <<FK>>
     {field} * quantity : integer
     {field} * created_at : timestamptz
     {field} * updated_at : timestamptz
   }
-  ' Entity: src/orders/entities/order-property-details.entity.ts
+  ' Entity: project/src/orders/entities/order-property-details.entity.ts
   entity "order_property_details" as order_property_details {
     {field} * order_id : uuid <<PK>> <<FK>>
     {field}   area_m2 : numeric(10,2)
@@ -293,7 +293,7 @@ package "Orders schema - HTTP routes unregistered" #FFF4E1 {
     {field} * created_at : timestamptz
     {field} * updated_at : timestamptz
   }
-  ' Entity: src/orders/entities/order-transport-details.entity.ts
+  ' Entity: project/src/orders/entities/order-transport-details.entity.ts
   entity "order_transport_details" as order_transport_details {
     {field} * order_id : uuid <<PK>> <<FK>>
     {field} * transport_mode : transport_mode_enum
@@ -301,7 +301,7 @@ package "Orders schema - HTTP routes unregistered" #FFF4E1 {
     {field} * created_at : timestamptz
     {field} * updated_at : timestamptz
   }
-  ' Entity: src/orders/entities/order-status-history.entity.ts
+  ' Entity: project/src/orders/entities/order-status-history.entity.ts
   entity "order_status_history" as order_status_history {
     {field} * id : uuid <<PK>>
     {field} * order_id : uuid <<FK>>

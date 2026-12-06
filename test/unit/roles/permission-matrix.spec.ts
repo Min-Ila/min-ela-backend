@@ -1,18 +1,18 @@
 import type { QueryRunner } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 
-import { SeedPermissions1796052802842 } from '../../../src/database/migrations/1796052802842-SeedPermissions.js';
-import { PermissionRegistry as P } from '../../../src/permissions/permission-registry.js';
+import { SeedPermissions1796052802842 } from '../../../project/src/database/migrations/1796052802842-SeedPermissions.js';
+import { PermissionRegistry as P } from '../../../project/src/permissions/permission-registry.js';
 
-import type { PermissionCode } from '../../../src/permissions/permission-registry.js';
+import type { PermissionCode } from '../../../project/src/permissions/permission-registry.js';
 
 import {
   PermissionMatrix,
   DeferredPermissionCodes,
-} from '../../../src/roles/permission-matrix.js';
+} from '../../../project/src/roles/permission-matrix.js';
 
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
 
 const privacyCodes = [
   'customers.contacts.search',

@@ -73,7 +73,7 @@ The repository includes unit, integration, end-to-end and smoke tests, along wit
 ## 8. Repository guide
 
 - [README and setup](../README.md)
-- [Source code](../src/)
+- [Source code](../project/src/)
 - [Tests and execution instructions](../test/README.md)
 - [OpenAPI contract](../openapi.json)
 - [Frontend integration](../FRONTEND_INTEGRATION.md)

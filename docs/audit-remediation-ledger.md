@@ -17,7 +17,7 @@ Fresh disposable services: `minila-cc-pg` (127.0.0.1:25532) and `minila-cc-redis
 | Check | Result |
 | --- | --- |
 | `tsc --noEmit` | 0 errors |
-| Prettier check (`src/**/*.ts`, `test/**/*.ts`) | pass |
+| Prettier check (`project/src/**/*.ts`, `test/**/*.ts`) | pass |
 | `npm run lint` | 0 errors, 156 warnings |
 | Unit (`vitest run`) | 2,256 passed / 108 files |
 | Integration | 218 passed, 8 skipped (1 Staff SMTP loopback TLS, 7 private ClamAV opt-ins) / 17 files |
@@ -96,9 +96,9 @@ These are the two approved corrections. Both are uncommitted on top of `935c6ad`
 
 ### SCH-01: shared appointment eligibility
 
-- `src/orders/validators/draft-rules.ts`: `past()` now returns `!isFutureBookableWindow(window, now)` instead of `startAt < now`, for both PATCH validation and completion checks. Draft validation, Scheduling (`demo-availability-windows.ts`), Booking (`demo-booking-resources.ts`) and Order Recovery (`OrdersService.lockQuotedOrderForRecovery`) now share `now < startAt < endAt`. Recovery is eligible when any saved window fails that rule. The issue code (`WINDOW_IN_PAST`) and HTTP mapping are unchanged. The DTO already rejected `endAt <= startAt` structurally.
-- Tests. The new `src/common/time/bookable-window.spec.ts` (8 cases) runs one fixture through the utility, Draft (patch and completion), Scheduling and Booking at −1 ms, 0 and +1 ms from start, with `endAt` equal to or 1 ms before `startAt`, with a 1 ms window, with unparseable input and with offset independence. `draft-rules.spec.ts` gains 3 boundary cases. The existing Recovery (−1/0/+1 ms) and Scheduling (−1/0/+1 ms) cases still pass. With the old Draft rule restored, 4 of the new cases fail: the at-start case in both specs and the two end ≤ start cases.
-- `src/orders/validators/README.md` no longer says a window starting exactly at now is accepted. Acceptance reads Draft requirements before Booking confirms, so `API_ERROR_CODES.md` and `FRONTEND_ORDERS_HANDOFF.md` now say: `422 WINDOW_IN_PAST` from the exact start instant onward, and `409 BOOKING_WINDOW_UNAVAILABLE` only if the start passes during acceptance.
+- `project/src/orders/validators/draft-rules.ts`: `past()` now returns `!isFutureBookableWindow(window, now)` instead of `startAt < now`, for both PATCH validation and completion checks. Draft validation, Scheduling (`demo-availability-windows.ts`), Booking (`demo-booking-resources.ts`) and Order Recovery (`OrdersService.lockQuotedOrderForRecovery`) now share `now < startAt < endAt`. Recovery is eligible when any saved window fails that rule. The issue code (`WINDOW_IN_PAST`) and HTTP mapping are unchanged. The DTO already rejected `endAt <= startAt` structurally.
+- Tests. The new `project/src/common/time/bookable-window.spec.ts` (8 cases) runs one fixture through the utility, Draft (patch and completion), Scheduling and Booking at −1 ms, 0 and +1 ms from start, with `endAt` equal to or 1 ms before `startAt`, with a 1 ms window, with unparseable input and with offset independence. `draft-rules.spec.ts` gains 3 boundary cases. The existing Recovery (−1/0/+1 ms) and Scheduling (−1/0/+1 ms) cases still pass. With the old Draft rule restored, 4 of the new cases fail: the at-start case in both specs and the two end ≤ start cases.
+- `project/src/orders/validators/README.md` no longer says a window starting exactly at now is accepted. Acceptance reads Draft requirements before Booking confirms, so `API_ERROR_CODES.md` and `FRONTEND_ORDERS_HANDOFF.md` now say: `422 WINDOW_IN_PAST` from the exact start instant onward, and `409 BOOKING_WINDOW_UNAVAILABLE` only if the start passes during acceptance.
 
 ### DB-02: statement-stable cleanup cutoff
 
@@ -125,7 +125,7 @@ These are the two approved corrections. Both are uncommitted on top of `935c6ad`
 | Targeted unit (time, validators, scheduling, booking, orders service) | 102 passed / 8 files |
 | Targeted integration (`DB-02`) | 4 passed |
 | `tsc --noEmit` | 0 errors |
-| Prettier (`src/**/*.ts`, `test/**/*.ts`) | pass |
+| Prettier (`project/src/**/*.ts`, `test/**/*.ts`) | pass |
 | Lint | 0 errors, 156 warnings. The same diagnostics as before; 4 `orders.service.ts` locations shifted by ORD-01 were corrected in the report |
 | `npm run build`, `npm run test:smoke:build` | pass |
 | Unit with coverage | 2,308 passed / 110 files. Statements 76.18%, branches 70.28%, functions 75.04%, lines 77.23% |

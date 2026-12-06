@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PermissionsController } from '../../../src/permissions/permissions.controller.js';
-import { PermissionsService } from '../../../src/permissions/permissions.service.js';
-import { PermissionQueryDto } from '../../../src/permissions/dto/permission-query.dto.js';
+import { PermissionsController } from '../../../project/src/permissions/permissions.controller.js';
+import { PermissionsService } from '../../../project/src/permissions/permissions.service.js';
+import { PermissionQueryDto } from '../../../project/src/permissions/dto/permission-query.dto.js';
 
 describe('PermissionsController', () => {
   let controller: PermissionsController;

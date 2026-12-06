@@ -5,8 +5,8 @@ import { randomUUID } from 'node:crypto';
 
 import { NestFactory } from '@nestjs/core';
 
-import { AppModule } from '../../src/app.module.js';
-import { RedisService } from '../../src/redis/redis.service.js';
+import { AppModule } from '../../project/src/app.module.js';
+import { RedisService } from '../../project/src/redis/redis.service.js';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.createApplicationContext(AppModule, {

@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { HttpStatus, type ExecutionContext } from '@nestjs/common';
 
-import { BusinessException } from '../../../src/common/exceptions/business.exception.js';
+import { BusinessException } from '../../../project/src/common/exceptions/business.exception.js';
 
 import {
   CurrentIdentity,
   extractCurrentIdentity,
-} from '../../../src/auth/current-identity.decorator.js';
+} from '../../../project/src/auth/current-identity.decorator.js';
 
-import type { JwtIdentity } from '../../../src/auth/jwt-identity.interface.js';
-import type { AuthRequest } from '../../../src/auth/auth-request.interface.js';
+import type { JwtIdentity } from '../../../project/src/auth/jwt-identity.interface.js';
+import type { AuthRequest } from '../../../project/src/auth/auth-request.interface.js';
 
 describe('CurrentIdentity Decorator', () => {
   const validIdentity: JwtIdentity = {

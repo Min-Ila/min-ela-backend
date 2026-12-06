@@ -5,29 +5,29 @@ import { getDataSourceToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import type { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AuditLogEntity } from '../../src/audit/audit-log.entity.js';
-import type { JwtIdentity } from '../../src/auth/jwt-identity.interface.js';
-import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
-import { configureApp } from '../../src/config/configure-app.js';
-import { seedCustomerDemoTax } from '../../src/database/seeds/customer-demo-tax.seed.js';
-import { seedPackages } from '../../src/database/seeds/packages.seed.js';
-import { seedDevelopmentPricing } from '../../src/database/seeds/pricing-development.seed.js';
-import { seedServiceComponents } from '../../src/database/seeds/service-components.seed.js';
-import { seedServices } from '../../src/database/seeds/services.seed.js';
-import { DemoCustomerFlowPolicy } from '../../src/demo/demo-customer-flow.policy.js';
-import { Area } from '../../src/geography/entities/area.entity.js';
-import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
-import { Governorate } from '../../src/geography/entities/governorate.entity.js';
-import { GeographicValidator } from '../../src/geography/validators/geographic.validator.js';
-import { DemoAssessmentWorker } from '../../src/assessments/demo-assessment-worker.js';
-import { DemoOrderExecutionWorker } from '../../src/booking/demo-order-execution.worker.js';
-import { Package } from '../../src/catalog/entities/package.entity.js';
-import { Service } from '../../src/catalog/entities/service.entity.js';
-import type { QuoteViewDto } from '../../src/quotes/dto/quote-view.dto.js';
-import { OrdersService } from '../../src/orders/services/orders.service.js';
-import { RoleCode } from '../../src/roles/role-code.enum.js';
-import { RoleEntity } from '../../src/roles/role.entity.js';
-import { UserEntity } from '../../src/users/user.entity.js';
+import { AuditLogEntity } from '../../project/src/audit/audit-log.entity.js';
+import type { JwtIdentity } from '../../project/src/auth/jwt-identity.interface.js';
+import { JwtVerificationService } from '../../project/src/auth/jwt-verification.service.js';
+import { configureApp } from '../../project/src/config/configure-app.js';
+import { seedCustomerDemoTax } from '../../project/src/database/seeds/customer-demo-tax.seed.js';
+import { seedPackages } from '../../project/src/database/seeds/packages.seed.js';
+import { seedDevelopmentPricing } from '../../project/src/database/seeds/pricing-development.seed.js';
+import { seedServiceComponents } from '../../project/src/database/seeds/service-components.seed.js';
+import { seedServices } from '../../project/src/database/seeds/services.seed.js';
+import { DemoCustomerFlowPolicy } from '../../project/src/demo/demo-customer-flow.policy.js';
+import { Area } from '../../project/src/geography/entities/area.entity.js';
+import { DeliveryZone } from '../../project/src/geography/entities/delivery-zone.entity.js';
+import { Governorate } from '../../project/src/geography/entities/governorate.entity.js';
+import { GeographicValidator } from '../../project/src/geography/validators/geographic.validator.js';
+import { DemoAssessmentWorker } from '../../project/src/assessments/demo-assessment-worker.js';
+import { DemoOrderExecutionWorker } from '../../project/src/booking/demo-order-execution.worker.js';
+import { Package } from '../../project/src/catalog/entities/package.entity.js';
+import { Service } from '../../project/src/catalog/entities/service.entity.js';
+import type { QuoteViewDto } from '../../project/src/quotes/dto/quote-view.dto.js';
+import { OrdersService } from '../../project/src/orders/services/orders.service.js';
+import { RoleCode } from '../../project/src/roles/role-code.enum.js';
+import { RoleEntity } from '../../project/src/roles/role.entity.js';
+import { UserEntity } from '../../project/src/users/user.entity.js';
 import { migrateTestDatabase } from '../support/postgres.js';
 
 const areaId = '1';
@@ -152,7 +152,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
         }),
       );
       vi.stubGlobal('fetch', routing);
-      const { AppModule } = await import('../../src/app.module.js');
+      const { AppModule } = await import('../../project/src/app.module.js');
       const module = await Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(getDataSourceToken())
         .useValue(db)

@@ -67,12 +67,12 @@ The implementation reuses `audit_logs` and its existing actor foreign key and sn
 
 | Change | Files |
 |---|---|
-| Central audit contract | `src/audit/audit.service.ts` |
-| Geography module | `src/geography/geography.module.ts` |
-| Transactional mutations | `src/geography/services/governorates.service.ts`, `src/geography/services/delivery-zones.service.ts`, `src/geography/services/areas.service.ts` |
-| Controller context and write gate | `src/geography/controllers/admin-governorates.controller.ts`, `src/geography/controllers/delivery-zones.controller.ts`, `src/geography/controllers/admin-areas.controller.ts`, `src/geography/controllers/geography-admin.guard.ts` |
-| Server request ID validation | `src/common/require-server-request-id.ts` |
-| Unit tests | `src/geography/services/governorates.service.spec.ts`, `src/geography/services/delivery-zones.service.spec.ts`, `src/geography/services/areas.service.spec.ts`, `src/geography/controllers/geography-controllers-access.spec.ts` |
+| Central audit contract | `project/src/audit/audit.service.ts` |
+| Geography module | `project/src/geography/geography.module.ts` |
+| Transactional mutations | `project/src/geography/services/governorates.service.ts`, `project/src/geography/services/delivery-zones.service.ts`, `project/src/geography/services/areas.service.ts` |
+| Controller context and write gate | `project/src/geography/controllers/admin-governorates.controller.ts`, `project/src/geography/controllers/delivery-zones.controller.ts`, `project/src/geography/controllers/admin-areas.controller.ts`, `project/src/geography/controllers/geography-admin.guard.ts` |
+| Server request ID validation | `project/src/common/require-server-request-id.ts` |
+| Unit tests | `project/src/geography/services/governorates.service.spec.ts`, `project/src/geography/services/delivery-zones.service.spec.ts`, `project/src/geography/services/areas.service.spec.ts`, `project/src/geography/controllers/geography-controllers-access.spec.ts` |
 | Integration and E2E | Added `test/integration/geography/geography-audit.spec.ts`. Updated `test/e2e/customer-iam.e2e-spec.ts`, `test/support/postgres.ts`, `.github/workflows/ci.yml` and `test/README.md`. |
 | Reproducible smoke build | `package.json`, `test/smoke/copy-assets.mjs`, `test/README.md` |
 | API and access documentation | `README.md`, `AUTH_FLOW.md`, `FRONTEND_INTEGRATION.md`, `API_ERROR_CODES.md`, `openapi.json`, `postman_collection.json` |
