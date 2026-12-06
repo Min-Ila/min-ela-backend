@@ -8,11 +8,11 @@ The interrupted remediation was resumed and completed (ORD-01, CFG-01 CLI guard,
 
 | Finding | Severity | Root cause and changes | Regression evidence | Status and remaining dependency |
 | --- | --- | --- | --- | --- |
-| AUTH-01 | Medium | Staff compared Express's raw authority with the configured canonical host. `src/auth/staff-browser.ts` now validates a single, strict HTTPS authority and normalizes port 443. Express retains responsibility for trusted-proxy selection. | Staff HTTP suite covers port 443, malformed or ambiguous headers, HTTP, Origin and CSRF. The browser unit suite covers exact nondefault ports. | **VERIFIED**. The deployed proxy must supply a single HTTPS authority and protocol. |
+| AUTH-01 | Medium | Staff compared Express's raw authority with the configured canonical host. `project/src/auth/staff-browser.ts` now validates a single, strict HTTPS authority and normalizes port 443. Express retains responsibility for trusted-proxy selection. | Staff HTTP suite covers port 443, malformed or ambiguous headers, HTTP, Origin and CSRF. The browser unit suite covers exact nondefault ports. | **VERIFIED**. The deployed proxy must supply a single HTTPS authority and protocol. |
 | AUTH-02 | Medium | Invalid Redis or invitation metadata led the context endpoint back to the same unusable cookie. `staff-browser-flows.ts`, `staff-auth.controller.ts` and `staff-interactive-auth.ts` distinguish definitively invalid state from infrastructure failures. Recovery clears and replaces the flow with fresh anonymous state. Bound invitation invalidation checks the Redis version before removing it. | Staff HTTP cases cover deleted, expired and invalid credentials, concurrent initialization, rotation, stale replay, invitation reissue and expiry, Redis errors and admitted sessions. | **VERIFIED**. The actual Staff portal and provider configuration remain unverified. |
 | ORD-01 | Medium | Quote issuance leaves the order in `AWAITING_APPROVAL`. Existing restart requires `DRAFT` and deletes and replaces the aggregate. Quote replacement reuses existing order facts. | Inspected Orders locking, Booking consent checks, Quote immutability and the approved draft restart contract. | **VERIFIED** after owner decision DEC-01. The implemented contract is described below and in the [ledger](audit-remediation-ledger.md). |
-| SCH-01 | Low | Scheduling included the exact start instant while Booking excluded it, and Draft validation accepted a window starting exactly at now. Draft validation (`src/orders/validators/draft-rules.ts`), Scheduling, Booking and Order Recovery now all use `isFutureBookableWindow` in `src/common/time/bookable-window.ts` and require `now < startAt < endAt`. Recovery is eligible exactly when that rule fails for a saved window. | `src/common/time/bookable-window.spec.ts` runs the same fixtures through Draft (patch and completion), Scheduling and Booking at one millisecond before, exactly at and one millisecond after start, and with `endAt` equal to or before `startAt`. Draft rules and Recovery have their own −1/0/+1 ms cases. The previous Draft rule fails the new boundary cases. HTTP tests race confirmation against competing consent. | **VERIFIED**. Windows remain demo candidates. |
-| API-01 | Medium | The global exception filter's server-error allowlist omitted approved service codes. `src/common/filters/global-exception.filter.ts` now maps them to fixed HTTP 503 messages. | Customer Demo HTTP tests trigger all six through actual services with fixture failure inputs and assert exact response bodies and request IDs. | **VERIFIED**. The allowlist continues to require a matching `BusinessException` and status. |
+| SCH-01 | Low | Scheduling included the exact start instant while Booking excluded it, and Draft validation accepted a window starting exactly at now. Draft validation (`project/src/orders/validators/draft-rules.ts`), Scheduling, Booking and Order Recovery now all use `isFutureBookableWindow` in `project/src/common/time/bookable-window.ts` and require `now < startAt < endAt`. Recovery is eligible exactly when that rule fails for a saved window. | `project/src/common/time/bookable-window.spec.ts` runs the same fixtures through Draft (patch and completion), Scheduling and Booking at one millisecond before, exactly at and one millisecond after start, and with `endAt` equal to or before `startAt`. Draft rules and Recovery have their own −1/0/+1 ms cases. The previous Draft rule fails the new boundary cases. HTTP tests race confirmation against competing consent. | **VERIFIED**. Windows remain demo candidates. |
+| API-01 | Medium | The global exception filter's server-error allowlist omitted approved service codes. `project/src/common/filters/global-exception.filter.ts` now maps them to fixed HTTP 503 messages. | Customer Demo HTTP tests trigger all six through actual services with fixture failure inputs and assert exact response bodies and request IDs. | **VERIFIED**. The allowlist continues to require a matching `BusinessException` and status. |
 | OPS-01 | Medium | Connectivity could succeed before migrations were current. `app.controller.ts` and `schema-readiness.ts` now compare migration identities and check schema objects within the readiness probe. | Unit and disposable PostgreSQL checks cover empty schema, current ledger, mismatches and recovery. HTTP and unit checks cover unavailable dependencies and the response budget. | **VERIFIED**. TypeORM schema diff is a deployment check in addition to the lightweight readiness probe. |
 | API-02 | Low | The controlled Staff and default contracts predated the latest demo flow descriptions. Regenerated the contracts and added the combined local Staff and demo target. | Contract tests compare runtime composition, operation IDs, permissions, authentication, statuses, schemas and matching Postman coverage. | **VERIFIED**. The combined target is for controlled local integration. |
 | DB-01 | High | M06 rejected pre-M05 READY records without evidence. `prepare-file-evidence.ts` stages M05 where needed, applies audited quarantine in existing File lifecycle and invokes strict M06 on the same connection and transaction. | Historical upgrade fixtures preserve service and package references, test interrupted remediation and safe replay, and confirm strict constraints. | **VERIFIED**. Remaining incompatible historical metadata requires review against real records. Provider and scanner approval still governs publication. |
@@ -109,33 +109,33 @@ The remaining diagnostics cover intentional plain-object projections and snapsho
 
 ### Runtime data projections and snapshots (31)
 
-- `src/geography/dto/address-view.dto.ts` — 73:7
-- `src/geography/dto/admin-area-view.dto.ts` — 29:7
-- `src/geography/services/addresses.service.ts` — 93:7
-- `src/geography/services/admin-address-reader.ts` — 102:11
-- `src/geography/services/areas.service.ts` — 339:35
-- `src/geography/services/delivery-zones.service.ts` — 196:11
-- `src/modules/catalog/packages.service.ts` — 124:18, 206:41, 224:24, 299:14, 304:7
-- `src/modules/catalog/service-components.service.ts` — 81:32, 81:46
-- `src/modules/catalog/services.service.ts` — 72:11, 163:41, 163:53, 203:14, 213:14, 218:7
-- `src/modules/files/services/file-workflow.service.ts` — 408:15, 443:14, 460:14, 496:14
-- `src/modules/files/services/files.service.ts` — 259:7
-- `src/orders/services/orders.service.ts` — 375:18, 1085:18, 1294:23, 1335:7
-- `src/staff-onboarding/admin-invitations.service.ts` — 370:15, 411:15
+- `project/src/geography/dto/address-view.dto.ts` — 73:7
+- `project/src/geography/dto/admin-area-view.dto.ts` — 29:7
+- `project/src/geography/services/addresses.service.ts` — 93:7
+- `project/src/geography/services/admin-address-reader.ts` — 102:11
+- `project/src/geography/services/areas.service.ts` — 339:35
+- `project/src/geography/services/delivery-zones.service.ts` — 196:11
+- `project/src/catalog/packages.service.ts` — 124:18, 206:41, 224:24, 299:14, 304:7
+- `project/src/catalog/service-components.service.ts` — 81:32, 81:46
+- `project/src/catalog/services.service.ts` — 72:11, 163:41, 163:53, 203:14, 213:14, 218:7
+- `project/src/files/services/file-workflow.service.ts` — 408:15, 443:14, 460:14, 496:14
+- `project/src/files/services/files.service.ts` — 259:7
+- `project/src/orders/services/orders.service.ts` — 375:18, 1085:18, 1294:23, 1335:7
+- `project/src/staff-onboarding/admin-invitations.service.ts` — 370:15, 411:15
 - `test/e2e/admin-geography.e2e-spec.ts` — 114:8
 
 ### Test fixture data copies (69)
 
-- `src/geography/controllers/geography-controllers-access.spec.ts` — 230:22, 235:13, 236:21
-- `src/geography/services/addresses.service.spec.ts` — 91:7, 227:7
-- `src/geography/services/delivery-zones.service.spec.ts` — 55:57, 391:9, 461:24
-- `src/modules/catalog/controllers/admin-catalog.controller.spec.ts` — 178:7, 178:27, 179:7
-- `src/modules/catalog/packages.service.spec.ts` — 191:37, 207:43, 241:39, 242:43, 255:31, 257:7, 300:48, 302:34, 318:39, 319:48, 415:9
-- `src/modules/catalog/services.service.spec.ts` — 141:31, 157:23, 232:23, 258:7, 285:7, 302:33, 341:33, 362:34
-- `src/modules/files/services/file-publication-policy.spec.ts` — 46:11, 116:29, 133:31, 165:7, 175:29
-- `src/modules/files/services/file-workflow.service.spec.ts` — 97:67, 102:12, 103:13, 107:14, 119:28, 189:12
-- `src/modules/files/services/files.service.spec.ts` — 199:32, 200:32, 202:9, 228:38, 238:7, 273:9, 301:9, 312:38, 339:32
-- `src/modules/quotes/furniture-quote-issuance.spec.ts` — 906:9, 923:9, 982:15, 1011:11, 1023:11
+- `project/src/geography/controllers/geography-controllers-access.spec.ts` — 230:22, 235:13, 236:21
+- `project/src/geography/services/addresses.service.spec.ts` — 91:7, 227:7
+- `project/src/geography/services/delivery-zones.service.spec.ts` — 55:57, 391:9, 461:24
+- `project/src/catalog/controllers/admin-catalog.controller.spec.ts` — 178:7, 178:27, 179:7
+- `project/src/catalog/packages.service.spec.ts` — 191:37, 207:43, 241:39, 242:43, 255:31, 257:7, 300:48, 302:34, 318:39, 319:48, 415:9
+- `project/src/catalog/services.service.spec.ts` — 141:31, 157:23, 232:23, 258:7, 285:7, 302:33, 341:33, 362:34
+- `project/src/files/services/file-publication-policy.spec.ts` — 46:11, 116:29, 133:31, 165:7, 175:29
+- `project/src/files/services/file-workflow.service.spec.ts` — 97:67, 102:12, 103:13, 107:14, 119:28, 189:12
+- `project/src/files/services/files.service.spec.ts` — 199:32, 200:32, 202:9, 228:38, 238:7, 273:9, 301:9, 312:38, 339:32
+- `project/src/quotes/furniture-quote-issuance.spec.ts` — 906:9, 923:9, 982:15, 1011:11, 1023:11
 - `test/unit/audit/admin-audit.spec.ts` — 371:38, 604:7, 630:7
 - `test/unit/audit/audit-projections.spec.ts` — 109:55, 543:9, 566:7, 594:29, 912:7
 - `test/unit/auth/access-policy.spec.ts` — 69:3, 293:50, 318:7
@@ -144,24 +144,24 @@ The remaining diagnostics cover intentional plain-object projections and snapsho
 
 ### Decorator metadata references (30)
 
-- `src/geography/controllers/geography-controllers-access.spec.ts` — 147:54, 152:54, 157:50, 162:50, 167:50, 172:47, 177:47, 182:50
-- `src/inventory/admin-warehouses.controller.spec.ts` — 61:42, 65:42, 69:42, 73:42, 77:52
+- `project/src/geography/controllers/geography-controllers-access.spec.ts` — 147:54, 152:54, 157:50, 162:50, 167:50, 172:47, 177:47, 182:50
+- `project/src/inventory/admin-warehouses.controller.spec.ts` — 61:42, 65:42, 69:42, 73:42, 77:52
 - `test/unit/auth/access-policy.spec.ts` — 75:53, 156:70, 168:37, 184:36, 249:65, 351:37, 393:38, 471:36, 472:36, 562:38, 584:52
 - `test/unit/customer/admin-customers.spec.ts` — 215:42, 216:42
 - `test/unit/roles/rbac-inspection-policy.spec.ts` — 50:55, 54:37, 59:31, 290:51
 
 ### Stateless fixture adapters (3)
 
-- `src/modules/catalog/controllers/admin-catalog.controller.spec.ts` — 89:36
-- `src/modules/files/services/file-publication-policy.spec.ts` — 114:48
+- `project/src/catalog/controllers/admin-catalog.controller.spec.ts` — 89:36
+- `project/src/files/services/file-publication-policy.spec.ts` — 114:48
 - `test/e2e/admin-catalog.e2e-spec.ts` — 53:62
 
 ### Mock inspection and setup (23)
 
-- `src/geography/services/delivery-zones.service.spec.ts` — 184:31
-- `src/geography/services/geography-access.service.spec.ts` — 169:20, 217:22
-- `src/modules/quotes/furniture-quote-issuance.spec.ts` — 777:24, 883:28, 912:29, 1153:24
-- `src/orders/adapters/catalog.adapter.spec.ts` — 123:25
+- `project/src/geography/services/delivery-zones.service.spec.ts` — 184:31
+- `project/src/geography/services/geography-access.service.spec.ts` — 169:20, 217:22
+- `project/src/quotes/furniture-quote-issuance.spec.ts` — 777:24, 883:28, 912:29, 1153:24
+- `project/src/orders/adapters/catalog.adapter.spec.ts` — 123:25
 - `test/integration/audit/admin-audit.spec.ts` — 374:26
 - `test/integration/catalog/catalog-audit.spec.ts` — 312:23, 345:25, 379:23, 566:25
 - `test/integration/customer/admin-directory.spec.ts` — 387:28
@@ -194,34 +194,34 @@ The schema change is the expiration index on `idempotency_keys (expires_at, id)`
 - `docs/frontend/customer-demo/README.md`
 - `docs/frontend/customer-demo/openapi.json`
 - `openapi.json`
-- `src/app.controller.ts`
-- `src/auth/access.guard.ts`
-- `src/auth/staff-auth.controller.ts`
-- `src/auth/staff-browser-flows.ts`
-- `src/auth/staff-browser.ts`
-- `src/auth/staff-interactive-auth.ts`
-- `src/auth/staff-session-revalidator.ts`
-- `src/common/filters/global-exception.filter.ts`
-- `src/config/env.validation.ts`
-- `src/database/database.config.ts`
-- `src/database/database.module.ts`
-- `src/geography/controllers/addresses.controller.ts`
-- `src/geography/controllers/locations.controller.ts`
-- `src/geography/services/geography-access.service.ts`
-- `src/idempotency/idempotency-key.entity.ts`
-- `src/idempotency/idempotency.service.ts`
-- `src/modules/assessments/assessments.controller.ts`
-- `src/modules/booking/booking.controller.ts`
-- `src/modules/booking/demo-booking-resources.ts`
-- `src/modules/files/services/file-workflow.service.ts`
-- `src/modules/quotes/README.md`
-- `src/modules/quotes/controllers/quotes.controller.ts`
-- `src/modules/scheduling/availability.service.spec.ts`
-- `src/modules/scheduling/demo-availability-windows.ts`
-- `src/orders/controllers/orders.controller.ts`
-- `src/orders/services/demo-order-execution.service.ts`
-- `src/orders/services/orders.service.ts`
-- `src/redis/redis.service.ts`
+- `project/src/app.controller.ts`
+- `project/src/auth/access.guard.ts`
+- `project/src/auth/staff-auth.controller.ts`
+- `project/src/auth/staff-browser-flows.ts`
+- `project/src/auth/staff-browser.ts`
+- `project/src/auth/staff-interactive-auth.ts`
+- `project/src/auth/staff-session-revalidator.ts`
+- `project/src/common/filters/global-exception.filter.ts`
+- `project/src/config/env.validation.ts`
+- `project/src/database/database.config.ts`
+- `project/src/database/database.module.ts`
+- `project/src/geography/controllers/addresses.controller.ts`
+- `project/src/geography/controllers/locations.controller.ts`
+- `project/src/geography/services/geography-access.service.ts`
+- `project/src/idempotency/idempotency-key.entity.ts`
+- `project/src/idempotency/idempotency.service.ts`
+- `project/src/assessments/assessments.controller.ts`
+- `project/src/booking/booking.controller.ts`
+- `project/src/booking/demo-booking-resources.ts`
+- `project/src/files/services/file-workflow.service.ts`
+- `project/src/quotes/README.md`
+- `project/src/quotes/controllers/quotes.controller.ts`
+- `project/src/scheduling/availability.service.spec.ts`
+- `project/src/scheduling/demo-availability-windows.ts`
+- `project/src/orders/controllers/orders.controller.ts`
+- `project/src/orders/services/demo-order-execution.service.ts`
+- `project/src/orders/services/orders.service.ts`
+- `project/src/redis/redis.service.ts`
 - `swagger.json`
 - `test/README.md`
 - `test/e2e/app.e2e-spec.ts`
@@ -240,62 +240,62 @@ The schema change is the expiration index on `idempotency_keys (expires_at, id)`
 
 ### Modified by formatting only (57)
 
-- `src/database/seeds/pricing-development.seed.spec.ts`
-- `src/database/seeds/pricing-development.seed.ts`
-- `src/database/seeds/service-components.seed.ts`
-- `src/geography/constants/address.enums.ts`
-- `src/geography/controllers/areas.controller.ts`
-- `src/geography/controllers/geography-controllers-access.spec.ts`
-- `src/geography/controllers/governorates.controller.ts`
-- `src/geography/dto/address-view.dto.ts`
-- `src/geography/dto/admin-area-view.dto.ts`
-- `src/geography/dto/admin-delivery-zone-view.dto.ts`
-- `src/geography/dto/admin-governorate-view.dto.ts`
-- `src/geography/dto/area-view.dto.ts`
-- `src/geography/dto/assign-areas-to-delivery-zone.dto.ts`
-- `src/geography/dto/create-address.dto.ts`
-- `src/geography/dto/create-delivery-zone.dto.ts`
-- `src/geography/dto/delivery-zone-id-param.dto.ts`
-- `src/geography/dto/governorate-id-param.dto.ts`
-- `src/geography/dto/governorate-view.dto.ts`
-- `src/geography/dto/rename-delivery-zone.dto.ts`
-- `src/geography/dto/resolve-location.dto.ts`
-- `src/geography/dto/resolved-location-view.dto.ts`
-- `src/geography/dto/update-address.dto.ts`
-- `src/geography/dto/update-delivery-zone-status.dto.ts`
-- `src/geography/entities/address.entity.ts`
-- `src/geography/entities/area.entity.ts`
-- `src/geography/entities/delivery-zone.entity.ts`
-- `src/geography/entities/governorate.entity.ts`
-- `src/geography/services/addresses.service.spec.ts`
-- `src/geography/services/addresses.service.ts`
-- `src/geography/services/areas.service.spec.ts`
-- `src/geography/services/areas.service.ts`
-- `src/geography/services/coverage.service.spec.ts`
-- `src/geography/services/coverage.service.ts`
-- `src/geography/services/delivery-zones.service.spec.ts`
-- `src/geography/services/delivery-zones.service.ts`
-- `src/geography/services/geography-access.service.spec.ts`
-- `src/geography/services/governorates.service.spec.ts`
-- `src/geography/services/governorates.service.ts`
-- `src/geography/services/routing.service.spec.ts`
-- `src/geography/services/routing.service.ts`
-- `src/geography/validators/geographic.validator.spec.ts`
-- `src/geography/validators/geographic.validator.ts`
-- `src/modules/catalog/constants/service-component-code.ts`
-- `src/modules/catalog/entities/package.entity.ts`
-- `src/modules/catalog/entities/service-component.entity.ts`
-- `src/modules/catalog/entities/service.entity.ts`
-- `src/modules/quotes/furniture-quote-issuance.spec.ts`
-- `src/modules/quotes/furniture-quote-lines.spec.ts`
-- `src/modules/quotes/quotes.module.spec.ts`
-- `src/orders/dto/draft-contacts.dto.ts`
-- `src/orders/dto/draft-time-window.dto.ts`
-- `src/orders/dto/orders-dto.spec.ts`
-- `src/orders/entities/order-property-details.entity.ts`
-- `src/orders/entities/order-transport-details.entity.ts`
-- `src/roles/permission-grant.interface.ts`
-- `src/sms/sms.constants.ts`
+- `project/src/database/seeds/pricing-development.seed.spec.ts`
+- `project/src/database/seeds/pricing-development.seed.ts`
+- `project/src/database/seeds/service-components.seed.ts`
+- `project/src/geography/constants/address.enums.ts`
+- `project/src/geography/controllers/areas.controller.ts`
+- `project/src/geography/controllers/geography-controllers-access.spec.ts`
+- `project/src/geography/controllers/governorates.controller.ts`
+- `project/src/geography/dto/address-view.dto.ts`
+- `project/src/geography/dto/admin-area-view.dto.ts`
+- `project/src/geography/dto/admin-delivery-zone-view.dto.ts`
+- `project/src/geography/dto/admin-governorate-view.dto.ts`
+- `project/src/geography/dto/area-view.dto.ts`
+- `project/src/geography/dto/assign-areas-to-delivery-zone.dto.ts`
+- `project/src/geography/dto/create-address.dto.ts`
+- `project/src/geography/dto/create-delivery-zone.dto.ts`
+- `project/src/geography/dto/delivery-zone-id-param.dto.ts`
+- `project/src/geography/dto/governorate-id-param.dto.ts`
+- `project/src/geography/dto/governorate-view.dto.ts`
+- `project/src/geography/dto/rename-delivery-zone.dto.ts`
+- `project/src/geography/dto/resolve-location.dto.ts`
+- `project/src/geography/dto/resolved-location-view.dto.ts`
+- `project/src/geography/dto/update-address.dto.ts`
+- `project/src/geography/dto/update-delivery-zone-status.dto.ts`
+- `project/src/geography/entities/address.entity.ts`
+- `project/src/geography/entities/area.entity.ts`
+- `project/src/geography/entities/delivery-zone.entity.ts`
+- `project/src/geography/entities/governorate.entity.ts`
+- `project/src/geography/services/addresses.service.spec.ts`
+- `project/src/geography/services/addresses.service.ts`
+- `project/src/geography/services/areas.service.spec.ts`
+- `project/src/geography/services/areas.service.ts`
+- `project/src/geography/services/coverage.service.spec.ts`
+- `project/src/geography/services/coverage.service.ts`
+- `project/src/geography/services/delivery-zones.service.spec.ts`
+- `project/src/geography/services/delivery-zones.service.ts`
+- `project/src/geography/services/geography-access.service.spec.ts`
+- `project/src/geography/services/governorates.service.spec.ts`
+- `project/src/geography/services/governorates.service.ts`
+- `project/src/geography/services/routing.service.spec.ts`
+- `project/src/geography/services/routing.service.ts`
+- `project/src/geography/validators/geographic.validator.spec.ts`
+- `project/src/geography/validators/geographic.validator.ts`
+- `project/src/catalog/constants/service-component-code.ts`
+- `project/src/catalog/entities/package.entity.ts`
+- `project/src/catalog/entities/service-component.entity.ts`
+- `project/src/catalog/entities/service.entity.ts`
+- `project/src/quotes/furniture-quote-issuance.spec.ts`
+- `project/src/quotes/furniture-quote-lines.spec.ts`
+- `project/src/quotes/quotes.module.spec.ts`
+- `project/src/orders/dto/draft-contacts.dto.ts`
+- `project/src/orders/dto/draft-time-window.dto.ts`
+- `project/src/orders/dto/orders-dto.spec.ts`
+- `project/src/orders/entities/order-property-details.entity.ts`
+- `project/src/orders/entities/order-transport-details.entity.ts`
+- `project/src/roles/permission-grant.interface.ts`
+- `project/src/sms/sms.constants.ts`
 - `test/e2e/customer-iam.e2e-spec.ts`
 
 ### Added (12)
@@ -304,11 +304,11 @@ The schema change is the expiration index on `idempotency_keys (expires_at, id)`
 - `docs/audit-remediation.md`
 - `docs/frontend/customer-demo/openapi.target.json`
 - `docs/frontend/customer-demo/postman.target.json`
-- `src/common/time/bookable-window.ts`
-- `src/database/migration-identity.ts`
-- `src/database/migrations/1796342400003-IndexIdempotencyExpiration.ts`
-- `src/database/prepare-file-evidence.cli.ts`
-- `src/database/prepare-file-evidence.ts`
-- `src/database/schema-readiness.ts`
-- `src/modules/files/services/legacy-file-evidence.ts`
+- `project/src/common/time/bookable-window.ts`
+- `project/src/database/migration-identity.ts`
+- `project/src/database/migrations/1796342400003-IndexIdempotencyExpiration.ts`
+- `project/src/database/prepare-file-evidence.cli.ts`
+- `project/src/database/prepare-file-evidence.ts`
+- `project/src/database/schema-readiness.ts`
+- `project/src/files/services/legacy-file-evidence.ts`
 - `test/e2e/customer-demo.e2e-spec.ts`

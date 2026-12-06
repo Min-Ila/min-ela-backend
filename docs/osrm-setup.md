@@ -144,7 +144,7 @@ Timeout لكل محاولة 5 ثوانٍ، محاولتان إجمالاً، و�
 
 لتشغيل اختبارات الوحدة الحالية:
 ```cmd
-npx vitest run src/geography/services/routing.service.spec.ts
+npx vitest run project/src/geography/services/routing.service.spec.ts
 ```
 
 ## 8. التشغيل والصيانة

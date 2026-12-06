@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
-import { PermissionRegistry } from '../../../src/permissions/permission-registry.js';
-import { PermissionMatrix } from '../../../src/roles/permission-matrix.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
+import { PermissionEntity } from '../../../project/src/permissions/permission.entity.js';
+import { PermissionRegistry } from '../../../project/src/permissions/permission-registry.js';
+import { PermissionMatrix } from '../../../project/src/roles/permission-matrix.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
 import {
   adminMigrations,
   connectEmptyTestDatabase,

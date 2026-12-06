@@ -9,33 +9,33 @@ import { Reflector } from '@nestjs/core';
 import type { DataSource, EntityManager } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AdminAuditController } from '../../../src/audit/admin-audit.controller.js';
-import { AdminAuditQueryService } from '../../../src/audit/admin-audit-query.service.js';
-import { AuditCorrelation } from '../../../src/audit/audit-event.js';
+import { AdminAuditController } from '../../../project/src/audit/admin-audit.controller.js';
+import { AdminAuditQueryService } from '../../../project/src/audit/admin-audit-query.service.js';
+import { AuditCorrelation } from '../../../project/src/audit/audit-event.js';
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../../src/audit/audit-log.entity.js';
-import { projectAuditEvent } from '../../../src/audit/audit-projections.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
+} from '../../../project/src/audit/audit-log.entity.js';
+import { projectAuditEvent } from '../../../project/src/audit/audit-projections.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
 import {
   auditDetailsQuerySchema,
   auditEventIdSchema,
   auditInput,
   auditPurposeInputSchema,
   auditQuerySchema,
-} from '../../../src/audit/dto/admin-audit.dto.js';
+} from '../../../project/src/audit/dto/admin-audit.dto.js';
 import {
   AccessPolicy,
   AuthenticationIntent,
-} from '../../../src/auth/access-policy.js';
-import type { AuthenticationContext } from '../../../src/auth/auth-request.interface.js';
-import { StaffSessionRevalidator } from '../../../src/auth/staff-session-revalidator.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
+} from '../../../project/src/auth/access-policy.js';
+import type { AuthenticationContext } from '../../../project/src/auth/auth-request.interface.js';
+import { StaffSessionRevalidator } from '../../../project/src/auth/staff-session-revalidator.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
 
 const actorId = '10000000-0000-4000-8000-000000000001';
 const eventId = '20000000-0000-4000-8000-000000000002';

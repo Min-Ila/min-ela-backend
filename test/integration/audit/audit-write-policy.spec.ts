@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { DataSource, EntityManager } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
 import { migrateTestDatabase } from '../../support/postgres.js';
 
 interface InsertShape {

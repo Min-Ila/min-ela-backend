@@ -5,28 +5,28 @@ import { describe, expect, it } from 'vitest';
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../../src/audit/audit-log.entity.js';
-import { ReconcileAdminPrivacyGrants1796219017811 } from '../../../src/database/migrations/1796219017811-ReconcileAdminPrivacyGrants.js';
-import { EnforceAuditWrites1796219017812 } from '../../../src/database/migrations/1796219017812-EnforceAuditWrites.js';
-import { GrantAdminCatalogComponentUpdate1796219017813 } from '../../../src/database/migrations/1796219017813-GrantAdminCatalogComponentUpdate.js';
-import { ExpandFileEvidence1796219017814 } from '../../../src/database/migrations/1796219017814-ExpandFileEvidence.js';
-import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
-import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
-import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { Area } from '../../../src/geography/entities/area.entity.js';
-import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
-import { ServiceComponent } from '../../../src/modules/catalog/entities/service-component.entity.js';
-import { Service } from '../../../src/modules/catalog/entities/service.entity.js';
-import { CatalogImagePurpose } from '../../../src/modules/files/constants/catalog-image-policy.js';
-import { FileEntity } from '../../../src/modules/files/entities/file.entity.js';
-import { FileStatus } from '../../../src/modules/files/enums/file-status.enum.js';
-import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
-import { PermissionRegistry } from '../../../src/permissions/permission-registry.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
+} from '../../../project/src/audit/audit-log.entity.js';
+import { ReconcileAdminPrivacyGrants1796219017811 } from '../../../project/src/database/migrations/1796219017811-ReconcileAdminPrivacyGrants.js';
+import { EnforceAuditWrites1796219017812 } from '../../../project/src/database/migrations/1796219017812-EnforceAuditWrites.js';
+import { GrantAdminCatalogComponentUpdate1796219017813 } from '../../../project/src/database/migrations/1796219017813-GrantAdminCatalogComponentUpdate.js';
+import { ExpandFileEvidence1796219017814 } from '../../../project/src/database/migrations/1796219017814-ExpandFileEvidence.js';
+import { seedPackages } from '../../../project/src/database/seeds/packages.seed.js';
+import { seedServiceComponents } from '../../../project/src/database/seeds/service-components.seed.js';
+import { seedServices } from '../../../project/src/database/seeds/services.seed.js';
+import { Area } from '../../../project/src/geography/entities/area.entity.js';
+import { Package } from '../../../project/src/catalog/entities/package.entity.js';
+import { ServiceComponent } from '../../../project/src/catalog/entities/service-component.entity.js';
+import { Service } from '../../../project/src/catalog/entities/service.entity.js';
+import { CatalogImagePurpose } from '../../../project/src/files/constants/catalog-image-policy.js';
+import { FileEntity } from '../../../project/src/files/entities/file.entity.js';
+import { FileStatus } from '../../../project/src/files/enums/file-status.enum.js';
+import { PermissionEntity } from '../../../project/src/permissions/permission.entity.js';
+import { PermissionRegistry } from '../../../project/src/permissions/permission-registry.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
 import {
   legacyFileEvidence,
   trustedFileEvidence,
@@ -219,8 +219,8 @@ async function applyAndVerifyFileEvidence(db: DataSource, uploadedBy: string) {
   expect(await readOriginalColumns()).toEqual(before);
   expect(await db.showMigrations()).toBe(false);
   const { prepareFileEvidence } =
-    await import('../../../src/database/prepare-file-evidence.js');
-  const { AuditService } = await import('../../../src/audit/audit.service.js');
+    await import('../../../project/src/database/prepare-file-evidence.js');
+  const { AuditService } = await import('../../../project/src/audit/audit.service.js');
   await db.destroy();
   db.setOptions({ migrations: adminMigrations });
   await db.initialize();

@@ -5,31 +5,31 @@ import request, { type Response, type Test } from 'supertest';
 import type { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AuditLogEntity } from '../../src/audit/audit-log.entity.js';
-import { IdentityProviderOperationEntity } from '../../src/auth/provider-operations/identity-provider-operation.entity.js';
+import { AuditLogEntity } from '../../project/src/audit/audit-log.entity.js';
+import { IdentityProviderOperationEntity } from '../../project/src/auth/provider-operations/identity-provider-operation.entity.js';
 import {
   staffFlowCookie,
   staffSessionCookie,
-} from '../../src/auth/staff-browser.js';
-import { AuthAccountSecurityEntity } from '../../src/auth/staff-security/auth-account-security.entity.js';
-import { AuthMfaFactorEntity } from '../../src/auth/staff-security/auth-mfa-factor.entity.js';
-import { AuthSessionEntity } from '../../src/auth/staff-security/auth-session.entity.js';
-import * as staffTransactionClock from '../../src/auth/staff-security/staff-transaction.js';
-import { Area } from '../../src/geography/entities/area.entity.js';
-import { WarehouseEntity } from '../../src/inventory/entities/warehouse.entity.js';
-import { PermissionEntity } from '../../src/permissions/permission.entity.js';
-import { PermissionRegistry } from '../../src/permissions/permission-registry.js';
-import { RedisService } from '../../src/redis/redis.service.js';
-import { PermissionScope } from '../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../src/roles/role-code.enum.js';
-import { RolePermissionEntity } from '../../src/roles/role-permission.entity.js';
-import { RoleEntity } from '../../src/roles/role.entity.js';
-import { RolesService } from '../../src/roles/roles.service.js';
-import { InvitationCredentials } from '../../src/staff-onboarding/invitation-credentials.js';
-import { StaffOnboardingEntity } from '../../src/staff-onboarding/staff-onboarding.entity.js';
-import { StaffProfileEntity } from '../../src/staff-records/staff-profile.entity.js';
-import { UserEntity } from '../../src/users/user.entity.js';
-import { UserStatus } from '../../src/users/user-status.enum.js';
+} from '../../project/src/auth/staff-browser.js';
+import { AuthAccountSecurityEntity } from '../../project/src/auth/staff-security/auth-account-security.entity.js';
+import { AuthMfaFactorEntity } from '../../project/src/auth/staff-security/auth-mfa-factor.entity.js';
+import { AuthSessionEntity } from '../../project/src/auth/staff-security/auth-session.entity.js';
+import * as staffTransactionClock from '../../project/src/auth/staff-security/staff-transaction.js';
+import { Area } from '../../project/src/geography/entities/area.entity.js';
+import { WarehouseEntity } from '../../project/src/inventory/entities/warehouse.entity.js';
+import { PermissionEntity } from '../../project/src/permissions/permission.entity.js';
+import { PermissionRegistry } from '../../project/src/permissions/permission-registry.js';
+import { RedisService } from '../../project/src/redis/redis.service.js';
+import { PermissionScope } from '../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../project/src/roles/role-code.enum.js';
+import { RolePermissionEntity } from '../../project/src/roles/role-permission.entity.js';
+import { RoleEntity } from '../../project/src/roles/role.entity.js';
+import { RolesService } from '../../project/src/roles/roles.service.js';
+import { InvitationCredentials } from '../../project/src/staff-onboarding/invitation-credentials.js';
+import { StaffOnboardingEntity } from '../../project/src/staff-onboarding/staff-onboarding.entity.js';
+import { StaffProfileEntity } from '../../project/src/staff-records/staff-profile.entity.js';
+import { UserEntity } from '../../project/src/users/user.entity.js';
+import { UserStatus } from '../../project/src/users/user-status.enum.js';
 import { migrateTestDatabase } from '../support/postgres.js';
 import {
   portalOrigin,

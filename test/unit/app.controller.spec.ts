@@ -2,8 +2,8 @@ import { Logger } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AppController } from '../../src/app.controller.js';
-import type { RedisService } from '../../src/redis/redis.service.js';
+import { AppController } from '../../project/src/app.controller.js';
+import type { RedisService } from '../../project/src/redis/redis.service.js';
 
 const OLD = { name: 'Old1796342400002', timestamp: '1796342400002' };
 const CURRENT = { name: 'Current1796342400003', timestamp: '1796342400003' };

@@ -20,42 +20,42 @@ import {
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../src/audit/audit-log.entity.js';
-import { toAuditDetails } from '../../src/audit/audit-read-projections.js';
-import { AuditService } from '../../src/audit/audit.service.js';
-import { AccountAccessService } from '../../src/auth/account-access.service.js';
-import { StaffSessionRevalidator } from '../../src/auth/staff-session-revalidator.js';
-import { StaffSessions } from '../../src/auth/staff-sessions.js';
-import type { JwtIdentity } from '../../src/auth/jwt-identity.interface.js';
-import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
-import type { Auth0User } from '../../src/auth0/auth0-user.interface.js';
-import { Auth0Service } from '../../src/auth0/auth0.service.js';
-import { BusinessException } from '../../src/common/exceptions/business.exception.js';
-import { configureApp } from '../../src/config/configure-app.js';
-import { seedServices } from '../../src/database/seeds/services.seed.js';
-import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
-import { AreasService } from '../../src/geography/services/areas.service.js';
-import { IdempotencyKeyEntity } from '../../src/idempotency/idempotency-key.entity.js';
-import { Service } from '../../src/modules/catalog/entities/service.entity.js';
-import { QuoteLineEntity } from '../../src/modules/quotes/entities/quote-line.entity.js';
-import { QuoteEntity } from '../../src/modules/quotes/entities/quote.entity.js';
+} from '../../project/src/audit/audit-log.entity.js';
+import { toAuditDetails } from '../../project/src/audit/audit-read-projections.js';
+import { AuditService } from '../../project/src/audit/audit.service.js';
+import { AccountAccessService } from '../../project/src/auth/account-access.service.js';
+import { StaffSessionRevalidator } from '../../project/src/auth/staff-session-revalidator.js';
+import { StaffSessions } from '../../project/src/auth/staff-sessions.js';
+import type { JwtIdentity } from '../../project/src/auth/jwt-identity.interface.js';
+import { JwtVerificationService } from '../../project/src/auth/jwt-verification.service.js';
+import type { Auth0User } from '../../project/src/auth0/auth0-user.interface.js';
+import { Auth0Service } from '../../project/src/auth0/auth0.service.js';
+import { BusinessException } from '../../project/src/common/exceptions/business.exception.js';
+import { configureApp } from '../../project/src/config/configure-app.js';
+import { seedServices } from '../../project/src/database/seeds/services.seed.js';
+import { DeliveryZone } from '../../project/src/geography/entities/delivery-zone.entity.js';
+import { AreasService } from '../../project/src/geography/services/areas.service.js';
+import { IdempotencyKeyEntity } from '../../project/src/idempotency/idempotency-key.entity.js';
+import { Service } from '../../project/src/catalog/entities/service.entity.js';
+import { QuoteLineEntity } from '../../project/src/quotes/entities/quote-line.entity.js';
+import { QuoteEntity } from '../../project/src/quotes/entities/quote.entity.js';
 import {
   QuoteLineSource,
   QuoteLineType,
   QuoteStatus,
   QuoteType,
-} from '../../src/modules/quotes/quote.enums.js';
-import { OrderEntity } from '../../src/orders/entities/order.entity.js';
-import { OrderStatus } from '../../src/orders/enums/order-status.enum.js';
-import { OtpService } from '../../src/otp/otp.service.js';
-import { RedisService } from '../../src/redis/redis.service.js';
-import { PermissionScope } from '../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../src/roles/role-code.enum.js';
-import { RoleEntity } from '../../src/roles/role.entity.js';
-import { RolesService } from '../../src/roles/roles.service.js';
-import { SMS_PROVIDER } from '../../src/sms/sms.constants.js';
-import { UserEntity } from '../../src/users/user.entity.js';
-import { UserStatus } from '../../src/users/user-status.enum.js';
+} from '../../project/src/quotes/quote.enums.js';
+import { OrderEntity } from '../../project/src/orders/entities/order.entity.js';
+import { OrderStatus } from '../../project/src/orders/enums/order-status.enum.js';
+import { OtpService } from '../../project/src/otp/otp.service.js';
+import { RedisService } from '../../project/src/redis/redis.service.js';
+import { PermissionScope } from '../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../project/src/roles/role-code.enum.js';
+import { RoleEntity } from '../../project/src/roles/role.entity.js';
+import { RolesService } from '../../project/src/roles/roles.service.js';
+import { SMS_PROVIDER } from '../../project/src/sms/sms.constants.js';
+import { UserEntity } from '../../project/src/users/user.entity.js';
+import { UserStatus } from '../../project/src/users/user-status.enum.js';
 import { adminStaffAdmission } from '../support/admin-customer-fixtures.js';
 import { migrateTestDatabase } from '../support/postgres.js';
 
@@ -132,7 +132,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       };
       for (const [key, value] of Object.entries(config)) vi.stubEnv(key, value);
 
-      const { AppModule } = await import('../../src/app.module.js');
+      const { AppModule } = await import('../../project/src/app.module.js');
       const module = await Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(AccountAccessService)
         .useFactory(staffAdmission.provider)

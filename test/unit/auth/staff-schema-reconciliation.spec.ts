@@ -1,7 +1,7 @@
 import type { QueryRunner } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
-import { CreateStaffOnboardings1796219017818 } from '../../../src/database/migrations/1796219017818-CreateStaffOnboardings.js';
-import { CreateIdentityProviderOperations1796219017822 } from '../../../src/database/migrations/1796219017822-CreateIdentityProviderOperations.js';
+import { CreateStaffOnboardings1796219017818 } from '../../../project/src/database/migrations/1796219017818-CreateStaffOnboardings.js';
+import { CreateIdentityProviderOperations1796219017822 } from '../../../project/src/database/migrations/1796219017822-CreateIdentityProviderOperations.js';
 
 function columns(sql: string, table: string) {
   const start =

@@ -74,7 +74,7 @@
 | 503  | `RECENT_AUTHENTICATION_UNAVAILABLE`, `SOCIAL_CONTACT_STEP_UP_UNAVAILABLE`, `SOCIAL_EMAIL_SYNC_UNAVAILABLE`                     | أغلق المسار المناسب واعرض حالة عدم الإتاحة. لا تكرر الطلب آلياً                                                                      |
 | 503  | `REGISTRATION_RETRY`, `CONTACT_CHANGE_RETRY`, `EMAIL_SYNC_RETRY`                                                               | أعد الطلب نفسه بالمفتاح نفسه بعد فترة قصيرة، مع الحفاظ على بيانات المحاولة. راجع حالة الحساب عند انتهاء التوكن أو عدم اتضاح النتيجة |
 
-لا تفترض أن انقطاع الشبكة أو مهلة العميل يعنيان فشل الالتزام. اقرأ `GET /v1/me` للتحقق من نتيجة الاتصال، أو `/v1/auth/registration-status` للتسجيل. الطلب المطابق المؤكد بـIdempotency يعيد نتيجة سابقة بدل إعادة الكتابة. [معرّفات الطلبات](FRONTEND_INTEGRATION.md#المعرّفات-وإعادة-المحاولة)
+لا تفترض أن انقطاع الشبكة أو مهلة العميل يعنيان فشل الالتزام. اقرأ `GET /v1/me` للتحقق من نتيجة الاتصال، أو `/v1/auth/registration-status` للتسجيل. الطلب المطابق المؤكد بـIdempotency يعيد نتيجة سابقة بدل إعادة الكتابة. [معرّفات الطلبات](FRONTEND_INTEGRATION.md#identifiers-and-retries)
 
 ## Public policy and dependency errors
 

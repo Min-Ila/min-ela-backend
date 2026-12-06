@@ -4,13 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   AuditCorrelation,
   userAuditContext,
-} from '../../../src/audit/audit-event.js';
+} from '../../../project/src/audit/audit-event.js';
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../../src/audit/audit-log.entity.js';
-import type { AuditEvent } from '../../../src/audit/audit-projections.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
+} from '../../../project/src/audit/audit-log.entity.js';
+import type { AuditEvent } from '../../../project/src/audit/audit-projections.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
 
 const actorId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const requestId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

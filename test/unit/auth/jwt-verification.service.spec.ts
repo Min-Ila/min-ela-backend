@@ -12,9 +12,9 @@ import {
   type JWTPayload,
 } from 'jose';
 
-import { BusinessException } from '../../../src/common/exceptions/business.exception.js';
-import { JwtVerificationService } from '../../../src/auth/jwt-verification.service.js';
-import { requireRecentAuthentication } from '../../../src/auth/recent-authentication.js';
+import { BusinessException } from '../../../project/src/common/exceptions/business.exception.js';
+import { JwtVerificationService } from '../../../project/src/auth/jwt-verification.service.js';
+import { requireRecentAuthentication } from '../../../project/src/auth/recent-authentication.js';
 
 // ==========================================
 // Mock Remote JWKS Only

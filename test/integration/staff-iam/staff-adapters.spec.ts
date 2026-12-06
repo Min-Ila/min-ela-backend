@@ -5,13 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   StaffTotp,
   type StaffTotpLibrary,
-} from '../../../src/auth/staff-security/staff-totp.js';
-import { StaffAuth0Management } from '../../../src/auth0/staff-auth0-management.js';
+} from '../../../project/src/auth/staff-security/staff-totp.js';
+import { StaffAuth0Management } from '../../../project/src/auth0/staff-auth0-management.js';
 import {
   StaffEmail,
   staffNodemailerTransport,
   type StaffNodemailer,
-} from '../../../src/email/email.module.js';
+} from '../../../project/src/email/email.module.js';
 
 describe.skipIf(process.env.STAFF_TEST_ADAPTER_DEPENDENCIES !== '1')(
   'Pinned TOTP library verification',

@@ -4,7 +4,7 @@ import { getCACertificates } from 'node:tls';
 import {
   validateDatabaseEnv,
   validateEnv,
-} from '../../../src/config/env.validation.js';
+} from '../../../project/src/config/env.validation.js';
 
 describe('Environment Validation', () => {
   const namespace = 'https://claims.example.com/min-ela';

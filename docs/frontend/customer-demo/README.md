@@ -6,7 +6,7 @@
 
 - [openapi.json](openapi.json): عقد OpenAPI مولّد من تركيب Nest الحقيقي عند تفعيل `DEMO_CUSTOMER_FLOW`، مقتصر على واجهات الزبون والصحة والكتالوج والجغرافيا. يمكن استيراده إلى Swagger Editor أو Postman.
 - [postman_collection.json](postman_collection.json): نفس المسارات مع أمثلة مستقلة للخدمات الأربع. استخدم قيم البيئة المحلية ولا تشغّل جميع أوامر الكتابة دفعة واحدة.
-- [FRONTEND_ORDERS_HANDOFF.md](../../../FRONTEND_ORDERS_HANDOFF.md): حقول الطلبات والعروض والأخطاء وإدارة النسخة.
+- [FRONTEND_ORDERS_HANDOFF.md](../FRONTEND_ORDERS_HANDOFF.md): حقول الطلبات والعروض والأخطاء وإدارة النسخة.
 
 ملفات OpenAPI وSwagger وPostman الأصلية في جذر المشروع وعقود الأدمن في batch-03 تبقى كما هي. ملف العقود الخاص بالزبون لا يفتح صلاحيات الأدمن أو يعدّل الـ Auth0.
 

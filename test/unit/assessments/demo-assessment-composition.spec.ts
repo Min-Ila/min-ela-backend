@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { afterAll, expect, it, vi } from 'vitest';
-import { createApiDocument } from '../../../src/config/swagger.config.js';
-import { AssessmentsModule } from '../../../src/modules/assessments/assessments.module.js';
+import { createApiDocument } from '../../../project/src/config/swagger.config.js';
+import { AssessmentsModule } from '../../../project/src/assessments/assessments.module.js';
 import { createContractApp } from '../../support/admin-contract-app.js';
 
 afterAll(() => vi.unstubAllEnvs());

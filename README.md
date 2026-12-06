@@ -1,8 +1,6 @@
-# Min-Ela Backend
+# Min-Ila Backend Engineering Submission
 
-Min-Ela is a moving and box-rental service. The backend gives customers a way to register, manage their accounts and addresses, check service coverage, and browse available services and packages. It also establishes shared authorization, audit, and persistence for future operational workflows.
-
-The integration candidate combines the Administrative MVP with Orders, Pricing and Quotes from develop.
+Min-Ila (?? ???) is a moving, box-rental and storage services platform. The backend supports four customer journeys: Full Moving, Furniture Moving, Box Rental and Storage. Customers can manage accounts and addresses, check coverage, browse packages, and use the applicable order and quote workflows. Appointment and fulfillment simulations are gated to development and test.
 
 ## Technology stack
 
@@ -20,40 +18,44 @@ Local TypeScript imports use the emitted `.js` extension.
 
 The backend is a modular monolith. NestJS modules share providers through dependency injection and expose a versioned REST API under `/v1`. Customer routes use Auth0 bearer access tokens. Released Staff routes use the Staff session and browser CSRF protections. The global access guard checks the current local account and grants required by each route.
 
-PostgreSQL stores durable application records, audit events and idempotency state. Redis handles short-lived OTP proofs, contact operation state and rate limits. The backend calls MsgPlus for OTP delivery and Cloudinary for catalog images. Geography resolves coverage with local GeoJSON. Its OSRM adapter is registered and exported, with no registered HTTP caller. See the [system architecture diagram](docs/architecture/system-architecture.svg).
+PostgreSQL stores durable application records, audit events and idempotency state. Redis handles short-lived OTP proofs, contact operation state and rate limits. The backend calls MsgPlus for OTP delivery and Cloudinary for catalog images. Geography resolves coverage with local GeoJSON. Quotes and Booking use the OSRM adapter where road distance and duration are required. See the [system architecture diagram](docs/architecture/system-architecture.svg).
 
 ## Submission deliverables
 
-| Deliverable           | Files                                                                                                                                                                                                                                                                        | Scope                                                                                                            |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Project overview      | [Project overview](docs/project-overview.md)                                                                                                                                                                                                                                 | Project goals and integration baseline                                                                           |
-| System architecture   | [SVG](docs/architecture/system-architecture.svg), [Mermaid source](docs/architecture/system-architecture.mmd)                                                                                                                                                                | Runtime boundaries and external dependencies                                                                     |
-| API contract          | [OpenAPI](openapi.json), [Postman collection](postman_collection.json)                                                                                                                                                                                                       | Canonical 70-operation default mount                                                                             |
-| Swagger export        | [Swagger JSON](swagger.json)                                                                                                                                                                                                                                                 | Same generated default contract as OpenAPI.                                                                      |
-| Data model            | [Implemented ERD](docs/architecture/implemented-erd.svg), [PlantUML source](docs/architecture/implemented-erd.puml), [MVP design ERD](docs/architecture/erd_mvp.svg), [MVP design source](docs/design-reference/ERDMINELAFINAL.puml), [Migrations](src/database/migrations/) | The implemented ERD records the submission baseline. The integrated schema is described by the migration ledger. |
-| Testing               | [Backend test guide](test/README.md)                                                                                                                                                                                                                                         | Suites, isolated services, and smoke diagnostics                                                                 |
-| CI/CD                 | [CI/CD guide](docs/ci-cd.md), [GitHub Actions workflow](.github/workflows/ci.yml)                                                                                                                                                                                            | Automated checks and builds. Deployment is not automated.                                                        |
-| Performance           | [Performance optimization](docs/performance-optimization.md)                                                                                                                                                                                                                 | Implemented optimizations and future recommendations                                                             |
-| Roles and permissions | [SVG](docs/architecture/role-permission-design.svg), [Mermaid source](docs/architecture/role-permission-design.mmd)                                                                                                                                                          | Seeded grants, guard flow and ownership enforcement                                                              |
-| AI tools              | [AI tools disclosure](docs/ai-tools.md)                                                                                                                                                                                                                                      | Team use and accountability                                                                                      |
+| Requirement | Evaluation entry point |
+| --- | --- |
+| System design | [System architecture SVG](docs/architecture/system-architecture.svg) covering modules, request paths, data stores, providers and release gates |
+| Swagger | [Default Swagger JSON](swagger.json), [OpenAPI](openapi.json), [Postman collection](postman_collection.json) |
+| Project overview | [Purpose, modules and engineering decisions](PROJECT_OVERVIEW.md) |
+| Database design | [Implemented ERD](docs/architecture/database-erd.svg), [conceptual data model notes](docs/design-reference/Min_Ela_ERD.md) |
+| Testing | [Strategy and verification evidence](TESTING.md), [canonical test suite](test/), [fixture guide](test/README.md) |
+| CI/CD | [CI and controlled deployment](CI_CD.md), [GitHub Actions workflow](.github/workflows/ci.yml) |
+| Project code | [Application source](project/src/) |
+| Performance | [Measured database results and implemented optimizations](PERFORMANCE_OPTIMIZATION.md) |
+| Role and permission design | [Roles and permissions SVG](docs/architecture/roles-permissions.svg) |
+| AI tools | [AI tools disclosure](AI_TOOLS.md) |
+
+The primary diagrams document the PR #22 functional baseline carried forward through the source relocation. The implemented ERD shows 31 application tables, 356 columns and 53 foreign keys after 37 migrations. For supporting documentation, see the [API error registry](API_ERROR_CODES.md), [Auth flow](AUTH_FLOW.md), [Orders and Quotes handoff](docs/frontend/FRONTEND_ORDERS_HANDOFF.md), and [verification reports](docs/reports/). The [design references](docs/design-reference/) provide additional product and architecture context.
 
 ## Repository structure
 
 | Path                                               | Contents                                                                                             |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| [`src/`](src/)                                     | Application bootstrap, feature modules and shared providers                                          |
-| [`src/modules/`](src/modules/)                     | Catalog and Files features                                                                           |
-| [`src/database/`](src/database/)                   | TypeORM configuration, migrations and seeds                                                          |
-| [`test/`](test/)                                   | Unit, integration, HTTP end-to-end and smoke diagnostics. Feature unit specs also live under `src/`. |
+| [`project/src/`](project/src/)                                     | Application bootstrap, feature modules and shared providers                                          |
+| [`project/src/catalog/`](project/src/catalog/), [`project/src/files/`](project/src/files/) | Catalog and Files features |
+| [`project/src/database/`](project/src/database/)                   | TypeORM configuration, migrations and seeds                                                          |
+| [`test/`](test/)                                   | Unit, integration, HTTP end-to-end and smoke diagnostics. Feature unit specs also live under `project/src/`. |
 | [`.github/workflows/`](.github/workflows/)         | Backend CI configuration                                                                             |
 | [`docs/`](docs/)                                   | Submission documentation and diagrams                                                                |
 | [`docs/design-reference/`](docs/design-reference/) | Product design and engineering reference material                                                    |
 
 ## Frontend handoff
 
-The default application mounts 70 HTTP operations, including 30 Admin operations with closed production admission. Customer Demo adds four operations in development and test. The controlled Staff composition covers 107 operations. The combined local target covers 111 and includes both controlled Staff and Customer Demo. [Default OpenAPI](openapi.json) · [Default Postman collection](postman_collection.json) · [Staff handoff](docs/frontend/batch-03/FRONTEND_INTEGRATION.md) · [Combined target](docs/frontend/customer-demo/openapi.target.json)
+The default application mounts 70 HTTP operations, including 30 Admin operations with closed production admission. Customer Demo adds four operations in development and test. The controlled Staff composition covers 107 operations. The combined local target covers 111 and includes both controlled Staff and Customer Demo. [Default OpenAPI](openapi.json) · [Default Postman collection](postman_collection.json) · [Staff handoff](docs/frontend/batch-03/FRONTEND_INTEGRATION.md) | [Controlled Staff contract](docs/frontend/batch-03/openapi.controlled.json) | [Customer Demo contract](docs/frontend/customer-demo/openapi.json) · [Combined target](docs/frontend/customer-demo/openapi.target.json)
 
 ## Local setup
+
+Run setup, migration, build, test and startup commands from the repository root.
 
 1. Use Node.js 24 LTS (at least 24.15). The CI workflow reads `.nvmrc`.
 2. Run `npm ci` in the repository root. Create an ignored local `.env` from [.env.example](.env.example) if needed. Keep actual credentials in that file or inject them through the deployment environment.
@@ -72,7 +74,7 @@ docker exec min-ela-dev-postgres pg_isready -U postgres -d min_ela
 docker compose up -d redis
 ```
 
-`npm run migration:generate -- src/database/migrations/Name` compares entities against the configured PostgreSQL database. Review the generated SQL before applying it. The CLI needs only the `DB_*` variables. Runtime does not synchronize tables, run migrations, or install extensions automatically. PostgreSQL 18 was used to verify migrations and constraints. Configure PostgreSQL credentials and network access for the intended environment before running any migration command.
+`npm run migration:generate -- project/src/database/migrations/Name` compares entities against the configured PostgreSQL database. Review the generated SQL before applying it. The CLI needs only the `DB_*` variables. Runtime does not synchronize tables, run migrations, or install extensions automatically. PostgreSQL 18 was used to verify migrations and constraints. Configure PostgreSQL credentials and network access for the intended environment before running any migration command.
 
 `npm run build` emits the runtime to `dist/`. Use `npm run start:prod` to run the compiled application with `NODE_ENV=production`. When launching `dist/main.js` directly for a deployment, set `NODE_ENV=production` in the process environment.
 
@@ -197,7 +199,7 @@ Auth0 profile ownership remains with the upstream provider. Keep identity keyed 
 
 An actual local email update records `USER_EMAIL_UPDATED` with PostgreSQL's clock after acquiring the account lock. Its timestamp starts the local 24-hour recovery protection period. Eligibility would begin at or after the most recent marker plus 24 hours, provided trusted provider history and required proof also qualify. A return to an earlier address writes a new marker. The record survives Redis loss and external idempotency cleanup. Auth0's current profile cannot reveal every unobserved provider email change or restoration. The approved PostgreSQL schema records observed changes and leaves unknown provider history unresolved.
 
-Phone Recovery, Account Linking, Staff Contact Management and routine Staff Account Recovery are deferred to Post-MVP. Emergency Admin recovery uses the restricted Batch 03 ceremony. Lost-phone recovery still requires operation-bound proof delivered to the previously registered email, trustworthy provider history and approved security notifications. [IAM Decision Register](min-ela-docs/IAM_Decision_Register.md)
+Phone Recovery, Account Linking, Staff Contact Management and routine Staff Account Recovery are deferred to Post-MVP. Emergency Admin recovery uses the restricted Batch 03 ceremony. Lost-phone recovery still requires operation-bound proof delivered to the previously registered email, trustworthy provider history and approved security notifications. [IAM Decision Register](docs/design-reference/IAM_Decision_Register.md)
 
 ### Bounded idempotency maintenance
 
@@ -216,6 +218,13 @@ try {
 '@ | node --input-type=module
 ```
 
+## Release limitations
+
+Demo booking, assessment and execution simulate the customer journey in development and test. They do not reserve real resources, settle payments or perform fulfillment. Provider acceptance, production TLS and frontend proxy verification, Finance approval for pricing, and a recovery rehearsal remain separate release requirements. See the [controlled deployment procedure](CI_CD.md#controlled-deployment).
+
 ## Verification
 
-Run `npx --no-install tsc --noEmit`, `npm run lint`, `npx --no-install prettier --check "src/**/*.ts" "test/**/*.ts"`, `npm test`, `npm run build` and `npm run test:smoke:build`. Run `npm run test:integration` and `npm run test:e2e` with the dedicated PostgreSQL and Redis fixtures in [the test guide](test/README.md). The integration suite checks migrations, seeds and schema drift. The IAM E2E suite compares the live Swagger document with the saved OpenAPI JSON and verifies Postman route coverage. Automated tests use Auth0 and SMS test doubles. Live-provider checks use the separate staging procedure.
+Post-refactoring local verification passed 2,308 unit-suite tests across 110 files, 4/4 frontend-local configuration tests, TypeScript, the runtime and smoke builds, and isolated HTTPS smoke. Lint reported 156 warnings and zero errors. All 37 migrations were applied with zero pending, and contract checks showed no additional Swagger or Postman drift. [TESTING.md](TESTING.md) separates these Node 26.13.1 results from the historical PR #22 integration, E2E and coverage evidence. The final Node 24 CI run remains pending.
+
+
+Run `npx --no-install tsc --noEmit`, `npm run lint`, `npx --no-install prettier --check "project/src/**/*.ts" "test/**/*.ts"`, `npm test`, `npm run build` and `npm run test:smoke:build`. Run `npm run test:integration` and `npm run test:e2e` with the dedicated PostgreSQL and Redis fixtures in [the test guide](test/README.md). The integration suite checks migrations, seeds and schema drift. The IAM E2E suite compares the live Swagger document with the saved OpenAPI JSON and verifies Postman route coverage. Automated tests use Auth0 and SMS test doubles. Live-provider checks use the separate staging procedure.

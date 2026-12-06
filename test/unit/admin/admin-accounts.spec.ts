@@ -6,19 +6,19 @@ import {
   assignWarehouse,
   staffQuery,
   suspendCustomer,
-} from '../../../src/admin/admin-accounts.service.js';
+} from '../../../project/src/admin/admin-accounts.service.js';
 import {
   AdminRecovery,
   type RecoveryApproval,
-} from '../../../src/admin/admin-recovery.service.js';
-import { AuditCorrelation } from '../../../src/audit/audit-event.js';
-import { AuthAccountSecurityEntity } from '../../../src/auth/staff-security/auth-account-security.entity.js';
-import { AuthMfaFactorEntity } from '../../../src/auth/staff-security/auth-mfa-factor.entity.js';
-import { StaffAccountSecurity } from '../../../src/auth/staff-security/staff-account-security.service.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { StaffProfileEntity } from '../../../src/staff-records/staff-profile.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
+} from '../../../project/src/admin/admin-recovery.service.js';
+import { AuditCorrelation } from '../../../project/src/audit/audit-event.js';
+import { AuthAccountSecurityEntity } from '../../../project/src/auth/staff-security/auth-account-security.entity.js';
+import { AuthMfaFactorEntity } from '../../../project/src/auth/staff-security/auth-mfa-factor.entity.js';
+import { StaffAccountSecurity } from '../../../project/src/auth/staff-security/staff-account-security.service.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { StaffProfileEntity } from '../../../project/src/staff-records/staff-profile.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
 
 const auditRequest = () =>
   AuditCorrelation.fromResponse({ getHeader: () => randomUUID() });

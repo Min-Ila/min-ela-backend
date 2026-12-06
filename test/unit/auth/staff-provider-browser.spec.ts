@@ -12,23 +12,23 @@ import {
   staffCsrf,
   staffFlowCookie,
   staffSessionCookie,
-} from '../../../src/auth/staff-browser.js';
+} from '../../../project/src/auth/staff-browser.js';
 import {
   StaffBrowserFlows,
   type StaffBrowserSettings,
-} from '../../../src/auth/staff-browser-flows.js';
+} from '../../../project/src/auth/staff-browser-flows.js';
 import {
   StaffAuth0Oidc,
   type StaffOidcAttempt,
-} from '../../../src/auth0/staff-auth0-oidc.js';
-import { StaffAuth0Management } from '../../../src/auth0/staff-auth0-management.js';
+} from '../../../project/src/auth0/staff-auth0-oidc.js';
+import { StaffAuth0Management } from '../../../project/src/auth0/staff-auth0-management.js';
 import {
   StaffEmail,
   staffNodemailerTransport,
   staffSmtpOptions,
-} from '../../../src/email/email.module.js';
-import type { RedisService } from '../../../src/redis/redis.service.js';
-import { InvitationCredentials } from '../../../src/staff-onboarding/invitation-credentials.js';
+} from '../../../project/src/email/email.module.js';
+import type { RedisService } from '../../../project/src/redis/redis.service.js';
+import { InvitationCredentials } from '../../../project/src/staff-onboarding/invitation-credentials.js';
 
 const domain = 'tenant.example.test';
 const issuer = `https://${domain}/`;

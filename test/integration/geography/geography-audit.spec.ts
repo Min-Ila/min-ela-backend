@@ -15,35 +15,35 @@ import {
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../../src/audit/audit-log.entity.js';
-import { AuditCorrelation } from '../../../src/audit/audit-event.js';
-import { projectAuditEvent } from '../../../src/audit/audit-projections.js';
-import { StaffSessionRevalidator } from '../../../src/auth/staff-session-revalidator.js';
-import type { AuthenticationContext } from '../../../src/auth/auth-request.interface.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
-import { Area } from '../../../src/geography/entities/area.entity.js';
-import { DeliveryZone } from '../../../src/geography/entities/delivery-zone.entity.js';
-import { Governorate } from '../../../src/geography/entities/governorate.entity.js';
-import { IdempotencyKeyEntity } from '../../../src/idempotency/idempotency-key.entity.js';
+} from '../../../project/src/audit/audit-log.entity.js';
+import { AuditCorrelation } from '../../../project/src/audit/audit-event.js';
+import { projectAuditEvent } from '../../../project/src/audit/audit-projections.js';
+import { StaffSessionRevalidator } from '../../../project/src/auth/staff-session-revalidator.js';
+import type { AuthenticationContext } from '../../../project/src/auth/auth-request.interface.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
+import { Area } from '../../../project/src/geography/entities/area.entity.js';
+import { DeliveryZone } from '../../../project/src/geography/entities/delivery-zone.entity.js';
+import { Governorate } from '../../../project/src/geography/entities/governorate.entity.js';
+import { IdempotencyKeyEntity } from '../../../project/src/idempotency/idempotency-key.entity.js';
 import {
   DELIVERY_ZONE_RENAME_SCOPE,
   IdempotencyService,
-} from '../../../src/idempotency/idempotency.service.js';
-import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import type { UsersService } from '../../../src/users/users.service.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import { GeographyAccessService } from '../../../src/geography/services/geography-access.service.js';
-import { AreasService } from '../../../src/geography/services/areas.service.js';
-import { CoverageService } from '../../../src/geography/services/coverage.service.js';
-import { DeliveryZonesService } from '../../../src/geography/services/delivery-zones.service.js';
-import { GovernoratesService } from '../../../src/geography/services/governorates.service.js';
-import { GeographicValidator } from '../../../src/geography/validators/geographic.validator.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
+} from '../../../project/src/idempotency/idempotency.service.js';
+import { PermissionEntity } from '../../../project/src/permissions/permission.entity.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import type { UsersService } from '../../../project/src/users/users.service.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import { GeographyAccessService } from '../../../project/src/geography/services/geography-access.service.js';
+import { AreasService } from '../../../project/src/geography/services/areas.service.js';
+import { CoverageService } from '../../../project/src/geography/services/coverage.service.js';
+import { DeliveryZonesService } from '../../../project/src/geography/services/delivery-zones.service.js';
+import { GovernoratesService } from '../../../project/src/geography/services/governorates.service.js';
+import { GeographicValidator } from '../../../project/src/geography/validators/geographic.validator.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
 import { migrateTestDatabase } from '../../support/postgres.js';
 
 describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(

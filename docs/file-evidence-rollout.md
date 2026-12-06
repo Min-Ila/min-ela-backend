@@ -32,7 +32,7 @@ node dist/database/prepare-file-evidence.cli.js --apply
 # All targets
 npm run migration:run
 npm run migration:show
-.\node_modules\.bin\typeorm-ts-node-esm.cmd schema:log -d src/database/data-source.ts
+.\node_modules\.bin\typeorm-ts-node-esm.cmd schema:log -d project/src/database/data-source.ts
 ```
 
 The preparation command locks File before Catalog, adds M05 when pending, moves unverified READY files to PENDING for normal reconciliation, writes one existing File audit event per change, and applies M06 in the same transaction. The sanitized result reports the number of files moved and how many service and package references point to them. File IDs, uploaded metadata and Catalog associations stay in place. Incomplete evidence is cleared so reconciliation must observe the original again. Audit events identify affected files without recording storage credentials or signed links.

@@ -5,27 +5,27 @@ import {
   AuditCorrelation,
   projectAuditAttribution,
   userAuditContext,
-} from '../../../src/audit/audit-event.js';
+} from '../../../project/src/audit/audit-event.js';
 import {
   projectAuditEvent,
   type AuditEvent,
-} from '../../../src/audit/audit-projections.js';
+} from '../../../project/src/audit/audit-projections.js';
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../../src/audit/audit-log.entity.js';
+} from '../../../project/src/audit/audit-log.entity.js';
 import {
   toAuditDetails,
   toAuditMetadata,
-} from '../../../src/audit/audit-read-projections.js';
-import type { AuditChange } from '../../../src/audit/dto/admin-audit.dto.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
+} from '../../../project/src/audit/audit-read-projections.js';
+import type { AuditChange } from '../../../project/src/audit/dto/admin-audit.dto.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
 import {
   CatalogAuditAdapter,
   type CatalogAuditChange,
-} from '../../../src/modules/catalog/catalog-audit.adapter.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
+} from '../../../project/src/catalog/catalog-audit.adapter.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
 
 const actorId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const requestId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

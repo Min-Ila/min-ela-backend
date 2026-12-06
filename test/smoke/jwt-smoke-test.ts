@@ -3,9 +3,9 @@ import 'reflect-metadata';
 import { readFileSync } from 'node:fs';
 import { NestFactory } from '@nestjs/core';
 
-import { AppModule } from '../../src/app.module.js';
-import { BusinessException } from '../../src/common/exceptions/business.exception.js';
-import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
+import { AppModule } from '../../project/src/app.module.js';
+import { BusinessException } from '../../project/src/common/exceptions/business.exception.js';
+import { JwtVerificationService } from '../../project/src/auth/jwt-verification.service.js';
 
 async function bootstrap(): Promise<void> {
   if (process.stdin.isTTY) {

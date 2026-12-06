@@ -5,46 +5,46 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   AuditCorrelation,
   userAuditContext,
-} from '../../../src/audit/audit-event.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
-import { projectAuditEvent } from '../../../src/audit/audit-projections.js';
-import { StaffSessionRevalidator } from '../../../src/auth/staff-session-revalidator.js';
+} from '../../../project/src/audit/audit-event.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
+import { projectAuditEvent } from '../../../project/src/audit/audit-projections.js';
+import { StaffSessionRevalidator } from '../../../project/src/auth/staff-session-revalidator.js';
 import type {
   BoundStaffFlow,
   StaffBrowserFlows,
-} from '../../../src/auth/staff-browser-flows.js';
-import { StaffSessions } from '../../../src/auth/staff-sessions.js';
-import { AuthAccountSecurityEntity } from '../../../src/auth/staff-security/auth-account-security.entity.js';
-import { AuthMfaFactorEntity } from '../../../src/auth/staff-security/auth-mfa-factor.entity.js';
-import { AuthSessionEntity } from '../../../src/auth/staff-security/auth-session.entity.js';
-import { StaffFactorEnvelopes } from '../../../src/auth/staff-security/staff-factor-envelopes.js';
-import { StaffFactorRecords } from '../../../src/auth/staff-security/staff-security-records.module.js';
+} from '../../../project/src/auth/staff-browser-flows.js';
+import { StaffSessions } from '../../../project/src/auth/staff-sessions.js';
+import { AuthAccountSecurityEntity } from '../../../project/src/auth/staff-security/auth-account-security.entity.js';
+import { AuthMfaFactorEntity } from '../../../project/src/auth/staff-security/auth-mfa-factor.entity.js';
+import { AuthSessionEntity } from '../../../project/src/auth/staff-security/auth-session.entity.js';
+import { StaffFactorEnvelopes } from '../../../project/src/auth/staff-security/staff-factor-envelopes.js';
+import { StaffFactorRecords } from '../../../project/src/auth/staff-security/staff-security-records.module.js';
 import {
   StaffSessionRecords,
   staffSessionDigest,
-} from '../../../src/auth/staff-security/staff-session-records.service.js';
-import { parseStaffCredential } from '../../../src/auth/staff-browser.js';
+} from '../../../project/src/auth/staff-security/staff-session-records.service.js';
+import { parseStaffCredential } from '../../../project/src/auth/staff-browser.js';
 import {
   StaffTotp,
   type StaffTotpLibrary,
-} from '../../../src/auth/staff-security/staff-totp.js';
-import type { Environment } from '../../../src/config/env.validation.js';
-import { InternalStaffReceipts } from '../../../src/idempotency/internal-staff-receipts.js';
-import { IdempotencyKeyEntity } from '../../../src/idempotency/idempotency-key.entity.js';
+} from '../../../project/src/auth/staff-security/staff-totp.js';
+import type { Environment } from '../../../project/src/config/env.validation.js';
+import { InternalStaffReceipts } from '../../../project/src/idempotency/internal-staff-receipts.js';
+import { IdempotencyKeyEntity } from '../../../project/src/idempotency/idempotency-key.entity.js';
 import {
   OtpService,
   type StaffContactOtp,
-} from '../../../src/otp/otp.service.js';
-import type { RedisService } from '../../../src/redis/redis.service.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import type { SmsProvider } from '../../../src/sms/sms-provider.interface.js';
-import { StaffActivation } from '../../../src/staff-onboarding/staff-activation.js';
-import { StaffOnboardingEntity } from '../../../src/staff-onboarding/staff-onboarding.entity.js';
-import { StaffProfileEntity } from '../../../src/staff-records/staff-profile.entity.js';
-import { StaffRecords } from '../../../src/staff-records/staff-records.module.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
+} from '../../../project/src/otp/otp.service.js';
+import type { RedisService } from '../../../project/src/redis/redis.service.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import type { SmsProvider } from '../../../project/src/sms/sms-provider.interface.js';
+import { StaffActivation } from '../../../project/src/staff-onboarding/staff-activation.js';
+import { StaffOnboardingEntity } from '../../../project/src/staff-onboarding/staff-onboarding.entity.js';
+import { StaffProfileEntity } from '../../../project/src/staff-records/staff-profile.entity.js';
+import { StaffRecords } from '../../../project/src/staff-records/staff-records.module.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
 
 const request = () =>
   AuditCorrelation.fromResponse({ getHeader: () => randomUUID() });

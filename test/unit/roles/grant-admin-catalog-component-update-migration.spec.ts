@@ -1,7 +1,7 @@
 import type { QueryRunner } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
-import { GrantAdminCatalogComponentUpdate1796219017813 } from '../../../src/database/migrations/1796219017813-GrantAdminCatalogComponentUpdate.js';
+import { GrantAdminCatalogComponentUpdate1796219017813 } from '../../../project/src/database/migrations/1796219017813-GrantAdminCatalogComponentUpdate.js';
 
 const migration = new GrantAdminCatalogComponentUpdate1796219017813();
 const adminId = 42;

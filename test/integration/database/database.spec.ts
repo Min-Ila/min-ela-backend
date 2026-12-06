@@ -9,53 +9,53 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AuditCorrelation,
   userAuditContext,
-} from '../../../src/audit/audit-event.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
+} from '../../../project/src/audit/audit-event.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../../src/audit/audit-log.entity.js';
-import { seedPackages } from '../../../src/database/seeds/packages.seed.js';
-import { seedServiceComponents } from '../../../src/database/seeds/service-components.seed.js';
-import { seedServices } from '../../../src/database/seeds/services.seed.js';
-import { IdempotencyKeyEntity } from '../../../src/idempotency/idempotency-key.entity.js';
-import { IdempotencyService } from '../../../src/idempotency/idempotency.service.js';
-import { DeliveryZone } from '../../../src/geography/entities/delivery-zone.entity.js';
-import { PriceRate } from '../../../src/modules/pricing/entities/price-rate.entity.js';
-import { TaxRate } from '../../../src/modules/pricing/entities/tax-rate.entity.js';
-import { PRICING_UNITS } from '../../../src/modules/pricing/rate-registry.js';
-import { QuoteEntity } from '../../../src/modules/quotes/entities/quote.entity.js';
-import { QuoteLineEntity } from '../../../src/modules/quotes/entities/quote-line.entity.js';
+} from '../../../project/src/audit/audit-log.entity.js';
+import { seedPackages } from '../../../project/src/database/seeds/packages.seed.js';
+import { seedServiceComponents } from '../../../project/src/database/seeds/service-components.seed.js';
+import { seedServices } from '../../../project/src/database/seeds/services.seed.js';
+import { IdempotencyKeyEntity } from '../../../project/src/idempotency/idempotency-key.entity.js';
+import { IdempotencyService } from '../../../project/src/idempotency/idempotency.service.js';
+import { DeliveryZone } from '../../../project/src/geography/entities/delivery-zone.entity.js';
+import { PriceRate } from '../../../project/src/pricing/entities/price-rate.entity.js';
+import { TaxRate } from '../../../project/src/pricing/entities/tax-rate.entity.js';
+import { PRICING_UNITS } from '../../../project/src/pricing/rate-registry.js';
+import { QuoteEntity } from '../../../project/src/quotes/entities/quote.entity.js';
+import { QuoteLineEntity } from '../../../project/src/quotes/entities/quote-line.entity.js';
 import {
   QuoteLineSource,
   QuoteLineType,
   QuoteType,
-} from '../../../src/modules/quotes/quote.enums.js';
-import { OrdersService } from '../../../src/orders/services/orders.service.js';
-import { OrdersCatalogAdapter } from '../../../src/orders/adapters/catalog.adapter.js';
-import { OrdersAuditAdapter } from '../../../src/orders/adapters/audit.adapter.js';
-import { OrdersDraftDeletionAdapter } from '../../../src/orders/adapters/draft-deletion.adapter.js';
-import { OrderEntity } from '../../../src/orders/entities/order.entity.js';
-import { OrderBoxDetailsEntity } from '../../../src/orders/entities/order-box-details.entity.js';
-import type { CatalogAccessService } from '../../../src/modules/catalog/controllers/admin-catalog.guard.js';
-import { CatalogAuditAdapter } from '../../../src/modules/catalog/catalog-audit.adapter.js';
-import { ServiceComponentCode } from '../../../src/modules/catalog/constants/service-component-code.js';
-import { ServiceComponent } from '../../../src/modules/catalog/entities/service-component.entity.js';
-import { ServiceComponentsService } from '../../../src/modules/catalog/service-components.service.js';
-import { CatalogReader } from '../../../src/modules/catalog/catalog-reader.js';
-import { Package } from '../../../src/modules/catalog/entities/package.entity.js';
-import { Service } from '../../../src/modules/catalog/entities/service.entity.js';
-import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
-import { PermissionRegistry } from '../../../src/permissions/permission-registry.js';
-import { PermissionMatrix } from '../../../src/roles/permission-matrix.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
-import { UsersService } from '../../../src/users/users.service.js';
+} from '../../../project/src/quotes/quote.enums.js';
+import { OrdersService } from '../../../project/src/orders/services/orders.service.js';
+import { OrdersCatalogAdapter } from '../../../project/src/orders/adapters/catalog.adapter.js';
+import { OrdersAuditAdapter } from '../../../project/src/orders/adapters/audit.adapter.js';
+import { OrdersDraftDeletionAdapter } from '../../../project/src/orders/adapters/draft-deletion.adapter.js';
+import { OrderEntity } from '../../../project/src/orders/entities/order.entity.js';
+import { OrderBoxDetailsEntity } from '../../../project/src/orders/entities/order-box-details.entity.js';
+import type { CatalogAccessService } from '../../../project/src/catalog/controllers/admin-catalog.guard.js';
+import { CatalogAuditAdapter } from '../../../project/src/catalog/catalog-audit.adapter.js';
+import { ServiceComponentCode } from '../../../project/src/catalog/constants/service-component-code.js';
+import { ServiceComponent } from '../../../project/src/catalog/entities/service-component.entity.js';
+import { ServiceComponentsService } from '../../../project/src/catalog/service-components.service.js';
+import { CatalogReader } from '../../../project/src/catalog/catalog-reader.js';
+import { Package } from '../../../project/src/catalog/entities/package.entity.js';
+import { Service } from '../../../project/src/catalog/entities/service.entity.js';
+import { PermissionEntity } from '../../../project/src/permissions/permission.entity.js';
+import { PermissionRegistry } from '../../../project/src/permissions/permission-registry.js';
+import { PermissionMatrix } from '../../../project/src/roles/permission-matrix.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
+import { UsersService } from '../../../project/src/users/users.service.js';
 
 import {
   connectEmptyTestDatabase,
@@ -88,7 +88,7 @@ describe.skipIf(testPort === undefined)(
     beforeAll(async () => {
       db = await connectEmptyTestDatabase('min_ela_test');
       const { hasCompatibleSchema, inspectSchemaReadiness } =
-        await import('../../../src/database/schema-readiness.js');
+        await import('../../../project/src/database/schema-readiness.js');
       expect(await hasCompatibleSchema(db)).toBe(false);
       expect(await inspectSchemaReadiness(db)).toBe('EMPTY');
       migrated = (await db.runMigrations()).map(({ name }) => name);
@@ -103,7 +103,7 @@ describe.skipIf(testPort === undefined)(
 
     it('fails schema admission on a missing or unexpected migration and recovers after repair', async () => {
       const { hasCompatibleSchema } =
-        await import('../../../src/database/schema-readiness.js');
+        await import('../../../project/src/database/schema-readiness.js');
       const current = 'IndexIdempotencyExpiration1796342400003';
       await db.query('UPDATE migrations SET name = $1 WHERE name = $2', [
         'fixture-mismatch',
@@ -112,7 +112,7 @@ describe.skipIf(testPort === undefined)(
       try {
         expect(await hasCompatibleSchema(db)).toBe(false);
         const { inspectSchemaReadiness } =
-          await import('../../../src/database/schema-readiness.js');
+          await import('../../../project/src/database/schema-readiness.js');
         expect(await inspectSchemaReadiness(db)).toBe('INCOMPATIBLE');
       } finally {
         await db.query('UPDATE migrations SET name = $1 WHERE name = $2', [
@@ -125,7 +125,7 @@ describe.skipIf(testPort === undefined)(
 
     it('reverts and reapplies the idempotency expiration index', async () => {
       const { inspectSchemaReadiness } =
-        await import('../../../src/database/schema-readiness.js');
+        await import('../../../project/src/database/schema-readiness.js');
       const index = async () =>
         (
           await db.query(
@@ -154,7 +154,7 @@ describe.skipIf(testPort === undefined)(
 
     it('classifies a recorded prefix as BEHIND and a gap as INCOMPATIBLE', async () => {
       const { inspectSchemaReadiness } =
-        await import('../../../src/database/schema-readiness.js');
+        await import('../../../project/src/database/schema-readiness.js');
       const [latest, first]: { id: number; timestamp: string; name: string }[] =
         await db.query(
           `(SELECT id, timestamp::text, name FROM migrations ORDER BY timestamp DESC LIMIT 1)
@@ -631,7 +631,7 @@ describe.skipIf(testPort === undefined)(
 
     it('applies every migration and seeds the approved registry and matrix exactly', async () => {
       const filenames = await readdir(
-        new URL('../../../src/database/migrations/', import.meta.url),
+        new URL('../../../project/src/database/migrations/', import.meta.url),
       );
       expect(filenames.filter((name) => name.endsWith('.ts')).sort()).toEqual(
         migrations
@@ -646,7 +646,7 @@ describe.skipIf(testPort === undefined)(
       expect(migrated).toEqual(migrations.map((migration) => migration.name));
       const entityFiles: string[] = [];
       for await (const file of glob('**/*.entity.ts', {
-        cwd: fileURLToPath(new URL('../../../src/', import.meta.url)),
+        cwd: fileURLToPath(new URL('../../../project/src/', import.meta.url)),
       }))
         entityFiles.push(basename(file));
       expect(entityFiles.sort()).toEqual(

@@ -3,11 +3,11 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
-import { RoleCode } from '../../../src/roles/role-code.enum.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
+import { RoleCode } from '../../../project/src/roles/role-code.enum.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
 
 describe('RolesService', () => {
   let service: RolesService;

@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { ManagementError } from 'auth0';
 
-import { BusinessException } from '../../../src/common/exceptions/business.exception.js';
-import { Auth0Service } from '../../../src/auth0/auth0.service.js';
+import { BusinessException } from '../../../project/src/common/exceptions/business.exception.js';
+import { Auth0Service } from '../../../project/src/auth0/auth0.service.js';
 
 // ==========================================
 // Auth0 SDK Mock

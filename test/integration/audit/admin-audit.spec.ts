@@ -2,30 +2,30 @@ import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AdminAuditQueryService } from '../../../src/audit/admin-audit-query.service.js';
+import { AdminAuditQueryService } from '../../../project/src/audit/admin-audit-query.service.js';
 import {
   AuditCorrelation,
   userAuditContext,
-} from '../../../src/audit/audit-event.js';
+} from '../../../project/src/audit/audit-event.js';
 import {
   AuditLogEntity,
   WorkflowActorType,
-} from '../../../src/audit/audit-log.entity.js';
-import { projectAuditEvent } from '../../../src/audit/audit-projections.js';
-import { AuditService } from '../../../src/audit/audit.service.js';
-import { auditQuerySchema } from '../../../src/audit/dto/admin-audit.dto.js';
-import type { AuthenticationContext } from '../../../src/auth/auth-request.interface.js';
-import { StaffSessionRevalidator } from '../../../src/auth/staff-session-revalidator.js';
-import { AdminCustomerDisclosureService } from '../../../src/customer/admin-customer-disclosure.service.js';
-import { AdminAddressReader } from '../../../src/geography/services/admin-address-reader.js';
-import { CoverageService } from '../../../src/geography/services/coverage.service.js';
-import { PermissionEntity } from '../../../src/permissions/permission.entity.js';
-import { PermissionScope } from '../../../src/roles/permission-scope.enum.js';
-import { RolePermissionEntity } from '../../../src/roles/role-permission.entity.js';
-import { RoleEntity } from '../../../src/roles/role.entity.js';
-import { RolesService } from '../../../src/roles/roles.service.js';
-import { UserEntity } from '../../../src/users/user.entity.js';
-import { UserStatus } from '../../../src/users/user-status.enum.js';
+} from '../../../project/src/audit/audit-log.entity.js';
+import { projectAuditEvent } from '../../../project/src/audit/audit-projections.js';
+import { AuditService } from '../../../project/src/audit/audit.service.js';
+import { auditQuerySchema } from '../../../project/src/audit/dto/admin-audit.dto.js';
+import type { AuthenticationContext } from '../../../project/src/auth/auth-request.interface.js';
+import { StaffSessionRevalidator } from '../../../project/src/auth/staff-session-revalidator.js';
+import { AdminCustomerDisclosureService } from '../../../project/src/customer/admin-customer-disclosure.service.js';
+import { AdminAddressReader } from '../../../project/src/geography/services/admin-address-reader.js';
+import { CoverageService } from '../../../project/src/geography/services/coverage.service.js';
+import { PermissionEntity } from '../../../project/src/permissions/permission.entity.js';
+import { PermissionScope } from '../../../project/src/roles/permission-scope.enum.js';
+import { RolePermissionEntity } from '../../../project/src/roles/role-permission.entity.js';
+import { RoleEntity } from '../../../project/src/roles/role.entity.js';
+import { RolesService } from '../../../project/src/roles/roles.service.js';
+import { UserEntity } from '../../../project/src/users/user.entity.js';
+import { UserStatus } from '../../../project/src/users/user-status.enum.js';
 import {
   directoryFixtures as fixture,
   prepareAdminCustomerDatabase,

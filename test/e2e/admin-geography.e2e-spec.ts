@@ -8,19 +8,19 @@ import request from 'supertest';
 import type { DataSource, EntityManager } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AuditLogEntity } from '../../src/audit/audit-log.entity.js';
-import { AccountAccessService } from '../../src/auth/account-access.service.js';
-import type { AuthenticationContext } from '../../src/auth/auth-request.interface.js';
-import type { JwtIdentity } from '../../src/auth/jwt-identity.interface.js';
-import { JwtVerificationService } from '../../src/auth/jwt-verification.service.js';
-import { StaffSessionRevalidator } from '../../src/auth/staff-session-revalidator.js';
-import { configureApp } from '../../src/config/configure-app.js';
-import { DeliveryZone } from '../../src/geography/entities/delivery-zone.entity.js';
-import { PermissionEntity } from '../../src/permissions/permission.entity.js';
-import { RedisService } from '../../src/redis/redis.service.js';
-import { PermissionScope } from '../../src/roles/permission-scope.enum.js';
-import { RolePermissionEntity } from '../../src/roles/role-permission.entity.js';
-import { UserEntity } from '../../src/users/user.entity.js';
+import { AuditLogEntity } from '../../project/src/audit/audit-log.entity.js';
+import { AccountAccessService } from '../../project/src/auth/account-access.service.js';
+import type { AuthenticationContext } from '../../project/src/auth/auth-request.interface.js';
+import type { JwtIdentity } from '../../project/src/auth/jwt-identity.interface.js';
+import { JwtVerificationService } from '../../project/src/auth/jwt-verification.service.js';
+import { StaffSessionRevalidator } from '../../project/src/auth/staff-session-revalidator.js';
+import { configureApp } from '../../project/src/config/configure-app.js';
+import { DeliveryZone } from '../../project/src/geography/entities/delivery-zone.entity.js';
+import { PermissionEntity } from '../../project/src/permissions/permission.entity.js';
+import { RedisService } from '../../project/src/redis/redis.service.js';
+import { PermissionScope } from '../../project/src/roles/permission-scope.enum.js';
+import { RolePermissionEntity } from '../../project/src/roles/role-permission.entity.js';
+import { UserEntity } from '../../project/src/users/user.entity.js';
 import {
   adminStaffAdmission,
   directoryFixtures as fixture,
@@ -144,7 +144,7 @@ describe.skipIf(process.env.POSTGRES_TEST_PORT === undefined)(
       for (const [key, value] of Object.entries(environment))
         vi.stubEnv(key, value);
 
-      const { AppModule } = await import('../../src/app.module.js');
+      const { AppModule } = await import('../../project/src/app.module.js');
       const module = await Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(getDataSourceToken())
         .useValue(db)
