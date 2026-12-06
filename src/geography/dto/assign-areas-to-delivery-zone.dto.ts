@@ -1,4 +1,4 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
@@ -9,12 +9,12 @@ import {
   Min,
   ValidateBy,
   ValidateIf,
-} from "class-validator";
+} from 'class-validator';
 
 export class AssignAreasToDeliveryZoneDto {
   @ApiProperty({
     type: [String],
-    example: ["1", "2", "3"],
+    example: ['1', '2', '3'],
   })
   @IsArray()
   @ArrayNotEmpty()
@@ -22,13 +22,13 @@ export class AssignAreasToDeliveryZoneDto {
   @ArrayUnique()
   @ValidateBy(
     {
-      name: "isPositiveBigintId",
+      name: 'isPositiveBigintId',
       validator: {
         validate: (value: unknown) =>
-          typeof value === "string" &&
+          typeof value === 'string' &&
           /^[1-9]\d{0,18}$/.test(value) &&
           BigInt(value) <= 9223372036854775807n,
-        defaultMessage: () => "Each areaId must be a positive BIGINT string",
+        defaultMessage: () => 'Each areaId must be a positive BIGINT string',
       },
     },
     { each: true },

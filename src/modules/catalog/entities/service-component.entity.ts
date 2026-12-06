@@ -12,22 +12,13 @@ import {
   'chk_service_components_code',
   `"code" ~ '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$'`,
 )
-@Check(
-  'chk_service_components_name_ar',
-  'CHAR_LENGTH(BTRIM("name_ar")) > 0',
-)
-@Check(
-  'chk_service_components_name_en',
-  'CHAR_LENGTH(BTRIM("name_en")) > 0',
-)
+@Check('chk_service_components_name_ar', 'CHAR_LENGTH(BTRIM("name_ar")) > 0')
+@Check('chk_service_components_name_en', 'CHAR_LENGTH(BTRIM("name_en")) > 0')
 @Check(
   'chk_service_components_description',
   'CHAR_LENGTH("description") BETWEEN 1 AND 2000',
 )
-@Check(
-  'chk_service_components_timestamps',
-  '"updated_at" >= "created_at"',
-)
+@Check('chk_service_components_timestamps', '"updated_at" >= "created_at"')
 export class ServiceComponent {
   @PrimaryGeneratedColumn('identity', {
     type: 'integer',

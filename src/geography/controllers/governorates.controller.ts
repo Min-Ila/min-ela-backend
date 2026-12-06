@@ -1,12 +1,12 @@
-import { Controller, Get } from "@nestjs/common";
-import { ApiOkResponse, ApiTags } from "@nestjs/swagger";
-import { Public } from "../../auth/access-policy.js";
+import { Controller, Get } from '@nestjs/common';
+import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Public } from '../../auth/access-policy.js';
 
-import { GovernorateView } from "../dto/governorate-view.dto.js";
-import { GovernoratesService } from "../services/governorates.service.js";
+import { GovernorateView } from '../dto/governorate-view.dto.js';
+import { GovernoratesService } from '../services/governorates.service.js';
 
-@ApiTags("Governorates")
-@Controller("governorates")
+@ApiTags('Governorates')
+@Controller('governorates')
 export class GovernoratesController {
   constructor(private readonly governoratesService: GovernoratesService) {}
 

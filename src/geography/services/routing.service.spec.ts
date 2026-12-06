@@ -1,12 +1,12 @@
-import { HttpStatus } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
+import { HttpStatus } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BusinessException } from "../../common/exceptions/business.exception.js";
-import { RoutingService } from "./routing.service.js";
+import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { RoutingService } from './routing.service.js';
 
-describe("RoutingService", () => {
+describe('RoutingService', () => {
   let service: RoutingService;
 
   const fetchMock = vi.fn<typeof fetch>();
@@ -25,7 +25,7 @@ describe("RoutingService", () => {
     return new Response(JSON.stringify(body), {
       status,
       headers: {
-        "Content-Type": "application/json",
+        'Content-Type': 'application/json',
       },
     });
   }
@@ -44,10 +44,10 @@ describe("RoutingService", () => {
   beforeEach(() => {
     fetchMock.mockReset();
 
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal('fetch', fetchMock);
 
     const configService = new ConfigService({
-      OSRM_BASE_URL: "http://127.0.0.1:5000",
+      OSRM_BASE_URL: 'http://127.0.0.1:5000',
     });
 
     service = new RoutingService(configService);
@@ -57,10 +57,10 @@ describe("RoutingService", () => {
     vi.unstubAllGlobals();
   });
 
-  it("returns road distance and duration", async () => {
+  it('returns road distance and duration', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse({
-        code: "Ok",
+        code: 'Ok',
         routes: [
           {
             distance: 12500,
@@ -82,13 +82,13 @@ describe("RoutingService", () => {
     const [url, options] = fetchMock.mock.calls[0]!;
 
     expect(url instanceof URL ? url.href : url).toContain(
-      "36.2765,33.5138;36.2901,33.5212",
+      '36.2765,33.5138;36.2901,33.5212',
     );
 
     expect(options?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it("rejects invalid coordinates", async () => {
+  it('rejects invalid coordinates', async () => {
     await expectBusinessError(
       service.getRoute({ latitude: 100, longitude: 36 }, delivery),
       HttpStatus.BAD_REQUEST,
@@ -97,8 +97,8 @@ describe("RoutingService", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each(["NoRoute", "NoSegment"])(
-    "rejects routing failure: %s",
+  it.each(['NoRoute', 'NoSegment'])(
+    'rejects routing failure: %s',
     async (code) => {
       fetchMock.mockResolvedValueOnce(jsonResponse({ code }, 400));
 
@@ -111,12 +111,12 @@ describe("RoutingService", () => {
     },
   );
 
-  it("retries after a temporary server failure", async () => {
+  it('retries after a temporary server failure', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({}, 503))
       .mockResolvedValueOnce(
         jsonResponse({
-          code: "Ok",
+          code: 'Ok',
           routes: [
             {
               distance: 5000,
@@ -136,8 +136,8 @@ describe("RoutingService", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("fails when OSRM remains unavailable", async () => {
-    fetchMock.mockRejectedValue(new Error("Connection refused"));
+  it('fails when OSRM remains unavailable', async () => {
+    fetchMock.mockRejectedValue(new Error('Connection refused'));
 
     await expectBusinessError(
       service.getRoute(pickup, delivery),
@@ -147,9 +147,9 @@ describe("RoutingService", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("handles timeout errors", async () => {
+  it('handles timeout errors', async () => {
     fetchMock.mockRejectedValue(
-      new DOMException("Request timed out", "TimeoutError"),
+      new DOMException('Request timed out', 'TimeoutError'),
     );
 
     await expectBusinessError(
@@ -160,10 +160,10 @@ describe("RoutingService", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("rejects invalid distance returned by OSRM", async () => {
+  it('rejects invalid distance returned by OSRM', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse({
-        code: "Ok",
+        code: 'Ok',
         routes: [
           {
             distance: -100,
@@ -181,10 +181,10 @@ describe("RoutingService", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a response without routes", async () => {
+  it('rejects a response without routes', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse({
-        code: "Ok",
+        code: 'Ok',
         routes: [],
       }),
     );

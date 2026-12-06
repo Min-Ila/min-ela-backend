@@ -1,63 +1,63 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ForbiddenException,
   HttpStatus,
   InternalServerErrorException,
   ValidationPipe,
   type ExecutionContext,
-} from "@nestjs/common";
-import { Reflector } from "@nestjs/core";
-import type { Response } from "express";
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { Response } from 'express';
 
-import { AuditCorrelation } from "../../audit/audit-event.js";
-import { BusinessException } from "../../common/exceptions/business.exception.js";
+import { AuditCorrelation } from '../../audit/audit-event.js';
+import { BusinessException } from '../../common/exceptions/business.exception.js';
 import {
   AccessPolicy,
   AuthenticationIntent,
-} from "../../auth/access-policy.js";
+} from '../../auth/access-policy.js';
 import type {
   AuthRequest,
   AuthenticationContext,
-} from "../../auth/auth-request.interface.js";
-import { RoleCode } from "../../roles/role-code.enum.js";
-import { PermissionScope } from "../../roles/permission-scope.enum.js";
-import type { UserEntity } from "../../users/user.entity.js";
-import { UserStatus } from "../../users/user-status.enum.js";
-import { DeliveryZoneIdParamDto } from "../dto/delivery-zone-id-param.dto.js";
-import { RenameDeliveryZoneDto } from "../dto/rename-delivery-zone.dto.js";
-import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
+} from '../../auth/auth-request.interface.js';
+import { RoleCode } from '../../roles/role-code.enum.js';
+import { PermissionScope } from '../../roles/permission-scope.enum.js';
+import type { UserEntity } from '../../users/user.entity.js';
+import { UserStatus } from '../../users/user-status.enum.js';
+import { DeliveryZoneIdParamDto } from '../dto/delivery-zone-id-param.dto.js';
+import { RenameDeliveryZoneDto } from '../dto/rename-delivery-zone.dto.js';
+import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 
-import { PermissionRegistry as P } from "../../permissions/permission-registry.js";
+import { PermissionRegistry as P } from '../../permissions/permission-registry.js';
 
-import { AdminGovernoratesController } from "./admin-governorates.controller.js";
-import { DeliveryZonesController } from "./delivery-zones.controller.js";
-import { GeographyAdminGuard } from "./geography-admin.guard.js";
-import { AdminAreasController } from "./admin-areas.controller.js";
-import { AddressesController } from "./addresses.controller.js";
+import { AdminGovernoratesController } from './admin-governorates.controller.js';
+import { DeliveryZonesController } from './delivery-zones.controller.js';
+import { GeographyAdminGuard } from './geography-admin.guard.js';
+import { AdminAreasController } from './admin-areas.controller.js';
+import { AddressesController } from './addresses.controller.js';
 
-import type { GovernoratesService } from "../services/governorates.service.js";
-import type { DeliveryZonesService } from "../services/delivery-zones.service.js";
-import type { AreasService } from "../services/areas.service.js";
-import type { AddressesService } from "../services/addresses.service.js";
-import type { GeographyAccessService } from "../services/geography-access.service.js";
+import type { GovernoratesService } from '../services/governorates.service.js';
+import type { DeliveryZonesService } from '../services/delivery-zones.service.js';
+import type { AreasService } from '../services/areas.service.js';
+import type { AddressesService } from '../services/addresses.service.js';
+import type { GeographyAccessService } from '../services/geography-access.service.js';
 
-import { ElevatorType, PropertyType } from "../constants/address.enums.js";
+import { ElevatorType, PropertyType } from '../constants/address.enums.js';
 
-describe("Geography controller permissions", () => {
+describe('Geography controller permissions', () => {
   const identity: JwtIdentity = {
-    auth0Id: "auth0|test-user",
-    clientId: "test-client",
+    auth0Id: 'auth0|test-user',
+    clientId: 'test-client',
     issuedAt: 100,
     expiresAt: 200,
-    tokenBinding: "fixture-token-binding",
+    tokenBinding: 'fixture-token-binding',
   };
 
-  const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-  const requestId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const requestId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const response = { getHeader: vi.fn() };
   const httpResponse = response as unknown as Response;
 
-  const addressId = "11111111-1111-4111-8111-111111111111";
+  const addressId = '11111111-1111-4111-8111-111111111111';
 
   const access = {
     requireCustomer: vi.fn(),
@@ -108,9 +108,9 @@ describe("Geography controller permissions", () => {
   );
 
   const addressDto = {
-    areaId: "1",
-    label: "المنزل",
-    addressLine: "الشارع الرئيسي",
+    areaId: '1',
+    label: 'المنزل',
+    addressLine: 'الشارع الرئيسي',
     floorNo: 2,
     elevatorType: ElevatorType.PASSENGER,
     propertyType: PropertyType.APARTMENT,
@@ -128,8 +128,8 @@ describe("Geography controller permissions", () => {
   const reflector = new Reflector();
   const geographyGuard = new GeographyAdminGuard(reflector);
   const authentication = {
-    kind: "staff-session",
-    sessionId: "fixture",
+    kind: 'staff-session',
+    sessionId: 'fixture',
     account: {
       id: userId,
       auth0Id: identity.auth0Id,
@@ -142,42 +142,42 @@ describe("Geography controller permissions", () => {
 
   const adminCases = [
     {
-      name: "GET admin governorates",
+      name: 'GET admin governorates',
       permission: P.GOVERNORATES_READ.code,
       handler: AdminGovernoratesController.prototype.findAll,
     },
     {
-      name: "PATCH governorate status",
+      name: 'PATCH governorate status',
       permission: P.GOVERNORATES_UPDATE.code,
       handler: AdminGovernoratesController.prototype.changeStatus,
     },
     {
-      name: "GET delivery zones",
+      name: 'GET delivery zones',
       permission: P.DELIVERY_ZONES_READ.code,
       handler: DeliveryZonesController.prototype.findAll,
     },
     {
-      name: "POST delivery zone",
+      name: 'POST delivery zone',
       permission: P.DELIVERY_ZONES_CREATE.code,
       handler: DeliveryZonesController.prototype.create,
     },
     {
-      name: "PATCH delivery zone status",
+      name: 'PATCH delivery zone status',
       permission: P.DELIVERY_ZONES_UPDATE.code,
       handler: DeliveryZonesController.prototype.changeStatus,
     },
     {
-      name: "GET admin areas",
+      name: 'GET admin areas',
       permission: P.AREAS_READ.code,
       handler: AdminAreasController.prototype.findAll,
     },
     {
-      name: "PATCH area delivery zone",
+      name: 'PATCH area delivery zone',
       permission: P.AREAS_UPDATE.code,
       handler: AdminAreasController.prototype.assignDeliveryZone,
     },
     {
-      name: "PATCH delivery zone name",
+      name: 'PATCH delivery zone name',
       permission: P.DELIVERY_ZONES_UPDATE.code,
       handler: DeliveryZonesController.prototype.renameDeliveryZone,
     },
@@ -190,10 +190,10 @@ describe("Geography controller permissions", () => {
     }) as unknown as ExecutionContext;
 
   it.each(adminCases)(
-    "$name requires its exact persisted Staff ALL grant",
+    '$name requires its exact persisted Staff ALL grant',
     ({ handler, permission }) => {
       expect(reflector.get(AccessPolicy, handler)).toEqual({
-        kind: "permission",
+        kind: 'permission',
         code: permission,
         scopes: [PermissionScope.ALL],
         intent: AuthenticationIntent.STAFF_PROTECTED,
@@ -224,7 +224,7 @@ describe("Geography controller permissions", () => {
       }
       for (const admission of [
         undefined,
-        { kind: "local-account", identity, account: authentication.account },
+        { kind: 'local-account', identity, account: authentication.account },
         {
           ...authentication,
           account: { ...authentication.account, status: UserStatus.SUSPENDED },
@@ -246,7 +246,7 @@ describe("Geography controller permissions", () => {
 
   const mutations = [
     {
-      name: "PATCH governorate status",
+      name: 'PATCH governorate status',
       invoke: () =>
         governoratesController.changeStatus(
           request,
@@ -257,13 +257,13 @@ describe("Geography controller permissions", () => {
       action: governoratesService.changeStatus,
     },
     {
-      name: "POST delivery zone",
+      name: 'POST delivery zone',
       invoke: () =>
-        zonesController.create(request, { name: "New zone" }, httpResponse),
+        zonesController.create(request, { name: 'New zone' }, httpResponse),
       action: deliveryZonesService.create,
     },
     {
-      name: "PATCH delivery zone status",
+      name: 'PATCH delivery zone status',
       invoke: () =>
         zonesController.changeStatus(
           request,
@@ -274,23 +274,23 @@ describe("Geography controller permissions", () => {
       action: deliveryZonesService.changeStatus,
     },
     {
-      name: "PATCH area delivery zone",
+      name: 'PATCH area delivery zone',
       invoke: () =>
         areasController.assignDeliveryZone(
           request,
-          { areaIds: ["1"], deliveryZoneId: 1 },
+          { areaIds: ['1'], deliveryZoneId: 1 },
           httpResponse,
         ),
       action: areasService.assignDeliveryZone,
     },
     {
-      name: "PATCH delivery zone name",
+      name: 'PATCH delivery zone name',
       invoke: () =>
         zonesController.renameDeliveryZone(
           request,
           { id: 1 },
-          { name: "Renamed" },
-          "rename-key",
+          { name: 'Renamed' },
+          'rename-key',
           httpResponse,
         ),
       action: deliveryZonesService.renameDeliveryZone,
@@ -298,30 +298,30 @@ describe("Geography controller permissions", () => {
   ];
 
   it.each(mutations)(
-    "$name forwards the trusted admission and server correlation",
+    '$name forwards the trusted admission and server correlation',
     async ({ invoke, action }) => {
       await invoke();
       expect(action).toHaveBeenCalledTimes(1);
       const context = action.mock.calls[0]?.at(-1);
-      expect(response.getHeader).toHaveBeenCalledWith("x-request-id");
+      expect(response.getHeader).toHaveBeenCalledWith('x-request-id');
       expect(context).toEqual({
         authentication,
         request: expect.objectContaining({ id: requestId }),
       });
-      expect(AuditCorrelation.is(context.request, "request")).toBe(true);
+      expect(AuditCorrelation.is(context.request, 'request')).toBe(true);
     },
   );
 
   describe.each(mutations)(
-    "$name request ID validation",
+    '$name request ID validation',
     ({ invoke, action }) => {
       it.each([
-        { name: "missing", header: undefined },
-        { name: "malformed", header: "undefined" },
-        { name: "numeric", header: 123 },
-        { name: "multi-valued", header: [requestId, requestId] },
+        { name: 'missing', header: undefined },
+        { name: 'malformed', header: 'undefined' },
+        { name: 'numeric', header: 123 },
+        { name: 'multi-valued', header: [requestId, requestId] },
       ])(
-        "rejects a $name server request ID before the write",
+        'rejects a $name server request ID before the write',
         async ({ header }) => {
           response.getHeader.mockReturnValue(header);
           await expect(invoke()).rejects.toBeInstanceOf(
@@ -335,44 +335,44 @@ describe("Geography controller permissions", () => {
 
   const cases = [
     {
-      name: "GET addresses",
-      mode: "requireCustomer",
+      name: 'GET addresses',
+      mode: 'requireCustomer',
       permission: P.ADDRESSES_READ.code,
       invoke: () => addressesController.findAll(identity),
       action: addressesService.findAll,
     },
     {
-      name: "GET address by ID",
-      mode: "requireCustomer",
+      name: 'GET address by ID',
+      mode: 'requireCustomer',
       permission: P.ADDRESSES_READ.code,
       invoke: () => addressesController.findOne(identity, addressId),
       action: addressesService.findOne,
     },
     {
-      name: "POST address",
-      mode: "requireCustomer",
+      name: 'POST address',
+      mode: 'requireCustomer',
       permission: P.ADDRESSES_CREATE.code,
       invoke: () => addressesController.create(identity, addressDto),
       action: addressesService.create,
     },
     {
-      name: "PATCH address",
-      mode: "requireCustomer",
+      name: 'PATCH address',
+      mode: 'requireCustomer',
       permission: P.ADDRESSES_UPDATE.code,
       invoke: () =>
-        addressesController.update(identity, addressId, { label: "المكتب" }),
+        addressesController.update(identity, addressId, { label: 'المكتب' }),
       action: addressesService.update,
     },
     {
-      name: "DELETE address",
-      mode: "requireCustomer",
+      name: 'DELETE address',
+      mode: 'requireCustomer',
       permission: P.ADDRESSES_DELETE.code,
       invoke: () => addressesController.remove(identity, addressId),
       action: addressesService.remove,
     },
   ] as const;
 
-  it.each(cases)("$name checks the required permission", async (testCase) => {
+  it.each(cases)('$name checks the required permission', async (testCase) => {
     await testCase.invoke();
 
     expect(access[testCase.mode]).toHaveBeenCalledWith(
@@ -386,18 +386,18 @@ describe("Geography controller permissions", () => {
   });
 
   it.each(cases)(
-    "$name does not execute when access is denied",
+    '$name does not execute when access is denied',
     async (testCase) => {
       access[testCase.mode].mockRejectedValue(
         new BusinessException(
-          "INSUFFICIENT_PERMISSIONS",
-          "Insufficient permissions",
+          'INSUFFICIENT_PERMISSIONS',
+          'Insufficient permissions',
           HttpStatus.FORBIDDEN,
         ),
       );
 
       await expect(testCase.invoke()).rejects.toMatchObject({
-        code: "INSUFFICIENT_PERMISSIONS",
+        code: 'INSUFFICIENT_PERMISSIONS',
       });
 
       expect(testCase.action).not.toHaveBeenCalled();
@@ -405,29 +405,29 @@ describe("Geography controller permissions", () => {
   );
 });
 
-describe("Delivery Zone rename validation", () => {
+describe('Delivery Zone rename validation', () => {
   const pipe = new ValidationPipe({
     transform: true,
     whitelist: true,
     forbidNonWhitelisted: true,
   });
   const name = (body: unknown) =>
-    pipe.transform(body, { type: "body", metatype: RenameDeliveryZoneDto });
+    pipe.transform(body, { type: 'body', metatype: RenameDeliveryZoneDto });
   const id = (value: string) =>
     pipe.transform(
       { id: value },
-      { type: "param", metatype: DeliveryZoneIdParamDto },
+      { type: 'param', metatype: DeliveryZoneIdParamDto },
     );
 
   it.each([
-    ["  Damascus  ", "Damascus"],
+    ['  Damascus  ', 'Damascus'],
     [
-      " \u062f\u0645\u0634\u0642\n\u4e2d\u6587 ",
-      "\u062f\u0645\u0634\u0642\n\u4e2d\u6587",
+      ' \u062f\u0645\u0634\u0642\n\u4e2d\u6587 ',
+      '\u062f\u0645\u0634\u0642\n\u4e2d\u6587',
     ],
-    ["\u{1F4E6}".repeat(100), "\u{1F4E6}".repeat(100)],
+    ['\u{1F4E6}'.repeat(100), '\u{1F4E6}'.repeat(100)],
   ])(
-    "accepts a trimmed, permitted Unicode name (%#)",
+    'accepts a trimmed, permitted Unicode name (%#)',
     async (input, expected) => {
       await expect(name({ name: input })).resolves.toEqual({ name: expected });
     },
@@ -435,30 +435,30 @@ describe("Delivery Zone rename validation", () => {
 
   it.each([
     {},
-    { name: "" },
-    { name: " \t\n" },
+    { name: '' },
+    { name: ' \t\n' },
     { name: null },
     { name: 1 },
     { name: {} },
-    { name: ["zone"] },
-    { name: "a".repeat(101) },
-    { name: "\u2764\ufe0f".repeat(51) },
-    { name: "a", extra: true },
-    { name: "z\u0000one" },
-    { name: "z\udfff" },
-  ])("rejects malformed or unexpected names (%#)", async (input) => {
+    { name: ['zone'] },
+    { name: 'a'.repeat(101) },
+    { name: '\u2764\ufe0f'.repeat(51) },
+    { name: 'a', extra: true },
+    { name: 'z\u0000one' },
+    { name: 'z\udfff' },
+  ])('rejects malformed or unexpected names (%#)', async (input) => {
     await expect(name(input)).rejects.toMatchObject({ status: 400 });
   });
 
   it.each([
-    ["001", 1],
-    ["2147483647", 2147483647],
-  ])("accepts the positive int32 value %s", async (value, numeric) => {
+    ['001', 1],
+    ['2147483647', 2147483647],
+  ])('accepts the positive int32 value %s', async (value, numeric) => {
     await expect(id(value)).resolves.toEqual({ id: numeric });
   });
 
-  it.each(["0", "-1", "1.5", "2147483648", "1e2", "zone"])(
-    "rejects invalid IDs (%s)",
+  it.each(['0', '-1', '1.5', '2147483648', '1e2', 'zone'])(
+    'rejects invalid IDs (%s)',
     async (value) => {
       await expect(id(value)).rejects.toMatchObject({ status: 400 });
     },

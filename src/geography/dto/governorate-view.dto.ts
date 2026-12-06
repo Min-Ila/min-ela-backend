@@ -1,14 +1,14 @@
-import { ApiProperty } from "@nestjs/swagger";
-import type { Governorate } from "../entities/governorate.entity.js";
+import { ApiProperty } from '@nestjs/swagger';
+import type { Governorate } from '../entities/governorate.entity.js';
 
 export class GovernorateView {
   @ApiProperty({ example: 1 })
   id!: number;
 
-  @ApiProperty({ example: "دمشق" })
+  @ApiProperty({ example: 'دمشق' })
   name!: string;
 
-  @ApiProperty({ example: "SY-DI" })
+  @ApiProperty({ example: 'SY-DI' })
   code!: string;
 
   static from(governorate: Governorate): GovernorateView {

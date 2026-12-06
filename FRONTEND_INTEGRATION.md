@@ -15,7 +15,7 @@ The Batch 03 handoff provides the current Staff and Admin guidance, full target 
 
 تتوفر ست عمليات لإنشاء المسودة واسترجاعها وحفظها وحذفها وإعادة البدء. يتطلب كل أمر كتابة مفتاح Idempotency-Key وتستخدم التعديلات أحدث expectedVersion. راجع [عقد Orders للفرونت](FRONTEND_ORDERS_HANDOFF.md). لا تتوفر عملية الإرسال النهائي أو التسعير ضمن هذه المرحلة.
 
-Pricing clients must switch from the Staff bearer header to the browser-issued `__Host-staff_session` cookie on the configured Staff portal origin. Complete Staff sign-in and TOTP, then send the cookie on all five operations. Create, replace and retire also require the portal `Origin`, the session's `X-CSRF-Token` and an `Idempotency-Key`. Each operation requires its exact Admin `ALL` grant, and the Pricing production gate stays closed. Orders keeps Customer bearer authentication. Quote issuance remains an internal service.
+Pricing requires the browser-issued `__Host-staff_session` cookie on the configured Staff portal origin. Complete Staff sign-in and TOTP, then send the cookie on all five operations. Create, replace and retire also require the portal `Origin`, the session's `X-CSRF-Token` and an `Idempotency-Key`. Each operation requires its exact Admin `ALL` grant. The Pricing production gate stays closed. Customer Orders and Quotes require Customer bearer authentication. The order quote request is public API for eligible customer orders. Production issuance requires an approved Finance policy. [Orders and Quotes handoff](FRONTEND_ORDERS_HANDOFF.md)
 
 ## Geography وCatalog وFiles
 

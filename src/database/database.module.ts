@@ -18,6 +18,8 @@ import type { Environment } from '../config/env.validation.js';
           DB_USERNAME: config.getOrThrow('DB_USERNAME', { infer: true }),
           DB_PASSWORD: config.getOrThrow('DB_PASSWORD', { infer: true }),
           DB_DATABASE: config.getOrThrow('DB_DATABASE', { infer: true }),
+          DB_TLS: config.get('DB_TLS', { infer: true }),
+          DB_TLS_CA_PEM: config.get('DB_TLS_CA_PEM', { infer: true }),
         }),
 
         retryAttempts: 1,

@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { BusinessException } from '../../common/exceptions/business.exception.js';
+import { isFutureBookableWindow } from '../../common/time/bookable-window.js';
 import { DemoCustomerFlowPolicy } from '../../demo/demo-customer-flow.policy.js';
 
 /** Development-only substitution, not a reservation or staff assignment. */
@@ -12,10 +13,7 @@ export class DemoBookingResources {
     now: Date,
   ): 'DEVELOPMENT_SIMULATED' {
     this.demo.assertEnabled();
-    if (!(
-      Date.parse(window.startAt) > now.getTime() &&
-      Date.parse(window.endAt) > Date.parse(window.startAt)
-    )) {
+    if (!isFutureBookableWindow(window, now)) {
       throw new BusinessException(
         'BOOKING_WINDOW_UNAVAILABLE',
         'Choose a future valid time window.',

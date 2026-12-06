@@ -86,6 +86,8 @@ npm run start:dev
 
 **التخزين الاختياري:** `temporaryStorage: {requested:true,storageStartDate:"YYYY-MM-DD",storageEndDate:"YYYY-MM-DD"}`. نهاية الفترة غير مشمولة؛ الباك يحسب الأيام والسعر. في هذه البيئة فقط التعرفة التوضيحية 200 SYP/يوم وتدخل في المجموع الخاضع للضريبة. لا ترسل storageDays.
 
+**استعادة طلب انتهى موعده (ORD-01):** إذا كان الطلب AWAITING_APPROVAL وفات موعده قبل القبول فإن القبول يفشل (422 `WINDOW_IN_PAST` أو 409). أرسل `POST orders/{orderId}/recover-for-rescheduling` مع `expectedVersion` ومفتاح `Idempotency-Key` جديد. يعود الطلب نفسه إلى DRAFT بنسخة جديدة وتُمسح المواعيد؛ العرض القديم يصبح SUPERSEDED أو EXPIRED ويبقى في السجل. اختر مواعيد جديدة عبر PATCH ثم اطلب عرضاً جديداً. الأخطاء: `ORDER_APPOINTMENT_NOT_EXPIRED` و`ORDER_RECOVERY_NOT_ELIGIBLE` و`ORDER_RECOVERY_DRAFT_EXISTS` و`ORDER_RECOVERY_CONFLICT`.
+
 ## 5. عرض كشف السعر
 
 اعرض خطوط `lines` والقيم `subtotal` و`surchargeTotal` و`discountTotal` و`taxTotal` و`serviceTotal` و`depositTotal` و`grandTotal` و`currencyCode` من QuoteView. خدمة النقل وحدها لا تتضمن ضمان صناديق؛ الضمان قابل للرد منفصل عن قيمة الخدمة والضريبة. الضريبة التوضيحية المضافة عند seed هي 5% إذا لم توجد تعرفة فعالة مسبقاً؛ اعرض القيمة الفعلية التي حسبت في الباك. لا تفترض أن الضمان مدفوع أو أن القبول إيصال مالي. لا تخترع أرقاماً في UI.
@@ -130,3 +132,6 @@ set CUSTOMER_DEMO_CONTRACT_WRITE=1
 npm test -- test/unit/customer-demo/customer-contract.spec.ts
 set CUSTOMER_DEMO_CONTRACT_WRITE=
 ```
+## Combined local contract
+
+The combined target adds the four Customer Demo operations to the 107-operation controlled Staff composition. Use it when testing both features together in a controlled environment. The customer-only artifacts are the smaller handoff for the four service journeys. [Combined OpenAPI](openapi.target.json) · [Combined Postman](postman.target.json)

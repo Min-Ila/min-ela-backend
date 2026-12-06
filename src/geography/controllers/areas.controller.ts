@@ -1,19 +1,19 @@
-import { Controller, Get, Param } from "@nestjs/common";
-import { Public } from "../../auth/access-policy.js";
+import { Controller, Get, Param } from '@nestjs/common';
+import { Public } from '../../auth/access-policy.js';
 
 import {
   ApiTags,
   ApiOkResponse,
   ApiNotFoundResponse,
   ApiBadRequestResponse,
-} from "@nestjs/swagger";
+} from '@nestjs/swagger';
 
-import { AreasService } from "../services/areas.service.js";
-import { GovernorateIdParamDto } from "../dto/governorate-id-param.dto.js";
-import { AreaView } from "../dto/area-view.dto.js";
+import { AreasService } from '../services/areas.service.js';
+import { GovernorateIdParamDto } from '../dto/governorate-id-param.dto.js';
+import { AreaView } from '../dto/area-view.dto.js';
 
-@ApiTags("Areas")
-@Controller("governorates/:id/areas")
+@ApiTags('Areas')
+@Controller('governorates/:id/areas')
 export class AreasController {
   constructor(private readonly areasService: AreasService) {}
 
@@ -24,7 +24,7 @@ export class AreasController {
     isArray: true,
   })
   @ApiNotFoundResponse({
-    description: "GOVERNORATE_NOT_FOUND",
+    description: 'GOVERNORATE_NOT_FOUND',
   })
   @ApiBadRequestResponse()
   findByGovernorate(

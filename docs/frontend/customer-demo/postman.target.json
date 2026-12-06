@@ -1,0 +1,4879 @@
+{
+  "info": {
+    "name": "Min-Ila Controlled Staff and Customer Demo target",
+    "description": "Local contract reference combining controlled Staff verification and the opt-in Customer Demo. Staff capabilities require release approval. Customer Demo is nonproduction.",
+    "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string",
+      "description": "API origin without a trailing slash or /v1."
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string",
+      "description": "API audience access token. Set locally and keep out of exports."
+    },
+    {
+      "key": "registrationPhone",
+      "value": "",
+      "type": "string",
+      "description": "A test Syrian mobile number you control."
+    },
+    {
+      "key": "registrationCode",
+      "value": "",
+      "type": "string",
+      "description": "Registration SMS code."
+    },
+    {
+      "key": "provisionKey",
+      "value": "",
+      "type": "string",
+      "description": "New key for a new provisioning request. Reuse for its retry."
+    },
+    {
+      "key": "newPhone",
+      "value": "",
+      "type": "string",
+      "description": "Proposed test number you control."
+    },
+    {
+      "key": "phoneOperationId",
+      "value": "",
+      "type": "string",
+      "description": "Returned by registered-phone OTP send."
+    },
+    {
+      "key": "currentPhoneCode",
+      "value": "",
+      "type": "string",
+      "description": "Code delivered to the registered phone."
+    },
+    {
+      "key": "newPhoneCode",
+      "value": "",
+      "type": "string",
+      "description": "Code delivered to the proposed phone."
+    },
+    {
+      "key": "phoneChangeKey",
+      "value": "",
+      "type": "string",
+      "description": "New key for the confirmation. Reuse for its retry."
+    },
+    {
+      "key": "emailOperationId",
+      "value": "",
+      "type": "string",
+      "description": "Returned by the email-sync OTP send."
+    },
+    {
+      "key": "emailSyncCode",
+      "value": "",
+      "type": "string",
+      "description": "Code delivered to the registered phone for email sync."
+    },
+    {
+      "key": "emailSyncKey",
+      "value": "",
+      "type": "string",
+      "description": "New key for the Google email confirmation. Reuse for its retry."
+    },
+    {
+      "key": "addressId",
+      "value": "",
+      "type": "string",
+      "description": "UUID returned when the signed-in customer creates an address."
+    },
+    {
+      "key": "areaId",
+      "value": "1",
+      "type": "string",
+      "description": "Area ID as a string, obtainable from public geography or location resolution."
+    },
+    {
+      "key": "governorateId",
+      "value": "1",
+      "type": "string",
+      "description": "Numeric governorate ID from the governorate list."
+    },
+    {
+      "key": "deliveryZoneId",
+      "value": "",
+      "type": "string",
+      "description": "Numeric delivery-zone ID."
+    },
+    {
+      "key": "serviceId",
+      "value": "",
+      "type": "string",
+      "description": "Numeric catalog service ID."
+    },
+    {
+      "key": "componentId",
+      "value": "",
+      "type": "string",
+      "description": "Numeric catalog service component ID."
+    },
+    {
+      "key": "packageId",
+      "value": "",
+      "type": "string",
+      "description": "Numeric catalog package ID."
+    },
+    {
+      "key": "fileId",
+      "value": "",
+      "type": "string",
+      "description": "UUID for a file record."
+    },
+    {
+      "key": "uploadSizeBytes",
+      "value": "",
+      "type": "string",
+      "description": "Size in bytes of the attached image."
+    },
+    {
+      "key": "orderId",
+      "value": "",
+      "type": "string",
+      "description": "ID of your disposable owned draft, returned by create or restart."
+    },
+    {
+      "key": "orderVersion",
+      "value": "",
+      "type": "string",
+      "description": "Current integer version returned by GET or PATCH."
+    },
+    {
+      "key": "orderCreateKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft create command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "orderUpdateKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft update command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "orderDeleteKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft delete command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "orderRestartKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new draft restart command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "orderRecoveryKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new quoted-order recovery command. Keep the same key and request for a retry."
+    },
+    {
+      "key": "rateId",
+      "value": "",
+      "type": "string",
+      "description": "UUID of the current rate to replace or attempt to retire."
+    },
+    {
+      "key": "pricingServiceId",
+      "value": "",
+      "type": "string",
+      "description": "Active Furniture Moving service ID for the example; enter a number."
+    },
+    {
+      "key": "priceRateCreateKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new create request. Reuse it for retries."
+    },
+    {
+      "key": "priceRateReplaceKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new replace request. Reuse it for retries."
+    },
+    {
+      "key": "priceRateRetireKey",
+      "value": "",
+      "type": "string",
+      "description": "Unique key for a new retire request. Reuse it for retries."
+    },
+    {
+      "key": "quoteId",
+      "value": ""
+    },
+    {
+      "key": "quoteRequestKey",
+      "value": ""
+    },
+    {
+      "key": "staffBaseUrl",
+      "value": "https://staff.example.test"
+    },
+    {
+      "key": "staffOrigin",
+      "value": "https://staff.example.test"
+    },
+    {
+      "key": "staffCsrfToken",
+      "value": ""
+    },
+    {
+      "key": "idempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "staffState",
+      "value": ""
+    },
+    {
+      "key": "authorizationCode",
+      "value": ""
+    },
+    {
+      "key": "challengeId",
+      "value": ""
+    },
+    {
+      "key": "totpCode",
+      "value": ""
+    },
+    {
+      "key": "invitationToken",
+      "value": ""
+    },
+    {
+      "key": "staffProofCode",
+      "value": ""
+    },
+    {
+      "key": "firstName",
+      "value": ""
+    },
+    {
+      "key": "lastName",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "warehouseId",
+      "value": ""
+    },
+    {
+      "key": "staffEmail",
+      "value": ""
+    },
+    {
+      "key": "staffPhone",
+      "value": ""
+    },
+    {
+      "key": "invitationId",
+      "value": ""
+    },
+    {
+      "key": "customerEmail",
+      "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "zoneName",
+      "value": ""
+    },
+    {
+      "key": "id",
+      "value": ""
+    },
+    {
+      "key": "warehouseCode",
+      "value": ""
+    },
+    {
+      "key": "warehouseName",
+      "value": ""
+    },
+    {
+      "key": "warehouseAddress",
+      "value": ""
+    },
+    {
+      "key": "roleId",
+      "value": ""
+    },
+    {
+      "key": "availabilityDate",
+      "value": ""
+    },
+    {
+      "key": "availabilityPhase",
+      "value": ""
+    },
+    {
+      "key": "boxDeliveryAddressId",
+      "value": ""
+    },
+    {
+      "key": "boxDeliveryEndAt",
+      "value": ""
+    },
+    {
+      "key": "boxDeliveryStartAt",
+      "value": ""
+    },
+    {
+      "key": "boxQuantity",
+      "value": ""
+    },
+    {
+      "key": "boxReturnAddressId",
+      "value": ""
+    },
+    {
+      "key": "boxReturnEndAt",
+      "value": ""
+    },
+    {
+      "key": "boxReturnStartAt",
+      "value": ""
+    },
+    {
+      "key": "destinationAddressId",
+      "value": ""
+    },
+    {
+      "key": "movingEndAt",
+      "value": ""
+    },
+    {
+      "key": "movingStartAt",
+      "value": ""
+    },
+    {
+      "key": "originAddressId",
+      "value": ""
+    },
+    {
+      "key": "quoteAcceptKey",
+      "value": ""
+    },
+    {
+      "key": "requestHash",
+      "value": ""
+    },
+    {
+      "key": "roomsCount",
+      "value": ""
+    },
+    {
+      "key": "storageEndDate",
+      "value": ""
+    },
+    {
+      "key": "storageStartDate",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Admin Geography",
+      "description": "Requires an eligible Staff application and connection, an active ADMIN account, the corresponding ALL grant and server-verified Admin MFA. These routes remain closed in production pending Admin MFA support. Changes and their central audit records commit together.",
+      "item": [
+        {
+          "name": "List governorates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/governorates",
+            "description": "AdminGovernoratesController_findAll_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Update governorate status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/governorates/{{governorateId}}/status",
+            "description": "AdminGovernoratesController_changeStatus_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "List delivery zones",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/delivery-zones",
+            "description": "DeliveryZonesController_findAll_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Create delivery zone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/delivery-zones",
+            "description": "DeliveryZonesController_create_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test delivery zone\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Update delivery-zone status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/delivery-zones/{{deliveryZoneId}}/status",
+            "description": "DeliveryZonesController_changeStatus_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isServiceable\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "List areas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/areas",
+            "description": "AdminAreasController_findAll_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Unassign areas from delivery zone",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/areas/delivery-zone",
+            "description": "AdminAreasController_assignDeliveryZone_v1 (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"areaIds\": [\n    \"{{areaId}}\"\n  ],\n  \"deliveryZoneId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "renameDeliveryZone",
+          "request": {
+            "method": "PATCH",
+            "url": "{{staffBaseUrl}}/v1/admin/delivery-zones/{{id}}/name",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"{{zoneName}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "renameDeliveryZone (R4). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Catalog",
+      "description": "Closed pending eligible staff access and verified Admin MFA. Writes also require central catalog auditing. Component updates require the deferred catalog.components.update grant.",
+      "item": [
+        {
+          "name": "List services",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/services",
+            "description": "AdminCatalogController_listServices_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Update service",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/services/{{serviceId}}",
+            "description": "AdminCatalogController_updateService_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nameEn\": \"Updated service\",\n  \"reason\": \"Correct display name\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "List service components",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/service-components",
+            "description": "AdminCatalogController_listComponents_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Update service component",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/service-components/{{componentId}}",
+            "description": "AdminCatalogController_updateComponent_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nameEn\": \"Updated component\",\n  \"reason\": \"Correct display name\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "List packages",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/packages",
+            "description": "AdminCatalogController_listPackages_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Update package",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/packages/{{packageId}}",
+            "description": "AdminCatalogController_updatePackage_v1 (R5). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nameEn\": \"Updated package\",\n  \"reason\": \"Correct display name\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Files",
+      "description": "Closed pending eligible staff access and verified Admin MFA. Writes also require central file auditing. Select a test image locally and set its exact size and MIME type for the upload example.",
+      "item": [
+        {
+          "name": "Start catalog image upload",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/files/uploads",
+            "description": "AdminFilesController_upload_v1 (R6). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "purpose",
+                  "type": "text",
+                  "value": "SERVICE_COVER"
+                },
+                {
+                  "key": "mimeType",
+                  "type": "text",
+                  "value": "image/png"
+                },
+                {
+                  "key": "sizeBytes",
+                  "type": "text",
+                  "value": "{{uploadSizeBytes}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Finalize catalog image",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/files/{{fileId}}/finalize",
+            "description": "AdminFilesController_finalize_v1 (R6). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Read catalog image record",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/files/{{fileId}}",
+            "description": "AdminFilesController_getFile_v1 (R6). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Delete catalog image",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/files/{{fileId}}",
+            "description": "AdminFilesController_delete_v1 (R6). Staff cookie jar only. See FRONTEND_INTEGRATION.md.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Remove staging fixture\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin - Pricing",
+      "description": "ADM-025 through ADM-029. Requires the Staff session cookie, current TOTP assurance and the exact Admin ALL grant. Writes also require Origin and X-CSRF-Token. Production admission is closed.",
+      "item": [
+        {
+          "name": "ADM-025 List price rate history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/price-rates?page=1&limit=20",
+            "description": "PricingAdminController_listPriceRates_v1 (pricing-approval). Staff cookie jar only. See FRONTEND_INTEGRATION.md. Production admission is closed.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "ADM-026 Create price rate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{priceRateCreateKey}}"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/price-rates",
+            "description": "PricingAdminController_create_v1 (pricing-approval). Staff cookie jar only. See FRONTEND_INTEGRATION.md. Production admission is closed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rateType\": \"FURNITURE_TRIP_BASE\",\n  \"serviceId\": {{pricingServiceId}},\n  \"amount\": \"1000\",\n  \"currencyCode\": \"SYP\",\n  \"pricingUnit\": \"PER_TRIP\",\n  \"reason\": \"Development example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "ADM-027 Replace current price rate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{priceRateReplaceKey}}"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/price-rates/{{rateId}}/replace",
+            "description": "PricingAdminController_replace_v1 (pricing-approval). Staff cookie jar only. See FRONTEND_INTEGRATION.md. Production admission is closed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rateType\": \"FURNITURE_TRIP_BASE\",\n  \"serviceId\": {{pricingServiceId}},\n  \"amount\": \"1000\",\n  \"currencyCode\": \"SYP\",\n  \"pricingUnit\": \"PER_TRIP\",\n  \"reason\": \"Development replacement\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "ADM-028 Attempt standalone retirement",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{priceRateRetireKey}}"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/price-rates/{{rateId}}/retire",
+            "description": "PricingAdminController_retire_v1 (pricing-approval). Staff cookie jar only. See FRONTEND_INTEGRATION.md. Production admission is closed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Development retirement check\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "ADM-029 List tax rate history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{staffBaseUrl}}/v1/admin/tax-rates?page=1&limit=20",
+            "description": "PricingAdminController_listTaxRates_v1 (pricing-approval). Staff cookie jar only. See FRONTEND_INTEGRATION.md. Production admission is closed.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Staff Auth and Sessions",
+      "item": [
+        {
+          "name": "staffFlow",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/staff-auth/context",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "staffFlow (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "staffLogin",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "staffLogin (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "staffCallback",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/staff-auth/callback?state={{staffState}}&code={{authorizationCode}}",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "staffCallback (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "startTotpEnrollment",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-auth/totp/enrollment",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "startTotpEnrollment (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "confirmTotpEnrollment",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-auth/totp/enrollment/confirm",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"challengeId\":\"{{challengeId}}\",\"code\":\"{{totpCode}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "confirmTotpEnrollment (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "staffTotpChallenge",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-auth/totp/challenge",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "staffTotpChallenge (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "verifyStaffTotp",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-auth/totp/verify",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"challengeId\":\"{{challengeId}}\",\"code\":\"{{totpCode}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "verifyStaffTotp (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "getStaffSession",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/staff-auth/session",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "getStaffSession (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "logoutStaff",
+          "request": {
+            "method": "DELETE",
+            "url": "{{staffBaseUrl}}/v1/staff-auth/session",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "logoutStaff (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "continueStaffSession",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-auth/session/continue",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "continueStaffSession (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Staff Onboarding",
+      "item": [
+        {
+          "name": "acceptStaffInvitation",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-onboarding/accept",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\":\"{{invitationToken}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "acceptStaffInvitation (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "startStaffPassword",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-onboarding/password",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "startStaffPassword (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "staffEmailProof",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-onboarding/email/proof",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"action\":\"SEND\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "staffEmailProof (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "sendStaffPhoneOtp",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-onboarding/phone/send-otp",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "sendStaffPhoneOtp (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "verifyStaffPhoneOtp",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-onboarding/phone/verify-otp",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"code\":\"{{staffProofCode}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "verifyStaffPhoneOtp (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "activateStaff",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/staff-onboarding/activate",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"firstName\":\"{{firstName}}\",\"lastName\":\"{{lastName}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "activateStaff (R0). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Staff and Invitations",
+      "item": [
+        {
+          "name": "listStaff",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/staff",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "listStaff (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "getStaff",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/staff/{{userId}}",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "getStaff (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "changeStaffRole",
+          "request": {
+            "method": "PATCH",
+            "url": "{{staffBaseUrl}}/v1/admin/staff/{{userId}}/role",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"role\":\"OPERATIONS\",\"reason\":\"OPERATIONS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "changeStaffRole (R8). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "assignStaffWarehouse",
+          "request": {
+            "method": "PATCH",
+            "url": "{{staffBaseUrl}}/v1/admin/staff/{{userId}}/warehouse",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"warehouseId\":\"{{warehouseId}}\",\"reason\":\"OPERATIONS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "assignStaffWarehouse (R8). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "issueStaffInvitation",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/staff-invitations",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{staffEmail}}\",\"phone\":\"{{staffPhone}}\",\"role\":\"ADMIN\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "issueStaffInvitation (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "getStaffInvitation",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/staff-invitations/{{invitationId}}",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "getStaffInvitation (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "revokeStaffInvitation",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/staff-invitations/{{invitationId}}/revoke",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"POLICY\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "revokeStaffInvitation (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "reissueStaffInvitation",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/staff-invitations/{{invitationId}}/reissue",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"POLICY\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "reissueStaffInvitation (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "suspendStaff",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/staff/{{userId}}/suspend",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"POLICY\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "suspendStaff (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "reactivateStaff",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/staff/{{userId}}/reactivate",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"POLICY\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "reactivateStaff (R9). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "deactivateStaff",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/staff/{{userId}}/deactivate",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"POLICY\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "deactivateStaff (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Customers",
+      "item": [
+        {
+          "name": "listCustomers",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/customers",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "listCustomers (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "getCustomer",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/customers/{{userId}}",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "getCustomer (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "searchCustomerContact",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/customers/contact-search",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"kind\":\"EMAIL\",\"value\":\"{{customerEmail}}\",\"purpose\":\"CUSTOMER_SUPPORT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "searchCustomerContact (R2). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "revealCustomerContact",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/customers/{{userId}}/contact-reveal",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purpose\":\"CUSTOMER_SUPPORT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "revealCustomerContact (R2). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "readCustomerAddresses",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/customers/{{userId}}/addresses/read",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purpose\":\"CUSTOMER_SUPPORT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "readCustomerAddresses (R2). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "suspendCustomer",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/customers/{{userId}}/suspend",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"POLICY\",\"acknowledgeNoReactivation\":true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "suspendCustomer (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "deactivateCustomer",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/customers/{{userId}}/deactivate",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"POLICY\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "deactivateCustomer (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Audit",
+      "item": [
+        {
+          "name": "listAuditEvents",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/audit-events",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "listAuditEvents (R1). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "readAuditDetails",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/audit-events/{{eventId}}/details",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"purpose\":\"AUDIT_REVIEW\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "readAuditDetails (R2). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Warehouses",
+      "item": [
+        {
+          "name": "listWarehouses",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/warehouses",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "listWarehouses (R7). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "createWarehouse",
+          "request": {
+            "method": "POST",
+            "url": "{{staffBaseUrl}}/v1/admin/warehouses",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"code\":\"{{warehouseCode}}\",\"name\":\"{{warehouseName}}\",\"addressLine\":\"{{warehouseAddress}}\",\"areaId\":\"{{areaId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "createWarehouse (R7). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "getWarehouse",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/warehouses/{{warehouseId}}",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "getWarehouse (R7). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "editWarehouse",
+          "request": {
+            "method": "PATCH",
+            "url": "{{staffBaseUrl}}/v1/admin/warehouses/{{warehouseId}}",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"{{warehouseName}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "editWarehouse (R7). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "setWarehouseEligibility",
+          "request": {
+            "method": "PATCH",
+            "url": "{{staffBaseUrl}}/v1/admin/warehouses/{{warehouseId}}/assignment-eligibility",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{staffOrigin}}"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{staffCsrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"isStaffAssignmentEligible\":true,\"reason\":\"OPERATIONS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "setWarehouseEligibility (R8). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin RBAC",
+      "item": [
+        {
+          "name": "RolesController_findAll_v1",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/roles",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "RolesController_findAll_v1 (R3). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "PermissionsController_findAll_v1",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/permissions",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "PermissionsController_findAll_v1 (R3). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        },
+        {
+          "name": "RolesController_getRolePermissions_v1",
+          "request": {
+            "method": "GET",
+            "url": "{{staffBaseUrl}}/v1/admin/roles/{{roleId}}/permissions",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "RolesController_getRolePermissions_v1 (R3). Staff cookie jar only. See FRONTEND_INTEGRATION.md."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Liveness",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/health/live",
+            "description": "Check process liveness\n\nResponses 200, 500. See API_ERROR_CODES.md for recovery guidance.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/health/live",
+                "description": "Check process liveness\n\nResponses 200, 500. See API_ERROR_CODES.md for recovery guidance.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"ok\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Readiness",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/health/ready",
+            "description": "Check PostgreSQL and Redis readiness\n\nResponses 200, 500, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/health/ready",
+                "description": "Check PostgreSQL and Redis readiness\n\nResponses 200, 500, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"ok\"\n}"
+            },
+            {
+              "name": "Dependency unavailable",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/health/ready",
+                "description": "Check PostgreSQL and Redis readiness\n\nResponses 200, 500, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_READY\",\n    \"message\": \"Service is not ready\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Customer registration",
+      "item": [
+        {
+          "name": "Registration status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/registration-status",
+            "description": "Read the next customer registration step\n\nRequires an eligible customer application and provider identity. The optional phone checks for existing verification.\n\nThe body may be empty. Include phone to check an existing proof. Use a user API access token from an eligible customer application.\n\nResponses 200, 400, 401, 403, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/registration-status",
+                "description": "Read the next customer registration step\n\nRequires an eligible customer application and provider identity. The optional phone checks for existing verification.\n\nThe body may be empty. Include phone to check an existing proof. Use a user API access token from an eligible customer application.\n\nResponses 200, 400, 401, 403, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"PHONE_VERIFICATION_REQUIRED\"\n}"
+            },
+            {
+              "name": "EMAIL_VERIFICATION_REQUIRED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/registration-status",
+                "description": "Read the next customer registration step\n\nRequires an eligible customer application and provider identity. The optional phone checks for existing verification.\n\nThe body may be empty. Include phone to check an existing proof. Use a user API access token from an eligible customer application.\n\nResponses 200, 400, 401, 403, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"EMAIL_VERIFICATION_REQUIRED\"\n}"
+            },
+            {
+              "name": "READY_TO_PROVISION",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/registration-status",
+                "description": "Read the next customer registration step\n\nRequires an eligible customer application and provider identity. The optional phone checks for existing verification.\n\nThe body may be empty. Include phone to check an existing proof. Use a user API access token from an eligible customer application.\n\nResponses 200, 400, 401, 403, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"READY_TO_PROVISION\"\n}"
+            },
+            {
+              "name": "COMPLETED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/registration-status",
+                "description": "Read the next customer registration step\n\nRequires an eligible customer application and provider identity. The optional phone checks for existing verification.\n\nThe body may be empty. Include phone to check an existing proof. Use a user API access token from an eligible customer application.\n\nResponses 200, 400, 401, 403, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"COMPLETED\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Send registration OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/phone/send-otp",
+            "description": "Send a registration phone code\n\nUse a dedicated staging phone that you control.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{registrationPhone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/phone/send-otp",
+                "description": "Send a registration phone code\n\nUse a dedicated staging phone that you control.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"{{registrationPhone}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"sent\",\n  \"expiresAt\": \"2030-01-01T10:05:00.000Z\",\n  \"resendAfterSeconds\": 60\n}"
+            },
+            {
+              "name": "Already verified",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/phone/send-otp",
+                "description": "Send a registration phone code\n\nUse a dedicated staging phone that you control.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"{{registrationPhone}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"already_verified\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Verify registration OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/phone/verify-otp",
+            "description": "Verify a registration phone code\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{registrationPhone}}\",\n  \"code\": \"{{registrationCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/phone/verify-otp",
+                "description": "Verify a registration phone code\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"{{registrationPhone}}\",\n  \"code\": \"{{registrationCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"verified\"\n}"
+            },
+            {
+              "name": "Wrong or expired OTP",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/phone/verify-otp",
+                "description": "Verify a registration phone code\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"{{registrationPhone}}\",\n  \"code\": \"{{registrationCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVALID_OR_EXPIRED_OTP\",\n    \"message\": \"Invalid or expired verification code\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Provision CUSTOMER",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{provisionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/provision",
+            "description": "Provision the verified customer account\n\nRequires a verified provider email and registration phone proof. A matching committed request returns the original registration names and current contacts.\n\nResponses 201, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Samir\",\n  \"lastName\": \"Haddad\",\n  \"phone\": \"{{registrationPhone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{provisionKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/provision",
+                "description": "Provision the verified customer account\n\nRequires a verified provider email and registration phone proof. A matching committed request returns the original registration names and current contacts.\n\nResponses 201, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"firstName\": \"Samir\",\n  \"lastName\": \"Haddad\",\n  \"phone\": \"{{registrationPhone}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"id\": \"a53cdbf8-4423-438f-89bb-578467573bd0\",\n  \"firstName\": \"Samir\",\n  \"lastName\": \"Haddad\",\n  \"email\": \"customer@example.invalid\",\n  \"phone\": \"+963900000001\",\n  \"role\": {\n    \"id\": 2,\n    \"code\": \"CUSTOMER\",\n    \"name\": \"Customer\"\n  },\n  \"status\": \"ACTIVE\"\n}"
+            },
+            {
+              "name": "Registration conflict",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{provisionKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/auth/provision",
+                "description": "Provision the verified customer account\n\nRequires a verified provider email and registration phone proof. A matching committed request returns the original registration names and current contacts.\n\nResponses 201, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"firstName\": \"Samir\",\n  \"lastName\": \"Haddad\",\n  \"phone\": \"{{registrationPhone}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"REGISTRATION_CONFLICT\",\n    \"message\": \"An account cannot be registered with these details\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Account",
+      "item": [
+        {
+          "name": "Read profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me",
+            "description": "Read the current local account\n\nRequires account.read (OWN).\n\nResponses 200, 401, 403, 500, 503. See API_ERROR_CODES.md for recovery guidance."
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me",
+                "description": "Read the current local account\n\nRequires account.read (OWN).\n\nResponses 200, 401, 403, 500, 503. See API_ERROR_CODES.md for recovery guidance."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"id\": \"a53cdbf8-4423-438f-89bb-578467573bd0\",\n  \"firstName\": \"Samir\",\n  \"lastName\": \"Haddad\",\n  \"email\": \"customer@example.invalid\",\n  \"phone\": \"+963900000001\",\n  \"role\": {\n    \"id\": 2,\n    \"code\": \"CUSTOMER\",\n    \"name\": \"Customer\"\n  },\n  \"status\": \"ACTIVE\"\n}"
+            },
+            {
+              "name": "Access denied",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me",
+                "description": "Read the current local account\n\nRequires account.read (OWN).\n\nResponses 200, 401, 403, 500, 503. See API_ERROR_CODES.md for recovery guidance."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"Access denied\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update profile names",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me",
+            "description": "Update the current account profile names\n\nRequires account.update (OWN). Both profile name properties are optional.\n\nResponses 200, 400, 401, 403, 413, 500, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Samer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me",
+                "description": "Update the current account profile names\n\nRequires account.update (OWN). Both profile name properties are optional.\n\nResponses 200, 400, 401, 403, 413, 500, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"firstName\": \"Samer\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"id\": \"a53cdbf8-4423-438f-89bb-578467573bd0\",\n  \"firstName\": \"Samer\",\n  \"lastName\": \"Haddad\",\n  \"email\": \"customer@example.invalid\",\n  \"phone\": \"+963900000001\",\n  \"role\": {\n    \"id\": 2,\n    \"code\": \"CUSTOMER\",\n    \"name\": \"Customer\"\n  },\n  \"status\": \"ACTIVE\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Current role permissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/permissions",
+            "description": "List the current account role grants\n\nRequires account.permissions.read (OWN).\n\nIllustrative subset of the role grants.\n\nResponses 200, 401, 403, 500, 503. See API_ERROR_CODES.md for recovery guidance."
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/permissions",
+                "description": "List the current account role grants\n\nRequires account.permissions.read (OWN).\n\nIllustrative subset of the role grants.\n\nResponses 200, 401, 403, 500, 503. See API_ERROR_CODES.md for recovery guidance."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "[\n  {\n    \"permissionCode\": \"account.read\",\n    \"scope\": \"OWN\"\n  },\n  {\n    \"permissionCode\": \"account.update\",\n    \"scope\": \"OWN\"\n  },\n  {\n    \"permissionCode\": \"account.contacts.sync\",\n    \"scope\": \"OWN\"\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Sync email with an empty body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/contacts/sync",
+            "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nRequires account.contacts.sync (OWN). Google uses the separate confirmation request in the Google email folder. Apple email mutations are unavailable.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/contacts/sync",
+                "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nRequires account.contacts.sync (OWN). Google uses the separate confirmation request in the Google email folder. Apple email mutations are unavailable.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"unchanged\"\n}"
+            },
+            {
+              "name": "Password-authorized update",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/contacts/sync",
+                "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nRequires account.contacts.sync (OWN). Google uses the separate confirmation request in the Google email folder. Apple email mutations are unavailable.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"updated\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Phone change",
+      "description": "Use the same API access token for all five steps. Use test numbers that you control. Password users need recent password evidence. Google and Apple need social step-up enabled.",
+      "item": [
+        {
+          "name": "Start with OTP on registered phone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/phone/current/send-otp",
+            "description": "Send a code to the registered phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nSave the returned operationId as phoneOperationId. To resend, include it and the same newPhone.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newPhone\": \"{{newPhone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/current/send-otp",
+                "description": "Send a code to the registered phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nSave the returned operationId as phoneOperationId. To resend, include it and the same newPhone.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"newPhone\": \"{{newPhone}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"operationId\": \"a53cdbf8-4423-438f-89bb-578467573bd0\",\n  \"status\": \"sent\",\n  \"expiresAt\": \"2030-01-01T10:05:00.000Z\",\n  \"resendAfterSeconds\": 60\n}"
+            }
+          ]
+        },
+        {
+          "name": "Verify registered phone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/phone/current/verify-otp",
+            "description": "Verify the registered phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\",\n  \"code\": \"{{currentPhoneCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/current/verify-otp",
+                "description": "Verify the registered phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\",\n  \"code\": \"{{currentPhoneCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"verified\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Send OTP to proposed phone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/phone/send-otp",
+            "description": "Send a code to the proposed new phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/send-otp",
+                "description": "Send a code to the proposed new phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"sent\",\n  \"expiresAt\": \"2030-01-01T10:05:00.000Z\",\n  \"resendAfterSeconds\": 60\n}"
+            }
+          ]
+        },
+        {
+          "name": "Verify proposed phone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/phone/verify-otp",
+            "description": "Verify the proposed new phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\",\n  \"code\": \"{{newPhoneCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/verify-otp",
+                "description": "Verify the proposed new phone\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\",\n  \"code\": \"{{newPhoneCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"verified\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Commit phone change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{phoneChangeKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/phone/change",
+            "description": "Confirm the verified phone change\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation. A previously committed result can replay with current authorization and the same key and operation ID.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{phoneChangeKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/change",
+                "description": "Confirm the verified phone change\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation. A previously committed result can replay with current authorization and the same key and operation ID.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"updated\"\n}"
+            },
+            {
+              "name": "Stale attempt",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{phoneChangeKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/phone/change",
+                "description": "Confirm the verified phone change\n\nRequires account.contacts.sync (OWN) and an active CUSTOMER account. Password users need recent Auth0 password evidence. Enabled Google and Apple users verify their registered phone for this operation. A previously committed result can replay with current authorization and the same key and operation ID.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{phoneOperationId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"CONTACT_OPERATION_STALE\",\n    \"message\": \"Start a new contact operation\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Google email sync",
+      "description": "Requires both social flags and a changed verified address from the same Google subject. Use the same access token for both requests.",
+      "item": [
+        {
+          "name": "Send email-sync OTP to registered phone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/contacts/email/send-otp",
+            "description": "Send a code to the registered phone for Google email sync\n\nRequires enabled Google email sync. Supply operationId only to resend the same challenge.\n\nSave the returned operationId as emailOperationId. Use that ID to resend.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/contacts/email/send-otp",
+                "description": "Send a code to the registered phone for Google email sync\n\nRequires enabled Google email sync. Supply operationId only to resend the same challenge.\n\nSave the returned operationId as emailOperationId. Use that ID to resend.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"operationId\": \"a53cdbf8-4423-438f-89bb-578467573bd0\",\n  \"status\": \"sent\",\n  \"expiresAt\": \"2030-01-01T10:05:00.000Z\",\n  \"resendAfterSeconds\": 60\n}"
+            }
+          ]
+        },
+        {
+          "name": "Confirm Google email sync",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{emailSyncKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/me/contacts/sync",
+            "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"{{emailOperationId}}\",\n  \"code\": \"{{emailSyncCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{emailSyncKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/contacts/sync",
+                "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{emailOperationId}}\",\n  \"code\": \"{{emailSyncCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"status\": \"updated\"\n}"
+            },
+            {
+              "name": "Capability unavailable",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{emailSyncKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/v1/me/contacts/sync",
+                "description": "Synchronize the verified Auth0 email\n\nRequires account.contacts.sync (OWN). Send an empty body for a no-op check or a password-authorized update. To confirm an enabled Google email sync, send operationId and code with Idempotency-Key.\n\nResponses 200, 400, 401, 403, 409, 413, 429, 500, 502, 503. See API_ERROR_CODES.md for recovery guidance.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"operationId\": \"{{emailOperationId}}\",\n  \"code\": \"{{emailSyncCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "X-Request-Id",
+                  "value": "242184e0-c3ee-46a9-bc46-605fe51b8588"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"SOCIAL_EMAIL_SYNC_UNAVAILABLE\",\n    \"message\": \"Social email changes are unavailable\",\n    \"details\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Public Geography",
+      "description": "Anonymous area, governorate and map pin lookups. The example pin resolves to area 1.",
+      "item": [
+        {
+          "name": "List governorates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/governorates",
+            "description": "Documented responses 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "List areas for a governorate",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/governorates/{{governorateId}}/areas",
+            "description": "Documented responses 200, 400, 404.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Resolve map pin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/locations/resolve",
+            "description": "Resolve a map pin against public area boundaries without saving an address. The anonymous quota is 30 per IP and 600 globally per configured window. HTTP 429 includes Retry-After. Documented responses 200, 400, 409, 413, 422, 429, 503.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": 33.566883,\n  \"longitude\": 36.322161\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer Addresses",
+      "description": "Requires an active customer account from an eligible application and the corresponding addresses grant with OWN scope.",
+      "item": [
+        {
+          "name": "List my addresses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/addresses",
+            "description": "Documented responses 200, 400, 401, 403."
+          }
+        },
+        {
+          "name": "Create address",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/addresses",
+            "description": "Documented responses 201, 400, 401, 403, 404, 422, 503.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"areaId\": \"{{areaId}}\",\n  \"label\": \"Home\",\n  \"addressLine\": \"Fixture street\",\n  \"floorNo\": 0,\n  \"elevatorType\": \"NONE\",\n  \"propertyType\": \"APARTMENT\",\n  \"latitude\": 33.566883,\n  \"longitude\": 36.322161\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Read my address",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/addresses/{{addressId}}",
+            "description": "Documented responses 200, 400, 401, 403, 404."
+          }
+        },
+        {
+          "name": "Update my address",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/addresses/{{addressId}}",
+            "description": "Documented responses 200, 400, 401, 403, 404, 422, 503.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"New label\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete my address",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/addresses/{{addressId}}",
+            "description": "Documented responses 204, 400, 401, 403, 404, 409."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Public Catalog",
+      "description": "Anonymous reads of published services and packages.",
+      "item": [
+        {
+          "name": "List active services",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/services",
+            "description": "Documented responses 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Read an active service",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/services/{{serviceId}}",
+            "description": "Documented responses 200, 400, 404.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "List active packages for a service",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/services/{{serviceId}}/packages",
+            "description": "Documented responses 200, 400, 404.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Read an active package",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/packages/{{packageId}}",
+            "description": "Documented responses 200, 400, 404.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer - Orders",
+      "item": [
+        {
+          "name": "Start or resume draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderCreateKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders",
+            "description": "Explicitly start a draft for an active service. Use actual numeric serviceId from Catalog. 201 created, 200 existing. Save order.id and order.version.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceId\": {{serviceId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List my drafts for service",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders?status=DRAFT&serviceId={{serviceId}}",
+            "description": "Read-only lookup before creating. Set serviceId from Catalog. Supports page and limit."
+          },
+          "response": []
+        },
+        {
+          "name": "Get my order details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "DRAFT returns saved editable data and requirements; subsequent states return immutable saved requestDetails, stops and milestones. Poll every 3–5 seconds until CLOSED/CANCELLED during demo."
+          },
+          "response": []
+        },
+        {
+          "name": "Save box rental draft step",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderUpdateKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Example for Box Rental only: use the latest version, then save the returned order.version. Not submission.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"boxQuantity\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Discard disposable draft",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderDeleteKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}?expectedVersion={{orderVersion}}",
+            "description": "Explicit action only. 204, no body. Use latest version. Only discard your own disposable test draft, never a real saved request."
+          },
+          "response": []
+        },
+        {
+          "name": "Restart disposable draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderRestartKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/restart",
+            "description": "Explicit action only. Atomically discard and create an empty draft for the same service. 201; save the new id and version.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Recover quoted order for rescheduling",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderRecoveryKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/recover-for-rescheduling",
+            "description": "ORD-01. Only an AWAITING_APPROVAL order with no accepted quote whose saved appointment has passed. 200 with the same id, status DRAFT and the next version. The active quote can no longer be accepted. Choose new windows, then request a new quote.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get my order timeline",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/timeline",
+            "description": "Requires orders.read OWN. Returns chronological order events for the customer's own order without internal audit data."
+          },
+          "response": []
+        },
+        {
+          "name": "Request quote (all four services)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{quoteRequestKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/quotes",
+            "description": "CUS-016. Use latest order version, a unique key, completed draft, applicable phases and effective pricing fixtures. Consultation first uses CUS-024, not this command. Demo tax is calculated on service only; deposit is separate. Read current order version and active quote before accepting.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List order quotes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/quotes?page=1&limit=20",
+            "description": "CUS-017. Returns QuoteView[] newest first. page defaults to 1 and limit defaults to 20 (maximum 100)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get one order quote",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/quotes/{{quoteId}}",
+            "description": "CUS-018. The quote must belong to the supplied owned order."
+          },
+          "response": []
+        },
+        {
+          "name": "Reject active quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/quotes/{{quoteId}}/reject",
+            "description": "CUS-020. expectedVersion must equal the current order version (use the quote response baseOrderVersion). Rejection changes quote status only; it does not cancel the order.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"reason\": \"Please revise the amount.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List my orders",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/orders?page=1&limit=20",
+            "description": "All owned orders, including DRAFT and CLOSED.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "name": "Furniture Moving — Single Trip",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Use existing owned origin/destination addresses and a selected future moving window. The backend derives tripCount=1.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderUpdateKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"addresses\": {\n    \"originAddressId\": \"{{originAddressId}}\",\n    \"destinationAddressId\": \"{{destinationAddressId}}\"\n  },\n  \"windows\": {\n    \"moving\": {\n      \"startAt\": \"{{movingStartAt}}\",\n      \"endAt\": \"{{movingEndAt}}\"\n    }\n  },\n  \"inspectionRequested\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Furniture Moving — Consultation",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Save inspectionRequested=true; then use Request assessment, not Request quote.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderUpdateKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"addresses\": {\n    \"originAddressId\": \"{{originAddressId}}\",\n    \"destinationAddressId\": \"{{destinationAddressId}}\"\n  },\n  \"windows\": {\n    \"moving\": {\n      \"startAt\": \"{{movingStartAt}}\",\n      \"endAt\": \"{{movingEndAt}}\"\n    }\n  },\n  \"inspectionRequested\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Box Rental — full draft example",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Use actual box delivery and return addresses and selected future windows; return after delivery.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderUpdateKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"addresses\": {\n    \"boxDeliveryAddressId\": \"{{boxDeliveryAddressId}}\",\n    \"boxReturnAddressId\": \"{{boxReturnAddressId}}\"\n  },\n  \"windows\": {\n    \"boxDelivery\": {\n      \"startAt\": \"{{boxDeliveryStartAt}}\",\n      \"endAt\": \"{{boxDeliveryEndAt}}\"\n    },\n    \"boxReturn\": {\n      \"startAt\": \"{{boxReturnStartAt}}\",\n      \"endAt\": \"{{boxReturnEndAt}}\"\n    }\n  },\n  \"boxQuantity\": {{boxQuantity}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Box Rental + Moving — full draft example",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Delivery before move before return. Optional PACKING only if selected and supported.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderUpdateKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"addresses\": {\n    \"originAddressId\": \"{{originAddressId}}\",\n    \"destinationAddressId\": \"{{destinationAddressId}}\"\n  },\n  \"windows\": {\n    \"boxDelivery\": {\n      \"startAt\": \"{{boxDeliveryStartAt}}\",\n      \"endAt\": \"{{boxDeliveryEndAt}}\"\n    },\n    \"moving\": {\n      \"startAt\": \"{{movingStartAt}}\",\n      \"endAt\": \"{{movingEndAt}}\"\n    },\n    \"boxReturn\": {\n      \"startAt\": \"{{boxReturnStartAt}}\",\n      \"endAt\": \"{{boxReturnEndAt}}\"\n    }\n  },\n  \"boxQuantity\": {{boxQuantity}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Full Moving — package with boxes",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Use active package from Catalog, rooms count, and three ordered future phase windows. The package fixes box count and trip count. No separate boxQuantity or inspectionRequested.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderUpdateKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"packageId\": {{packageId}},\n  \"addresses\": {\n    \"originAddressId\": \"{{originAddressId}}\",\n    \"destinationAddressId\": \"{{destinationAddressId}}\"\n  },\n  \"propertyDetails\": {\n    \"roomsCount\": {{roomsCount}}\n  },\n  \"windows\": {\n    \"boxDelivery\": {\n      \"startAt\": \"{{boxDeliveryStartAt}}\",\n      \"endAt\": \"{{boxDeliveryEndAt}}\"\n    },\n    \"moving\": {\n      \"startAt\": \"{{movingStartAt}}\",\n      \"endAt\": \"{{movingEndAt}}\"\n    },\n    \"boxReturn\": {\n      \"startAt\": \"{{boxReturnStartAt}}\",\n      \"endAt\": \"{{boxReturnEndAt}}\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Save optional calculator and chosen quantity",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Box Rental or Box Rental + Moving only. The estimate is an editable recommendation, not a price.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderUpdateKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"boxQuantity\": {{boxQuantity}},\n  \"boxCalculator\": {\n    \"propertyType\": \"HOME\",\n    \"roomsCount\": {{roomsCount}},\n    \"density\": \"medium\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Save optional temporary storage",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}",
+            "description": "Where applicable, use valid storage calendar dates; end date exclusive.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{orderUpdateKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"temporaryStorage\": {\n    \"requested\": true,\n    \"storageStartDate\": \"{{storageStartDate}}\",\n    \"storageEndDate\": \"{{storageEndDate}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Request assessment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/assessment-request",
+            "description": "CUS-024. Furniture Moving consultation only. Poll GET order until AWAITING_APPROVAL; then GET quote history. Do not request another quote while assessment is pending.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Accept final quote",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/orders/{{orderId}}/quotes/{{quoteId}}/accept",
+            "description": "CUS-019. Only for ACTIVE FINAL exposing ACCEPT. Use current order version and actual requestHash. Explicit customer consent required; use one key per action. Returns CONFIRMED; poll order and timeline.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{quoteAcceptKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{orderVersion}},\n  \"requestHash\": \"{{requestHash}}\",\n  \"consent\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Customer - Availability and calculator",
+      "item": [
+        {
+          "name": "Available candidate windows",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/availability/windows?serviceId={{serviceId}}&areaId={{areaId}}&date={{availabilityDate}}&phase={{availabilityPhase}}",
+            "description": "CUS-023. Use future date, covered area and applicable phase (boxDelivery, moving, boxReturn). Candidate windows are not a reservation; copy selected startAt/endAt into draft.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "name": "Estimate boxes",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/box-calculator/estimate",
+            "description": "CUS-022. Box Rental / Box Rental + Moving only. HOME or OFFICE, roomsCount 1–200 and low/medium/high. Optional recommendation; choose actual boxQuantity separately.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceId\": {{serviceId}},\n  \"propertyType\": \"HOME\",\n  \"roomsCount\": {{roomsCount}},\n  \"density\": \"medium\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

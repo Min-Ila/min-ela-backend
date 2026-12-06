@@ -156,6 +156,29 @@ describe('Orders draft business rules', () => {
     ).toMatchObject([{ code: 'WINDOW_IN_PAST' }]);
   });
 
+  it.each([
+    ['one millisecond before start', -1, []],
+    ['exactly at start', 0, ['WINDOW_IN_PAST']],
+    ['one millisecond after start', 1, ['WINDOW_IN_PAST']],
+  ])('applies the shared strict start boundary %s', (_label, offset, codes) => {
+    const now = new Date(Date.parse(delivery.startAt) + offset);
+    expect(
+      validateDraftPatch(
+        'BOX_RENTAL',
+        empty,
+        { expectedVersion: 1, windows: { boxDelivery: delivery } },
+        now,
+      ).map((issue) => issue.code),
+    ).toEqual(codes);
+    expect(
+      checkDraftRequirements(
+        'BOX_RENTAL',
+        { ...empty, windows: { boxDelivery: delivery } },
+        now,
+      ).issues.map((issue) => issue.code),
+    ).toEqual(codes);
+  });
+
   it('requires an explicit furniture choice and enforces the backend-derived trip count', () => {
     const state: DraftRuleState = {
       addressFields: ['originAddressId', 'destinationAddressId'],

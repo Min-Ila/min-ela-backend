@@ -1,12 +1,12 @@
-import { ApiProperty } from "@nestjs/swagger";
-import type { Area } from "../entities/area.entity.js";
-import { AreaView } from "./area-view.dto.js";
+import { ApiProperty } from '@nestjs/swagger';
+import type { Area } from '../entities/area.entity.js';
+import { AreaView } from './area-view.dto.js';
 
 export class AdminAreaView extends AreaView {
   @ApiProperty({ example: 1 })
   governorateId!: number;
 
-  @ApiProperty({ example: "دمشق" })
+  @ApiProperty({ example: 'دمشق' })
   governorateName!: string;
 
   @ApiProperty({ example: true })

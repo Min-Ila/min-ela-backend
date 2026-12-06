@@ -88,6 +88,7 @@ describe('HTTP application (e2e)', () => {
   let app: NestExpressApplication<Server> | undefined;
   const database = {
     isInitialized: true,
+    migrations: [{ name: 'Current1796342400003' }],
     options: { type: 'postgres' },
     entityMetadatas: [],
     getRepository: vi.fn(),
@@ -192,7 +193,11 @@ describe('HTTP application (e2e)', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    database.query.mockResolvedValue([{ value: 1 }]);
+    databaseQuery.mockImplementation(async (sql: string) =>
+      sql.includes('FROM public.migrations')
+        ? [{ name: 'Current1796342400003', timestamp: '1796342400003' }]
+        : [{ ledger: true, served: true }],
+    );
     redis.ping.mockResolvedValue(true);
     evalQuota.mockResolvedValue(0);
     jwt.verifyAccessToken.mockResolvedValue({
@@ -462,7 +467,7 @@ describe('HTTP application (e2e)', () => {
   });
 
   it('preserves safe service codes and hides unexpected failure details', async () => {
-    database.query.mockRejectedValue(new Error('private database error'));
+    databaseQuery.mockRejectedValue(new Error('private database error'));
     await http()
       .get('/v1/health/ready')
       .expect(503, {

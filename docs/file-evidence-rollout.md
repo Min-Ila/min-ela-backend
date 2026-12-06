@@ -14,4 +14,31 @@ Batch 01 adds durable reservations and leases, and moves Catalog's provider obse
 
 On an M05 database, inventory noncanonical file metadata and unaudited legacy READY rows before M06. Use the audited remediation path to demote legacy READY rows, clear incomplete evidence, and preserve their associations. Resolve remaining invalid rows under the controlled rollout process. A fresh installation can apply the full migration ledger. A historical database must complete the M05 preparation before strict M06 enforcement.
 
+## Upgrade commands
+
+Set and verify `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE` for the intended database. Apply the documented TLS settings when required. Rehearse on a disposable restore first. Take a verified backup and stop File and Catalog writers, worker dispatch and incompatible readers for the upgrade. Keep those surfaces paused through final readiness and publication checks.
+
+```powershell
+npm run build
+npm run migration:show
+```
+
+For a **fresh database** or a **compatible database with M06 recorded**, run the ordinary pending migration command. For a database that has the 22-migration pre-M05 baseline or the 23-migration M05 baseline, run the preparation command first. If earlier ledger entries are missing, advance through the approved historical release to the pre-M05 baseline before using this procedure.
+
+```powershell
+# Pre-M06 historical target only
+node dist/database/prepare-file-evidence.cli.js --apply
+
+# All targets
+npm run migration:run
+npm run migration:show
+.\node_modules\.bin\typeorm-ts-node-esm.cmd schema:log -d src/database/data-source.ts
+```
+
+The preparation command locks File before Catalog, adds M05 when pending, moves unverified READY files to PENDING for normal reconciliation, writes one existing File audit event per change, and applies M06 in the same transaction. The sanitized result reports the number of files moved and how many service and package references point to them. File IDs, uploaded metadata and Catalog associations stay in place. Incomplete evidence is cleared so reconciliation must observe the original again. Audit events identify affected files without recording storage credentials or signed links.
+
+If preparation fails or is interrupted, the migration entries, quarantine updates and audit inserts roll back together. Run `migration:show` again, investigate the maintenance lock or incompatible legacy metadata on the isolated restore, and retry after correcting the cause. The command can be rerun after success. If a later migration fails, retain the committed File evidence stage and retry the pending migrations after confirming the failure cause. Use the migration ledger and a read-only schema comparison to confirm completion before checking `GET /v1/health/ready`.
+
+Publication eligibility requires the existing authenticated original observation and current private scanner policy. Only the approved reconciliation or finalize path can restore eligibility, and only with real provider and scanning evidence. Keep publication gated until that path has passed the provider and scanner verification for the target deployment.
+
 An ambiguous upload retains its reserved storage identity. Retrying with the same idempotency key observes that original and checks its exact bytes. A missing or unavailable original stays pending for bounded observation and eventually enters review. Worker retries perform read-only original observation and scanning. Logical deletion preserves the tombstone and performs no provider deletion.

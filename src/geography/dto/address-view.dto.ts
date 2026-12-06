@@ -1,18 +1,18 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty } from '@nestjs/swagger';
 
-import { ElevatorType, PropertyType } from "../constants/address.enums.js";
+import { ElevatorType, PropertyType } from '../constants/address.enums.js';
 
-import type { Address } from "../entities/address.entity.js";
-import { ResolvedLocationView } from "./resolved-location-view.dto.js";
+import type { Address } from '../entities/address.entity.js';
+import { ResolvedLocationView } from './resolved-location-view.dto.js';
 
 export class AddressView {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ example: "المنزل" })
+  @ApiProperty({ example: 'المنزل' })
   label!: string;
 
-  @ApiProperty({ example: "الشارع الرئيسي بجانب الصيدلية" })
+  @ApiProperty({ example: 'الشارع الرئيسي بجانب الصيدلية' })
   addressLine!: string;
 
   @ApiProperty({ type: String, nullable: true })
@@ -36,16 +36,16 @@ export class AddressView {
   @ApiProperty({ type: String, nullable: true })
   accessNotes!: string | null;
 
-  @ApiProperty({ example: "1" })
+  @ApiProperty({ example: '1' })
   areaId!: string;
 
-  @ApiProperty({ example: "المزة" })
+  @ApiProperty({ example: 'المزة' })
   areaName!: string;
 
   @ApiProperty({ example: 1 })
   governorateId!: number;
 
-  @ApiProperty({ example: "دمشق" })
+  @ApiProperty({ example: 'دمشق' })
   governorateName!: string;
 
   @ApiProperty({ example: true })

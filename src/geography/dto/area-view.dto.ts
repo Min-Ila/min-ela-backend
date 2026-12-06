@@ -1,11 +1,11 @@
-import { ApiProperty } from "@nestjs/swagger";
-import type { Area } from "../entities/area.entity.js";
+import { ApiProperty } from '@nestjs/swagger';
+import type { Area } from '../entities/area.entity.js';
 
 export class AreaView {
-  @ApiProperty({ example: "1" })
+  @ApiProperty({ example: '1' })
   id!: string;
 
-  @ApiProperty({ example: "المزة القديمة" })
+  @ApiProperty({ example: 'المزة القديمة' })
   name!: string;
 
   @ApiProperty({ example: false })

@@ -1,24 +1,24 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ForbiddenException } from "@nestjs/common";
-import type { EntityManager } from "typeorm";
+import { ForbiddenException } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
 
-import type { AuthenticationContext } from "../../auth/auth-request.interface.js";
-import { StaffSessionRevalidator } from "../../auth/staff-session-revalidator.js";
-import { UserEntity } from "../../users/user.entity.js";
-import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
-import type { UsersService } from "../../users/users.service.js";
-import type { RolesService } from "../../roles/roles.service.js";
+import type { AuthenticationContext } from '../../auth/auth-request.interface.js';
+import { StaffSessionRevalidator } from '../../auth/staff-session-revalidator.js';
+import { UserEntity } from '../../users/user.entity.js';
+import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
+import type { UsersService } from '../../users/users.service.js';
+import type { RolesService } from '../../roles/roles.service.js';
 
-import { RoleCode } from "../../roles/role-code.enum.js";
-import { UserStatus } from "../../users/user-status.enum.js";
-import { PermissionScope } from "../../roles/permission-scope.enum.js";
+import { RoleCode } from '../../roles/role-code.enum.js';
+import { UserStatus } from '../../users/user-status.enum.js';
+import { PermissionScope } from '../../roles/permission-scope.enum.js';
 
-import { PermissionRegistry as P } from "../../permissions/permission-registry.js";
+import { PermissionRegistry as P } from '../../permissions/permission-registry.js';
 
-import { GeographyAccessService } from "./geography-access.service.js";
+import { GeographyAccessService } from './geography-access.service.js';
 
-describe("GeographyAccessService", () => {
+describe('GeographyAccessService', () => {
   let service: GeographyAccessService;
 
   const usersService = {
@@ -30,18 +30,18 @@ describe("GeographyAccessService", () => {
     lockPermissionScope: vi.fn(),
   };
 
-  const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
   const identity: JwtIdentity = {
-    auth0Id: "auth0|customer-test",
-    clientId: "test-client",
+    auth0Id: 'auth0|customer-test',
+    clientId: 'test-client',
     issuedAt: 100,
     expiresAt: 200,
-    tokenBinding: "fixture-token-binding",
+    tokenBinding: 'fixture-token-binding',
   };
 
   const revalidator = new StaffSessionRevalidator();
-  const assertCurrent = vi.spyOn(revalidator, "assertCurrent");
+  const assertCurrent = vi.spyOn(revalidator, 'assertCurrent');
   const builder = {
     select: vi.fn().mockReturnThis(),
     innerJoin: vi.fn().mockReturnThis(),
@@ -83,7 +83,7 @@ describe("GeographyAccessService", () => {
     );
   });
 
-  it("allows an active customer with OWN permission", async () => {
+  it('allows an active customer with OWN permission', async () => {
     const result = await service.requireCustomer(
       identity,
       P.ADDRESSES_CREATE.code,
@@ -99,18 +99,18 @@ describe("GeographyAccessService", () => {
     );
   });
 
-  it("rejects an unknown local user", async () => {
+  it('rejects an unknown local user', async () => {
     usersService.findByAuth0Id.mockResolvedValue(null);
 
     await expect(
       service.requireCustomer(identity, P.ADDRESSES_CREATE.code),
     ).rejects.toMatchObject({
-      code: "AUTHENTICATION_REQUIRED",
+      code: 'AUTHENTICATION_REQUIRED',
     });
   });
 
   it.each([UserStatus.SUSPENDED, UserStatus.DEACTIVATED])(
-    "rejects a customer with status %s",
+    'rejects a customer with status %s',
     async (status) => {
       usersService.findByAuth0Id.mockResolvedValue(
         makeUser(RoleCode.CUSTOMER, status),
@@ -119,7 +119,7 @@ describe("GeographyAccessService", () => {
       await expect(
         service.requireCustomer(identity, P.ADDRESSES_CREATE.code),
       ).rejects.toMatchObject({
-        code: "ACCOUNT_NOT_ACTIVE",
+        code: 'ACCOUNT_NOT_ACTIVE',
       });
     },
   );
@@ -129,38 +129,38 @@ describe("GeographyAccessService", () => {
     RoleCode.OPERATIONS,
     RoleCode.INVENTORY,
     RoleCode.FIELD_TEAM_LEADER,
-  ])("rejects role %s from the customer address book", async (role) => {
+  ])('rejects role %s from the customer address book', async (role) => {
     usersService.findByAuth0Id.mockResolvedValue(makeUser(role));
 
     await expect(
       service.requireCustomer(identity, P.ADDRESSES_CREATE.code),
     ).rejects.toMatchObject({
-      code: "INSUFFICIENT_PERMISSIONS",
+      code: 'INSUFFICIENT_PERMISSIONS',
     });
 
     expect(rolesService.getPermissionScope).not.toHaveBeenCalled();
   });
 
   it.each([null, PermissionScope.ALL])(
-    "rejects a customer with invalid permission scope %s",
+    'rejects a customer with invalid permission scope %s',
     async (scope) => {
       rolesService.getPermissionScope.mockResolvedValue(scope);
 
       await expect(
         service.requireCustomer(identity, P.ADDRESSES_CREATE.code),
       ).rejects.toMatchObject({
-        code: "INSUFFICIENT_PERMISSIONS",
+        code: 'INSUFFICIENT_PERMISSIONS',
       });
     },
   );
 
   const session = {
-    kind: "staff-session",
-    sessionId: "fixture-session",
+    kind: 'staff-session',
+    sessionId: 'fixture-session',
     account: makeUser(RoleCode.ADMIN) as UserEntity,
   } as const;
 
-  it("binds the current ACTIVE ADMIN to the admitted ID and role, then locks the exact grant and revalidates the session", async () => {
+  it('binds the current ACTIVE ADMIN to the admitted ID and role, then locks the exact grant and revalidates the session', async () => {
     const permission = P.DELIVERY_ZONES_UPDATE.code;
     await expect(
       service.requireCurrentAdmin(manager, session, permission),
@@ -168,17 +168,17 @@ describe("GeographyAccessService", () => {
 
     expect(manager.getRepository).toHaveBeenCalledExactlyOnceWith(UserEntity);
     expect(builder.where).toHaveBeenCalledExactlyOnceWith(
-      "actor.id = :id AND actor.roleId = :roleId",
+      'actor.id = :id AND actor.roleId = :roleId',
       { id: userId, roleId: 1 },
     );
     expect(builder.andWhere).toHaveBeenCalledExactlyOnceWith(
-      "actor.status = :status AND actor_role.code = :role",
+      'actor.status = :status AND actor_role.code = :role',
       { status: UserStatus.ACTIVE, role: RoleCode.ADMIN },
     );
     expect(builder.setLock).toHaveBeenCalledExactlyOnceWith(
-      "pessimistic_read",
+      'pessimistic_read',
       undefined,
-      ["actor", "actor_role"],
+      ['actor', 'actor_role'],
     );
     expect(rolesService.lockPermissionScope).toHaveBeenCalledExactlyOnceWith(
       manager,
@@ -196,16 +196,16 @@ describe("GeographyAccessService", () => {
 
   it.each<AuthenticationContext | undefined>([
     undefined,
-    { kind: "bearer-identity", identity },
-    { kind: "local-account", identity, account: session.account },
-    { ...session, sessionId: "" },
+    { kind: 'bearer-identity', identity },
+    { kind: 'local-account', identity, account: session.account },
+    { ...session, sessionId: '' },
     { ...session, account: makeUser(RoleCode.OPERATIONS) as UserEntity },
     {
       ...session,
       account: makeUser(RoleCode.ADMIN, UserStatus.SUSPENDED) as UserEntity,
     },
   ])(
-    "rejects unsupported or ineligible admission %# before taking authority locks",
+    'rejects unsupported or ineligible admission %# before taking authority locks',
     async (admission) => {
       await expect(
         service.requireCurrentAdmin(
@@ -218,7 +218,7 @@ describe("GeographyAccessService", () => {
     },
   );
 
-  it("denies an actor that no longer matches the admitted ACTIVE ADMIN", async () => {
+  it('denies an actor that no longer matches the admitted ACTIVE ADMIN', async () => {
     builder.getOne.mockResolvedValue(null);
     await expect(
       service.requireCurrentAdmin(manager, session, P.AREAS_UPDATE.code),
@@ -228,7 +228,7 @@ describe("GeographyAccessService", () => {
   });
 
   it.each([null, PermissionScope.OWN, PermissionScope.WAREHOUSE])(
-    "denies the current scope %s before revalidating Staff",
+    'denies the current scope %s before revalidating Staff',
     async (scope) => {
       rolesService.lockPermissionScope.mockResolvedValue(scope);
       await expect(
@@ -242,9 +242,9 @@ describe("GeographyAccessService", () => {
     },
   );
 
-  it("fails closed with the real shared revalidator", async () => {
+  it('fails closed with the real shared revalidator', async () => {
     const realRevalidator = new StaffSessionRevalidator();
-    const readCurrent = vi.spyOn(realRevalidator, "readCurrent");
+    const readCurrent = vi.spyOn(realRevalidator, 'readCurrent');
     assertCurrent.mockImplementationOnce((manager, session) =>
       realRevalidator.assertCurrent(manager, session),
     );

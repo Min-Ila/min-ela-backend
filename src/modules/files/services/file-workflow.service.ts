@@ -47,6 +47,7 @@ import {
   type ExactFileOriginal,
   type FilePublicationAuthority,
 } from './file-publication-policy.js';
+import { remediateLegacyReady } from './legacy-file-evidence.js';
 
 export interface FileMutationContext {
   revalidate?: (manager: EntityManager) => Promise<void>;
@@ -305,7 +306,13 @@ export class FileWorkflow {
         const actor = { id: actorId, request: context.request };
         let file = await this.lockFile(manager, id);
         const now = await databaseTime(manager);
-        file = await this.remediateLegacy(manager, file, now, actor);
+        file = await remediateLegacyReady(
+          manager,
+          this.audit,
+          file,
+          now,
+          actor,
+        );
         file = await this.expireLease(manager, file, now, actor);
         if (!this.canClaim(file, now)) return { file, actor, claimed: false };
         return {
@@ -362,14 +369,6 @@ export class FileWorkflow {
         reasonCode: 'FILE_MODERATION',
         afterValue: { status: Status.DELETED, purpose: file.purpose },
       });
-    });
-  }
-
-  // Operational remediation selects IDs separately. Each row is rechecked and audited under its lock.
-  async remediateLegacyReady(id: string) {
-    await this.db.transaction('READ COMMITTED', async (manager) => {
-      const file = await this.lockFile(manager, id, true);
-      await this.remediateLegacy(manager, file, await databaseTime(manager));
     });
   }
 
@@ -495,43 +494,6 @@ export class FileWorkflow {
     if (changes.reconcileState === State.REVIEW)
       await this.append(manager, file, 'FILE_RECONCILIATION_REVIEW', actor);
     return { ...file, ...changes };
-  }
-
-  private async remediateLegacy(
-    manager: EntityManager,
-    file: FileEntity & { purpose: CatalogImagePurpose },
-    now: Date,
-    actor?: Actor,
-  ) {
-    if (
-      file.status !== Status.READY ||
-      (file.uploadedAt &&
-        file.providerAssetId &&
-        file.providerRevision &&
-        file.originalVerifiedAt &&
-        file.scanPassedAt &&
-        file.scanPolicyVersion &&
-        file.uploadedAt <= file.originalVerifiedAt &&
-        file.originalVerifiedAt <= file.scanPassedAt)
-    )
-      return file;
-    const changes = {
-      ...idle,
-      status: Status.PENDING,
-      reconcileState: State.DUE,
-      reconcileAfter: now,
-      reconcileAttempts: 0,
-      providerAssetId: null,
-      providerRevision: null,
-      originalVerifiedAt: null,
-      scanPassedAt: null,
-      scanPolicyVersion: null,
-      reconcileGeneration: String(BigInt(file.reconcileGeneration) + 1n),
-    };
-    await manager.update(FileEntity, file.id, changes);
-    const pending = { ...file, ...changes };
-    await this.append(manager, pending, 'FILE_RECONCILIATION_REVIEW', actor);
-    return pending;
   }
 
   private async observe(file: FileEntity, scan: boolean): Promise<FileOutcome> {

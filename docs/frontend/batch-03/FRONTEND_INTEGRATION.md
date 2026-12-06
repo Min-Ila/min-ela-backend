@@ -1,6 +1,6 @@
 # Min-Ila frontend integration, Batch 03
 
-Use [openapi.target.json](openapi.target.json) for the full design-first contract. It covers 106 operations, including 51 under `/v1/admin`. Use [openapi.current.json](openapi.current.json) when checking routes mounted in the default application. The default application mounts 69 operations, including 30 Admin operations with closed gates. Another 37 operations are dormant in the default composition. [openapi.controlled.json](openapi.controlled.json) records the Swagger descriptions discovered from the full test composition. See the [Batch 03 baseline status](IMPLEMENTATION_STATUS.md) and [contract changelog](CONTRACT_CHANGELOG.md) for compatibility details.
+The Batch 03 Staff target covers 107 operations, including 51 under `/v1/admin`. The default application mounts 70 operations, including 30 Admin operations with closed gates. The combined local target covers 111 operations with the four nonproduction Customer Demo routes. [Staff target](openapi.target.json) · [Default mount](openapi.current.json) · [Controlled Staff Swagger](openapi.controlled.json) · [Combined target](../customer-demo/openapi.target.json) · [Contract changelog](CONTRACT_CHANGELOG.md)
 
 Use the [machine-readable verification inventory](contract-verification.json) to compare routes, authorization, release gates, schema declarations and Postman coverage with an external handoff. The inventory includes fingerprints for the target operations and components.
 
@@ -18,6 +18,8 @@ Use the [machine-readable verification inventory](contract-verification.json) to
 3. Confirm email and phone through their independent proof steps. SMTP acceptance changes the invitation delivery state and does not establish ownership. After eligibility, the server permits restricted TOTP enrollment. Keep the QR or setup URI in memory and use six ASCII digits with a 30-second authenticator period. Confirm the challenge and wait for the activation step.
 4. Call activation with a stable `Idempotency-Key`. The response includes a UUID user ID and a decimal-string employee number. A fresh login and operational TOTP are required after activation.
 5. For an active account, complete interactive Auth0 sign-in, start the TOTP challenge and submit the matching challenge ID plus code. Use the independent browser-bound session after a successful admission. If recovery applies, the flow guides the user to the current restricted recovery reenrollment step or shows that recovery authorization is required. An expired recovery authorization leaves the account closed.
+
+A definitive stale flow can restart at `START` with a replacement cookie and CSRF token. Keep a single context initialization in flight and use the fresh token for subsequent writes. Follow the admitted session endpoint once signed in. If the context endpoint returns 503, surface temporary unavailability and keep the current credential until a later context check succeeds.
 
 ## Staff session
 

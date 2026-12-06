@@ -1,18 +1,18 @@
-import { HttpStatus, Injectable } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
-import { DataSource, QueryFailedError, Repository } from "typeorm";
-import type { EntityManager } from "typeorm";
-import { isUUID } from "class-validator";
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import type { EntityManager } from 'typeorm';
+import { isUUID } from 'class-validator';
 
-import { BusinessException } from "../../common/exceptions/business.exception.js";
+import { BusinessException } from '../../common/exceptions/business.exception.js';
 
-import { Address } from "../entities/address.entity.js";
-import { CreateAddressDto } from "../dto/create-address.dto.js";
-import { UpdateAddressDto } from "../dto/update-address.dto.js";
-import { AddressView } from "../dto/address-view.dto.js";
+import { Address } from '../entities/address.entity.js';
+import { CreateAddressDto } from '../dto/create-address.dto.js';
+import { UpdateAddressDto } from '../dto/update-address.dto.js';
+import { AddressView } from '../dto/address-view.dto.js';
 
-import { AreasService } from "./areas.service.js";
-import { CoverageService } from "./coverage.service.js";
+import { AreasService } from './areas.service.js';
+import { CoverageService } from './coverage.service.js';
 
 @Injectable()
 export class AddressesService {
@@ -38,8 +38,8 @@ export class AddressesService {
         },
       },
       order: {
-        createdAt: "DESC",
-        id: "ASC",
+        createdAt: 'DESC',
+        id: 'ASC',
       },
     });
 
@@ -69,13 +69,13 @@ export class AddressesService {
     this.assertAddressId(id);
 
     if (!manager.queryRunner?.isTransactionActive) {
-      throw new Error("An active Geography transaction is required");
+      throw new Error('An active Geography transaction is required');
     }
 
     const repository = manager.getRepository(Address);
     const address = await repository.findOne({
       where: { id, userId },
-      lock: { mode: "pessimistic_read" },
+      lock: { mode: 'pessimistic_read' },
     });
     if (!address) throw this.notFound();
 
@@ -147,7 +147,7 @@ export class AddressesService {
 
       const address = await repository.findOne({
         where: { id, userId },
-        lock: { mode: "pessimistic_write" },
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (!address) {
@@ -209,11 +209,11 @@ export class AddressesService {
     } catch (error) {
       if (
         error instanceof QueryFailedError &&
-        (error.driverError as { code?: string }).code === "23503"
+        (error.driverError as { code?: string }).code === '23503'
       ) {
         throw new BusinessException(
-          "ADDRESS_IN_USE",
-          "Address is in use",
+          'ADDRESS_IN_USE',
+          'Address is in use',
           HttpStatus.CONFLICT,
         );
       }
@@ -256,8 +256,8 @@ export class AddressesService {
   private assertUserId(userId: string): void {
     if (!isUUID(userId)) {
       throw new BusinessException(
-        "UNAUTHENTICATED",
-        "Authentication required",
+        'UNAUTHENTICATED',
+        'Authentication required',
         HttpStatus.UNAUTHORIZED,
       );
     }
@@ -266,8 +266,8 @@ export class AddressesService {
   private assertAddressId(id: string): void {
     if (!isUUID(id)) {
       throw new BusinessException(
-        "INVALID_ADDRESS_ID",
-        "Invalid address ID",
+        'INVALID_ADDRESS_ID',
+        'Invalid address ID',
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -275,8 +275,8 @@ export class AddressesService {
 
   private notFound(): BusinessException {
     return new BusinessException(
-      "ADDRESS_NOT_FOUND",
-      "Address not found",
+      'ADDRESS_NOT_FOUND',
+      'Address not found',
       HttpStatus.NOT_FOUND,
     );
   }

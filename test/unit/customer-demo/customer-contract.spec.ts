@@ -2,8 +2,12 @@ import { readFile, writeFile } from 'node:fs/promises';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { afterAll, expect, it, vi } from 'vitest';
 import { createApiDocument } from '../../../src/config/swagger.config.js';
-import { createContractApp } from '../../support/admin-contract-app.js';
 import {
+  controlledRelease,
+  createContractApp,
+} from '../../support/admin-contract-app.js';
+import {
+  buildPostman,
   contractOperations,
   operationKey,
   postmanKey,
@@ -78,6 +82,7 @@ afterAll(() => vi.unstubAllEnvs());
 it('exports the real enabled customer routes, schemas and matching Postman examples, without changing the default contract', async () => {
   vi.stubEnv('DEMO_CUSTOMER_FLOW', 'true');
   const app = await createContractApp();
+  const controlled = await createContractApp(controlledRelease);
   try {
     const runtime = createApiDocument(app);
     const document = customerDocument(runtime);
@@ -156,6 +161,72 @@ it('exports the real enabled customer routes, schemas and matching Postman examp
     ).toBe(true);
     await saved('openapi.json', document);
     await saved('postman_collection.json', collection);
+    const target = createApiDocument(controlled);
+    const controlledBaseline = (await json(
+      'docs/frontend/batch-03/openapi.controlled.json',
+    )) as OpenAPIObject;
+    const operations = contractOperations(target);
+    const baselineOperations = contractOperations(controlledBaseline);
+    const baselineByKey = new Map(
+      baselineOperations.map(([method, path, operation]) => [
+        operationKey(method, path),
+        operation,
+      ]),
+    );
+    const newPaths = operations.filter(
+      ([method, path]) => !baselineByKey.has(operationKey(method, path)),
+    );
+    expect(operations).toHaveLength(111);
+    expect(contractOperations(runtime)).toHaveLength(74);
+    expect(
+      newPaths.map(([method, path]) => operationKey(method, path)).sort(),
+    ).toEqual(keys.filter((key) => !oldKeys.includes(key)).sort());
+    for (const [method, path, operation] of operations) {
+      const prior = baselineByKey.get(operationKey(method, path));
+      if (prior) {
+        const { description: demoDescription, ...demoContract } = operation;
+        const { description: defaultDescription, ...defaultContract } = prior;
+        expect(demoContract).toEqual(defaultContract);
+        if (demoDescription !== defaultDescription)
+          expect([
+            '/v1/orders/{orderId}/timeline',
+            '/v1/orders/{orderId}/quotes',
+          ]).toContain(path);
+      }
+      if (operation['x-release-gate']) operation['x-release-open'] = false;
+    }
+    expect(unresolvedReferences(target)).toEqual([]);
+    target.info.title = 'Min-Ila Controlled Staff and Customer Demo target';
+    target.info.description =
+      'Local contract reference combining controlled Staff verification and the opt-in Customer Demo. Staff capabilities require release approval. Customer Demo is nonproduction.';
+    const staffExamples = (await json(
+      'docs/frontend/batch-03/postman_collection.json',
+    )) as Parameters<typeof buildPostman>[1];
+    staffExamples.item = staffExamples.item.filter((group) =>
+      group.item.every(({ request }) =>
+        / \/v1\/(admin|staff-)/.test(postmanKey(request)),
+      ),
+    );
+    staffExamples.item.push(...collection.item);
+    for (const variable of collection.variable)
+      if (!staffExamples.variable.some(({ key }) => key === variable.key))
+        staffExamples.variable.push(variable);
+    const combined = buildPostman(target, staffExamples, true);
+    combined.info.name = target.info.title;
+    combined.info.description = target.info.description;
+    expect(
+      [
+        ...new Set(
+          combined.item.flatMap((group) =>
+            group.item.map(({ request }) => postmanKey(request)),
+          ),
+        ),
+      ].sort(),
+    ).toEqual(
+      operations.map(([method, path]) => operationKey(method, path)).sort(),
+    );
+    await saved('openapi.target.json', target);
+    await saved('postman.target.json', combined);
     const stats = {
       paths: Object.keys(document.paths).length,
       operations: entries.length,
@@ -164,6 +235,6 @@ it('exports the real enabled customer routes, schemas and matching Postman examp
     };
     console.log('Customer contract:', stats);
   } finally {
-    await app.close();
+    await Promise.all([app.close(), controlled.close()]);
   }
 }, 20000);

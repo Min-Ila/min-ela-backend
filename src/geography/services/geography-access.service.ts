@@ -1,23 +1,26 @@
-import { ForbiddenException, HttpStatus, Injectable } from "@nestjs/common";
+import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common';
 
-import type { EntityManager } from "typeorm";
+import type { EntityManager } from 'typeorm';
 
-import type { AuditRequest } from "../../audit/audit-event.js";
-import type { AuthenticationContext } from "../../auth/auth-request.interface.js";
-import { StaffSessionRevalidator } from "../../auth/staff-session-revalidator.js";
-import { UserEntity } from "../../users/user.entity.js";
-import { BusinessException } from "../../common/exceptions/business.exception.js";
+import type { AuditRequest } from '../../audit/audit-event.js';
+import type { AuthenticationContext } from '../../auth/auth-request.interface.js';
+import {
+  revalidateStaffGrant,
+  StaffSessionRevalidator,
+} from '../../auth/staff-session-revalidator.js';
+import { UserEntity } from '../../users/user.entity.js';
+import { BusinessException } from '../../common/exceptions/business.exception.js';
 
-import type { JwtIdentity } from "../../auth/jwt-identity.interface.js";
+import type { JwtIdentity } from '../../auth/jwt-identity.interface.js';
 
-import { UsersService } from "../../users/users.service.js";
-import { UserStatus } from "../../users/user-status.enum.js";
+import { UsersService } from '../../users/users.service.js';
+import { UserStatus } from '../../users/user-status.enum.js';
 
-import { RolesService } from "../../roles/roles.service.js";
-import { RoleCode } from "../../roles/role-code.enum.js";
-import { PermissionScope } from "../../roles/permission-scope.enum.js";
+import { RolesService } from '../../roles/roles.service.js';
+import { RoleCode } from '../../roles/role-code.enum.js';
+import { PermissionScope } from '../../roles/permission-scope.enum.js';
 
-import type { PermissionCode } from "../../permissions/permission-registry.js";
+import type { PermissionCode } from '../../permissions/permission-registry.js';
 
 export interface GeographyMutationContext {
   authentication: AuthenticationContext | undefined;
@@ -26,9 +29,9 @@ export interface GeographyMutationContext {
 
 export function requireGeographyStaffSession(
   authentication: AuthenticationContext | undefined,
-): Extract<AuthenticationContext, { kind: "staff-session" }> {
+): Extract<AuthenticationContext, { kind: 'staff-session' }> {
   if (
-    authentication?.kind !== "staff-session" ||
+    authentication?.kind !== 'staff-session' ||
     !authentication.sessionId ||
     authentication.account.status !== UserStatus.ACTIVE ||
     authentication.account.role?.code !== RoleCode.ADMIN ||
@@ -55,24 +58,24 @@ export class GeographyAccessService {
 
     if (!user) {
       throw new BusinessException(
-        "AUTHENTICATION_REQUIRED",
-        "Authentication is required",
+        'AUTHENTICATION_REQUIRED',
+        'Authentication is required',
         HttpStatus.UNAUTHORIZED,
       );
     }
 
     if (user.status !== UserStatus.ACTIVE) {
       throw new BusinessException(
-        "ACCOUNT_NOT_ACTIVE",
-        "User account is not active",
+        'ACCOUNT_NOT_ACTIVE',
+        'User account is not active',
         HttpStatus.FORBIDDEN,
       );
     }
 
     if (user.role.code !== RoleCode.CUSTOMER) {
       throw new BusinessException(
-        "INSUFFICIENT_PERMISSIONS",
-        "Insufficient permissions",
+        'INSUFFICIENT_PERMISSIONS',
+        'Insufficient permissions',
         HttpStatus.FORBIDDEN,
       );
     }
@@ -84,8 +87,8 @@ export class GeographyAccessService {
 
     if (scope !== PermissionScope.OWN) {
       throw new BusinessException(
-        "INSUFFICIENT_PERMISSIONS",
-        "Insufficient permissions",
+        'INSUFFICIENT_PERMISSIONS',
+        'Insufficient permissions',
         HttpStatus.FORBIDDEN,
       );
     }
@@ -101,32 +104,33 @@ export class GeographyAccessService {
     const session = requireGeographyStaffSession(authentication);
     const actor = await manager
       .getRepository(UserEntity)
-      .createQueryBuilder("actor")
-      .select(["actor.id", "actor.roleId"])
-      .innerJoin("actor.role", "actor_role")
-      .where("actor.id = :id AND actor.roleId = :roleId", {
+      .createQueryBuilder('actor')
+      .select(['actor.id', 'actor.roleId'])
+      .innerJoin('actor.role', 'actor_role')
+      .where('actor.id = :id AND actor.roleId = :roleId', {
         id: session.account.id,
         roleId: session.account.roleId,
       })
-      .andWhere("actor.status = :status AND actor_role.code = :role", {
+      .andWhere('actor.status = :status AND actor_role.code = :role', {
         status: UserStatus.ACTIVE,
         role: RoleCode.ADMIN,
       })
-      .setLock("pessimistic_read", undefined, ["actor", "actor_role"])
+      .setLock('pessimistic_read', undefined, ['actor', 'actor_role'])
       .getOne();
 
     if (
       !actor ||
-      (await this.rolesService.lockPermissionScope(
+      !(await revalidateStaffGrant(
         manager,
-        actor.roleId,
+        session,
+        this.rolesService,
+        this.sessions,
         permission,
-      )) !== PermissionScope.ALL
+        PermissionScope.ALL,
+      ))
     ) {
       throw new ForbiddenException();
     }
-    // The Staff resolver can take profile, security, factor and session locks here.
-    await this.sessions.assertCurrent(manager, session);
     return actor.id;
   }
 }

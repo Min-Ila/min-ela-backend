@@ -1,18 +1,18 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty } from '@nestjs/swagger';
 
-import type { Area } from "../entities/area.entity.js";
+import type { Area } from '../entities/area.entity.js';
 
 export class ResolvedLocationView {
-  @ApiProperty({ example: "2" })
+  @ApiProperty({ example: '2' })
   areaId!: string;
 
-  @ApiProperty({ example: "برزة البلد" })
+  @ApiProperty({ example: 'برزة البلد' })
   areaName!: string;
 
   @ApiProperty({ example: 1 })
   governorateId!: number;
 
-  @ApiProperty({ example: "دمشق" })
+  @ApiProperty({ example: 'دمشق' })
   governorateName!: string;
 
   @ApiProperty({ example: false })

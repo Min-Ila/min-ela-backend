@@ -78,9 +78,9 @@ it('reconciles the Phase 9 design and both real Nest compositions offline', asyn
     ))
       target.components!.schemas![name] ??= schema;
     const expected = keys(target);
-    expect(keys(currentDocument)).toHaveLength(69);
+    expect(keys(currentDocument)).toHaveLength(70);
     expect(keys(controlledDocument)).toEqual(expected);
-    expect(expected).toHaveLength(106);
+    expect(expected).toHaveLength(107);
     expect(expected.filter((key) => key.includes(' /v1/admin/'))).toHaveLength(
       51,
     );

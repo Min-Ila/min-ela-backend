@@ -19,7 +19,9 @@ providers, controllers, database migrations, or changes to other modules.
   first, then check the proposed update. The service maps issues to the
   existing BusinessException format (400), and must not persist invalid edits.
 - Pass a single server clock instant (new Date()) per operation. For an edited
-  window, start must not be in the past; timestamps exactly at now are accepted.
+  window, `now < startAt < endAt` must hold (the shared
+  `src/common/time/bookable-window.ts` rule also used by Scheduling, Booking
+  and Order Recovery); a window starting exactly at now is rejected.
   Previously saved expired windows stay readable and do not block unrelated
   edits; the completion check reports them. Equal adjacent endpoints are
   allowed; overlap or wrong phase order is not. Explicit null clears a phase.

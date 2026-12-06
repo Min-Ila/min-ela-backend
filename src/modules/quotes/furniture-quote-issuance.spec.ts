@@ -447,12 +447,10 @@ describe('Box services: real Pricing calculators through quote issuance and cons
         getRepository: (entity: unknown) =>
           entity === QuoteEntity
             ? {
-                findOne: vi
-                  .fn()
-                  .mockResolvedValue({
-                    ...saved,
-                    expiresAt: new Date(issued.expiresAt),
-                  }),
+                findOne: vi.fn().mockResolvedValue({
+                  ...saved,
+                  expiresAt: new Date(issued.expiresAt),
+                }),
               }
             : { find: vi.fn().mockResolvedValue(savedLines) },
       }) as unknown as EntityManager;

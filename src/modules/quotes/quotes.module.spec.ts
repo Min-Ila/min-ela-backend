@@ -16,7 +16,9 @@ import { FurnitureQuoteIssuance } from './furniture-quote-issuance.js';
 import { QuoteLineEntity } from './entities/quote-line.entity.js';
 import { QuoteEntity } from './entities/quote.entity.js';
 import { QuotesModule } from './quotes.module.js';
+import { OrderRecoveryController } from './controllers/order-recovery.controller.js';
 import { QuotesController } from './controllers/quotes.controller.js';
+import { OrderRecoveryService } from './services/order-recovery.service.js';
 import { QuotesService } from './services/quotes.service.js';
 
 describe('QuotesModule', () => {
@@ -52,7 +54,10 @@ describe('QuotesModule', () => {
   });
 
   it('binds Orders and the development policy to the quote contracts', () => {
-    const providers = Reflect.getMetadata('providers', QuotesModule) as unknown[];
+    const providers = Reflect.getMetadata(
+      'providers',
+      QuotesModule,
+    ) as unknown[];
 
     expect(providers).toContain(FurnitureQuoteIssuance);
     expect(providers).toContainEqual({
@@ -65,12 +70,17 @@ describe('QuotesModule', () => {
     });
   });
 
-  it('registers the customer quote controller and query/command service', () => {
+  it('registers the customer quote controllers and query/command services', () => {
     expect(Reflect.getMetadata('controllers', QuotesModule)).toEqual([
       QuotesController,
+      OrderRecoveryController,
     ]);
-    const providers = Reflect.getMetadata('providers', QuotesModule) as unknown[];
+    const providers = Reflect.getMetadata(
+      'providers',
+      QuotesModule,
+    ) as unknown[];
     expect(providers).toContain(QuotesService);
+    expect(providers).toContain(OrderRecoveryService);
   });
 
   it('exports the quote application services', () => {

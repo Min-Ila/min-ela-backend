@@ -43,6 +43,15 @@ const SAFE_SERVER_ERRORS = new Map<string, readonly [number, string]>([
     [503, 'Request protection is temporarily unavailable'],
   ],
   ['NOT_READY', [503, 'Service is not ready']],
+  ['QUOTE_POLICY_NOT_CONFIGURED', [503, 'Quote issuance is unavailable']],
+  [
+    'ROUTING_UNAVAILABLE',
+    [503, 'Road routing service is temporarily unavailable'],
+  ],
+  ['AREA_BOUNDARY_UNAVAILABLE', [503, 'Area boundary is unavailable']],
+  ['LOCATION_DATA_INCONSISTENT', [503, 'Location data is inconsistent']],
+  ['ASSESSMENT_UNAVAILABLE', [503, 'Inspection requests are unavailable.']],
+  ['BOX_CALCULATOR_UNAVAILABLE', [503, 'The box calculator is unavailable.']],
   [
     'RECENT_AUTHENTICATION_UNAVAILABLE',
     [503, 'Recent authentication is unavailable'],

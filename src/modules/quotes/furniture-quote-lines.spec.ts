@@ -17,8 +17,7 @@ type TaxLine = Extract<
   { classification: 'TAXABLE' }
 >;
 
-type FurnitureCharge =
-  FurnitureResult['breakdown']['charges'][number];
+type FurnitureCharge = FurnitureResult['breakdown']['charges'][number];
 
 const asOf = '2026-12-04T10:00:00.000Z';
 
@@ -28,10 +27,7 @@ const floor = {
   elevatorType: ElevatorType.NONE,
 };
 
-function priced(
-  amount: string,
-  subtotal: string,
-): FurnitureResult {
+function priced(amount: string, subtotal: string): FurnitureResult {
   return {
     serviceSlug: 'furniture-moving',
     asOf,
@@ -119,10 +115,7 @@ function pricedWithCharges(
   };
 }
 
-function baseCharge(
-  quantity: string,
-  exactAmount: string,
-): FurnitureCharge {
+function baseCharge(quantity: string, exactAmount: string): FurnitureCharge {
   return {
     kind: 'TRIP_BASE',
     rateType: 'FURNITURE_TRIP_BASE',
@@ -202,10 +195,7 @@ describe('Furniture quote financial lines', () => {
 
   it('allocates rounding differences using proportional largest remainder', () => {
     const quote = pricedWithCharges(
-      [
-        baseCharge('20.1', '0.00201'),
-        baseCharge('78.9', '0.00789'),
-      ],
+      [baseCharge('20.1', '0.00201'), baseCharge('78.9', '0.00789')],
       '0.00990',
       '0.01',
     );
@@ -243,9 +233,7 @@ describe('Furniture quote financial lines', () => {
 
     expect(result.subtotal).toBe('0.0100');
 
-    expect(
-      result.lines.map((line) => line.lineTotal),
-    ).toEqual([
+    expect(result.lines.map((line) => line.lineTotal)).toEqual([
       '0.0020',
       '0.0080',
     ]);
@@ -322,10 +310,7 @@ describe('Furniture quote financial lines', () => {
 
   it('sums independently rounded tax lines without aggregate re-rounding', () => {
     const quote = pricedWithCharges(
-      [
-        baseCharge('500', '0.05'),
-        baseCharge('500', '0.05'),
-      ],
+      [baseCharge('500', '0.05'), baseCharge('500', '0.05')],
       '0.10',
       '0.10',
     );
@@ -346,10 +331,7 @@ describe('Furniture quote financial lines', () => {
       {
         currencyCode: 'SYP',
         asOf,
-        lines: [
-          tax('a', '0.005', '0.01'),
-          tax('b', '0.005', '0.01'),
-        ],
+        lines: [tax('a', '0.005', '0.01'), tax('b', '0.005', '0.01')],
       },
     );
 
@@ -359,9 +341,7 @@ describe('Furniture quote financial lines', () => {
       serviceTotal: '0.1200',
     });
 
-    expect(
-      result.lines.map((line) => line.lineTotal),
-    ).toEqual([
+    expect(result.lines.map((line) => line.lineTotal)).toEqual([
       '0.0500',
       '0.0500',
       '0.0100',
@@ -371,9 +351,7 @@ describe('Furniture quote financial lines', () => {
 
   it('rejects exact service charges that do not match Pricing exact subtotal', () => {
     const quote = pricedWithCharges(
-      [
-        baseCharge('20', '0.002'),
-      ],
+      [baseCharge('20', '0.002')],
       '0.003',
       '0.00',
     );

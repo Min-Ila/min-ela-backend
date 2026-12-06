@@ -27,6 +27,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
@@ -242,6 +243,10 @@ export class OrdersController {
     type: OrderApiErrorResponseDto,
     description:
       'Draft input violates a business rule; the saved draft is unchanged',
+  })
+  @ApiServiceUnavailableResponse({
+    type: OrderApiErrorResponseDto,
+    description: 'BOX_CALCULATOR_UNAVAILABLE or AREA_BOUNDARY_UNAVAILABLE',
   })
   async updateDraft(
     @CurrentIdentity() identity: JwtIdentity,
